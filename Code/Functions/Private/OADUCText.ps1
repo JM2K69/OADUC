@@ -2,11 +2,11 @@
     Language of the interface of the console. The texts are written in English in the code and
     the XAML, and that English text is the key of its translation: Resources/Strings/<culture>.psd1
     maps it to the text of a language (fr-FR.psd1: 'Refresh' = 'Actualiser'). A text without
-    translation shows in English, never empty. The language is the one Show-GPOManagerAvalonia
-    is given (-Language), by default the language of the session; the commands, their messages and
-    their errors stay in English, as those of PowerShell.
+    translation shows in English, never empty. The language is the one each console is given
+    (-Language), by default the language of the session; the commands, their messages and their
+    errors stay in English, as those of PowerShell.
 
-    A text with values takes them as -f does: Get-OADUCText "GPO '{0}' created." $Name.
+    A text with values takes them as -f does: Get-OADUCText "User '{0}' created." $Name.
 #>
 
 $script:OADUCLanguage = 'en-US'
@@ -69,8 +69,8 @@ function Get-OADUCText {
     $Text
 }
 
-# A text the console shows but that functions shared with the commands write in English (the
-# Settings tab, the History tab): in the language of the interface, line by line. A line is
+# A text the console shows but that functions shared with the commands write in English: in the
+# language of the interface, line by line. A line is
 # translated whole, else by its parts: a path (Policies > Windows Settings > ...), a number and its
 # unit (8 hours), a list (Success, Failure), a label and its value (Hive: HKEY_LOCAL_MACHINE), a
 # note in brackets (Update (disabled)). What has no translation stays as it is (names, values).
@@ -110,4 +110,23 @@ function ConvertTo-OADUCLocalizedXaml {
             $text = [System.Net.WebUtility]::HtmlDecode($Match.Groups[2].Value)
             "$($Match.Groups[1].Value)='$([System.Security.SecurityElement]::Escape((Get-OADUCText $text)))'"
         })
+}
+
+# The class of an object of the directory as the windows show it (User, Group, Computer...), in the
+# language of the interface; the class itself when unknown, empty without one.
+$script:OADUCObjectClassText = [ordered]@{
+    user = 'User'; inetOrgPerson = 'User'; group = 'Group'; computer = 'Computer'; contact = 'Contact'
+    organizationalUnit = 'Organizational unit'; container = 'Container'; domainDNS = 'Domain'
+    'msDS-ManagedServiceAccount' = 'Managed service account'; 'msDS-GroupManagedServiceAccount' = 'Group managed service account'
+    'msDS-PasswordSettings' = 'Password settings'; printQueue = 'Printer'; volume = 'Shared folder'
+}
+
+function Get-OADUCObjectClassText {
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([AllowEmptyString()] [string]$ObjectClass)
+
+    if (-not $ObjectClass) { return '' }
+    if ($script:OADUCObjectClassText.Contains($ObjectClass)) { return Get-OADUCText $script:OADUCObjectClassText[$ObjectClass] }
+    $ObjectClass
 }

@@ -114,8 +114,6 @@ throw 'The broken add-on of the tests.'
         It 'Shows the version of OADUC with those of the add-ons loaded, never the Gallery' {
             Get-OADUCEditionVersion | Should -Be "$script:Core + Test Edition 1.2.3.4"
             Mock Get-OADUCLatestGalleryVersion { [semver]'99.0.0' }
-            # The status bar comes with the interface of OADUC (lot 0, phase d).
-            if (-not (Get-Command -Name Get-OADUCVersionStatusItem -ErrorAction SilentlyContinue)) { Set-ItResult -Skipped -Because 'the status bar comes with the interface of OADUC' }
             $Item = Get-OADUCVersionStatusItem
             $Item.Text | Should -Be "OADUC $script:Core + Test Edition 1.2.3.4"
             $Item.ToolTip | Should -BeLike '*updated with the package of Test Edition*'
@@ -199,8 +197,6 @@ Register-OADUCAddOn -Name 'OADUC.TestFollows' -Contract 1 -Edition 'Follows'
             $Banner | Should -BeLike '*+ TestFollows 1.0.0*'
             $Banner | Should -BeLike '*OADUC 99.0.0 is available on the PowerShell Gallery: Update-PSResource -Name OADUC, OADUC.TestFollows, then open a new PowerShell session.*'
 
-            # The status bar comes with the interface of OADUC (lot 0, phase d).
-            if (-not (Get-Command -Name Get-OADUCVersionStatusItem -ErrorAction SilentlyContinue)) { Set-ItResult -Skipped -Because 'the status bar comes with the interface of OADUC' }
             $Item = Get-OADUCVersionStatusItem
             $Item.Text | Should -Be ('OADUC {0}: 99.0.0 available' -f $script:Core)
             $Item.ToolTip | Should -BeLike '*Update-PSResource -Name OADUC, OADUC.TestFollows,*'

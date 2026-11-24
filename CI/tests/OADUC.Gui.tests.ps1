@@ -1,0 +1,585 @@
+#Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.5.0' }
+
+# GUI tests: each test opens a real window of OADUC (through the -OnShown hook of its private
+# Start-OADUC*Window function), drives its controls, then the window closes. They are skipped when
+# the Avalonia runtime is not installed (Install-OADUCAvaloniaRuntime, or the first Start-OADUC).
+BeforeDiscovery {
+    $ModuleManifest = Join-Path $PSScriptRoot '..' '..' 'OADUC' 'OADUC.psd1'
+    Get-Module OADUC | Remove-Module -Force
+    Import-Module $ModuleManifest -Force
+}
+
+InModuleScope -ModuleName OADUC {
+    # Evaluated during discovery, here and not in BeforeDiscovery: InModuleScope runs this block
+    # in the module scope, where the variables of the test file are not visible (-Skip:$null).
+    $Rid = Get-OADUCAvaloniaRid
+    $AvaloniaMissing = -not (Get-OADUCAvaloniaPath -Rid $Rid)
+    if ($AvaloniaMissing) {
+        Write-Warning "Avalonia runtime not installed for ${Rid}: GUI tests skipped (Install-OADUCAvaloniaRuntime)."
+    }
+
+    BeforeAll {
+        $SamplePath = Join-Path $PSScriptRoot '..' '..' 'OADUC' 'Samples' 'Directory.sample.json'
+
+        # Runs the Avalonia loop (platform events included) until $Until is true or the timeout,
+        # instead of blocking the UI thread: the X11 clipboard answers through window messages.
+        function Invoke-UiLoop {
+            param([scriptblock]$Until = { $false }, [int]$TimeoutMilliseconds = 5000)
+            $Frame = [Avalonia.Threading.DispatcherFrame]::new()
+            $Timer = [Avalonia.Threading.DispatcherTimer]::new()
+            $Timer.Interval = [TimeSpan]::FromMilliseconds(20)
+            $Deadline = [DateTime]::UtcNow.AddMilliseconds($TimeoutMilliseconds)
+            $Timer.Add_Tick({
+                if ((& $Until) -or [DateTime]::UtcNow -gt $Deadline) {
+                    $Timer.Stop()
+                    $Frame.Continue = $false
+                }
+            }.GetNewClosure())
+            $Timer.Start()
+            [Avalonia.Threading.Dispatcher]::UIThread.PushFrame($Frame)
+        }
+
+        function Invoke-Click {
+            param($Control)
+            $ClickEvent = if ($Control -is [Avalonia.Controls.MenuItem]) { [Avalonia.Controls.MenuItem]::ClickEvent } else { [Avalonia.Controls.Button]::ClickEvent }
+            $Control.RaiseEvent([Avalonia.Interactivity.RoutedEventArgs]::new($ClickEvent))
+        }
+
+        # Two consoles for the launcher: the audit log, and another one, to see the tiles apart.
+        function Get-TestLauncherTool {
+            @(Get-OADUCLauncherTool) + @(@{ Command = 'Show-OADUCTestConsole'; Title = 'Test Console'; Description = 'A console of the tests'; Icon = 'people' })
+        }
+    }
+
+    Describe 'Launcher window' -Skip:$AvaloniaMissing {
+        It 'Shows a tile for each console, and a click opens it in a process of its own, in the language of the launcher' {
+            @(Get-OADUCLauncherTool).Command | Should -Be @('Show-OADUCAuditLog') -Because 'the users and computers come with lot 1'
+            $script:LauncherProcess = [pscustomobject]@{ HasExited = $false; ExitCode = 0 }
+            Mock Start-OADUCToolProcess { [pscustomobject]@{ Process = $script:LauncherProcess; ProblemPath = $null } }
+            Start-OADUCLauncherWindow -Tools (Get-TestLauncherTool) -OnShown {
+                param($Ui)
+                $Ui.Window.Icon | Should -Not -BeNullOrEmpty -Because 'the logo is the icon of the window'
+                $Ui.logoImage.Source.PixelSize.Width | Should -Be 256
+                @($Ui.Tiles.Tag.Command) | Should -Be @('Show-OADUCAuditLog', 'Show-OADUCTestConsole')
+                $Ui.Tiles[0].Content.Children[1].Text | Should -Be 'Audit Log'
+                Invoke-Click $Ui.Tiles[0]
+                $Ui.Tiles[0].IsEnabled | Should -BeFalse -Because 'its console runs'
+                $Ui.Tiles[1].IsEnabled | Should -BeTrue -Because 'the other consoles open beside it'
+                Invoke-UiLoop -TimeoutMilliseconds 700
+                $Ui.Tiles[0].IsEnabled | Should -BeFalse -Because 'its process still runs'
+                $script:LauncherProcess.HasExited = $true
+                Invoke-UiLoop -Until { $Ui.Tiles[0].IsEnabled }
+                $Ui.Tiles[0].IsEnabled | Should -BeTrue -Because 'the tile comes back once the console is closed'
+                $Ui.statusTextBlock.IsVisible | Should -BeFalse
+            }
+            Should -Invoke Start-OADUCToolProcess -Times 1 -Exactly -ParameterFilter { $Command -eq 'Show-OADUCAuditLog' -and $Language -eq 'en-US' }
+        }
+
+        It 'Says in About the version of OADUC installed and where, and links to the Hardenad community' {
+            $Installed = Get-OADUCModuleVersion
+            try {
+                Start-OADUCLauncherWindow -Tools (Get-OADUCLauncherTool) -OnShown {
+                    param($Ui)
+                    $Ui.aboutPanel.IsVisible | Should -BeFalse
+                    $Ui.aboutButtonText.Text | Should -Be 'About'
+                    Invoke-Click $Ui.aboutButton
+                    $Ui.aboutPanel.IsVisible | Should -BeTrue
+                    $Ui.aboutVersionTextBlock.Text | Should -Be "Version $($Installed.Version)"
+                    $Ui.aboutPathTextBlock.Text | Should -Be "Installed in $($Installed.Path)"
+                    $Ui.aboutRuntimeTextBlock.Text | Should -BeLike "PowerShell $($PSVersionTable.PSVersion) on *"
+                    $Ui.aboutDescriptionTextBlock.Text | Should -BeLike 'The users, groups, computers and organizational units of Samba AD and Active Directory*'
+                    $Ui.aboutCommunityTextBlock.Text | Should -Be 'OADUC is a product of the Hardenad community:'
+                    $Ui.aboutHardenadLink.NavigateUri | Should -Be ([uri]'https://hardenad.net/')
+                    $Ui.aboutHardenadLink.Content | Should -Be 'hardenad.net'
+                    $Ui.aboutDocsLink.NavigateUri | Should -Be ([uri]'https://jm2k69.github.io/OADUC/en/')
+                    $Ui.aboutSourceLink.NavigateUri | Should -Be ([uri]'https://github.com/JM2K69/OADUC')
+                    Invoke-Click $Ui.aboutCloseButton
+                    $Ui.aboutPanel.IsVisible | Should -BeFalse
+
+                    # Escape closes it too; in French, its texts and the documentation in French.
+                    $Ui.languageComboBox.SelectedItem = @($Ui.languageComboBox.Items | Where-Object Tag -EQ 'fr-FR')[0]
+                    Invoke-Click $Ui.aboutButton
+                    $Ui.aboutButtonText.Text | Should -Be ([char]0xC0 + ' propos')
+                    $Ui.aboutCommunityTextBlock.Text | Should -Be ('OADUC est un produit de la communaut' + [char]0xE9 + ' Hardenad :')
+                    $Ui.aboutDocsLink.NavigateUri | Should -Be ([uri]'https://jm2k69.github.io/OADUC/fr/')
+                    $Escape = [Avalonia.Input.KeyEventArgs]::new()
+                    $Escape.RoutedEvent = [Avalonia.Input.InputElement]::KeyDownEvent
+                    $Escape.Key = [Avalonia.Input.Key]::Escape
+                    $Ui.Window.RaiseEvent($Escape)
+                    $Ui.aboutPanel.IsVisible | Should -BeFalse
+                }
+            } finally {
+                # The language chosen is kept for the next start: not for the next tests.
+                Set-OADUCUserSetting -Values @{ Language = $null } -Confirm:$false
+                $null = Set-OADUCLanguage -Language 'en-US'
+            }
+        }
+
+        It 'Starts a console in a PowerShell process of its own, which says why it did not open' {
+            # A command without -Language: the console process stops on its error, and writes it.
+            $Started = Start-OADUCToolProcess -Command 'Get-Date' -Language 'en-US'
+            try {
+                $Started.Process.StartInfo.ArgumentList | Should -Contain '-NoProfile'
+                ($Started.Process.StartInfo.ArgumentList | Select-Object -Last 1) | Should -BeLike "Import-Module -Name '*OADUC.psd1'; & (Get-Module -Name 'OADUC') { Invoke-OADUCLauncherTool @args } 'Get-Date' 'en-US' '*'"
+                $Started.Process.WaitForExit(120000) | Should -BeTrue
+                $Started.Process.ExitCode | Should -Be 1
+                Read-OADUCToolProblem -Path $Started.ProblemPath | Should -BeLike "*parameter*'Language'*"
+                Test-Path -LiteralPath $Started.ProblemPath | Should -BeFalse -Because 'the launcher reads it once'
+            } finally {
+                if (-not $Started.Process.HasExited) { $Started.Process.Kill() }
+            }
+        }
+
+        It 'Gives its theme to every window: those open, and those opened after' {
+            try {
+                $Seen = @{}
+                Start-OADUCLauncherWindow -Tools (Get-OADUCLauncherTool) -OnShown {
+                    param($Ui)
+                    $Before = $Ui.Window.RequestedThemeVariant
+                    Invoke-Click $Ui.themeToggleButton
+                    $Ui.Window.RequestedThemeVariant | Should -Not -Be $Before
+                    $Seen.Theme = $Ui.Window.RequestedThemeVariant
+                    $Seen.Text = $Ui.themeToggleText.Text
+                    # Kept for the consoles the launcher starts in their own processes.
+                    (Get-OADUCUserSetting).Theme | Should -Be "$($Seen.Theme)"
+                }
+                Start-OADUCAuditLogWindow -Path (Join-Path $TestDrive 'NoLog') -OnShown {
+                    param($Ui)
+                    $Ui.Window.RequestedThemeVariant | Should -Be $Seen.Theme -Because 'a console opened after starts on the theme chosen'
+                    $Ui.themeToggleText.Text | Should -Be $Seen.Text
+                    # A window open changes with the theme chosen in another one.
+                    $Other = [Avalonia.Controls.Window]::new()
+                    Register-OADUCThemeWindow -Window $Other
+                    $Other.RequestedThemeVariant | Should -Be $Seen.Theme
+                    Invoke-Click $Ui.themeToggleButton
+                    $Other.RequestedThemeVariant | Should -Be $Ui.Window.RequestedThemeVariant
+                    $Other.RequestedThemeVariant | Should -Not -Be $Seen.Theme
+                    $Other.Close()
+                }
+            } finally {
+                $script:OADUCThemeDark = $null
+                Set-OADUCUserSetting -Values @{ Theme = $null } -Confirm:$false
+            }
+        }
+
+        It 'Follows the theme chosen in the console of another process' {
+            try {
+                Set-OADUCUserSetting -Values @{ Theme = 'Light' } -Confirm:$false
+                $script:OADUCThemeDark = $null
+                Start-OADUCLauncherWindow -Tools (Get-OADUCLauncherTool) -OnShown {
+                    param($Ui)
+                    "$($Ui.Window.RequestedThemeVariant)" | Should -Be 'Light' -Because 'it starts on the theme of the settings'
+                    # Another process writes its choice in the settings of the user.
+                    Start-Sleep -Milliseconds 50
+                    $Settings = Get-OADUCUserSetting
+                    $Settings.Theme = 'Dark'
+                    $Settings | ConvertTo-Json | Set-Content -LiteralPath (Get-OADUCUserSettingPath) -Encoding utf8
+                    Invoke-UiLoop -Until { "$($Ui.Window.RequestedThemeVariant)" -eq 'Dark' } -TimeoutMilliseconds 4000
+                    "$($Ui.Window.RequestedThemeVariant)" | Should -Be 'Dark'
+                    $Ui.themeToggleText.Text | Should -Be 'Light mode'
+                }
+            } finally {
+                $script:OADUCThemeDark = $null
+                Set-OADUCUserSetting -Values @{ Theme = $null } -Confirm:$false
+            }
+        }
+
+        It 'Says why a console did not open' {
+            $script:LauncherProblem = Join-Path $TestDrive "problem-$([guid]::NewGuid()).txt"
+            Set-Content -LiteralPath $script:LauncherProblem -Value 'no display'
+            Mock Start-OADUCToolProcess { [pscustomobject]@{ Process = [pscustomobject]@{ HasExited = $true; ExitCode = 1 }; ProblemPath = $script:LauncherProblem } }
+            Start-OADUCLauncherWindow -Tools (Get-OADUCLauncherTool) -OnShown {
+                param($Ui)
+                Invoke-Click $Ui.Tiles[0]
+                Invoke-UiLoop -Until { $Ui.statusTextBlock.IsVisible }
+                $Ui.statusTextBlock.IsVisible | Should -BeTrue
+                $Ui.statusTextBlock.Text | Should -Be 'Show-OADUCAuditLog did not open: no display'
+                $Ui.Tiles[0].IsEnabled | Should -BeTrue
+            }
+            Test-Path -LiteralPath $script:LauncherProblem | Should -BeFalse
+        }
+
+        It 'Stops the loop of its own window only: another window opened from its loop keeps running' {
+            Initialize-OADUCAvaloniaRuntime
+            $A = [Avalonia.Controls.Window]::new()
+            $B = [Avalonia.Controls.Window]::new()
+            $State = @{ OpenWhenItsLoopStopped = $null; Guarded = $false }
+            # The handlers find $A, $B and $State here (no closure): this block runs both loops.
+            # B is closed half a second after it is shown; never a hang: after 10 seconds both
+            # windows are closed, and the test fails.
+            $Later = [Avalonia.Threading.DispatcherTimer]::new()
+            $Later.Interval = [TimeSpan]::FromMilliseconds(500)
+            $Later.Add_Tick({ $Later.Stop(); $B.Close() })
+            $Guard = [Avalonia.Threading.DispatcherTimer]::new()
+            $Guard.Interval = [TimeSpan]::FromSeconds(10)
+            $Guard.Add_Tick({ $Guard.Stop(); $State.Guarded = $true; $B.Close(); $A.Close() })
+            try {
+                $A.Show()
+                $Guard.Start()
+                # B runs its loop inside the loop of A, as a console would run inside the launcher;
+                # A (the launcher) is closed meanwhile.
+                [Avalonia.Threading.Dispatcher]::UIThread.Post([System.Action] {
+                        $B.Show()
+                        $Later.Start()
+                        [Avalonia.Threading.Dispatcher]::UIThread.Post([System.Action] { $A.Close() })
+                        Invoke-OADUCWindowLoop -Window $B
+                        $State.OpenWhenItsLoopStopped = $B.IsVisible
+                        if ($B.IsVisible) { $B.Close() }
+                    })
+                Invoke-OADUCWindowLoop -Window $A
+            } finally {
+                $Later.Stop()
+                $Guard.Stop()
+                if ($B.IsVisible) { $B.Close() }
+                if ($A.IsVisible) { $A.Close() }
+            }
+            $State.Guarded | Should -BeFalse -Because 'both loops stopped once their windows were closed'
+            $State.OpenWhenItsLoopStopped | Should -BeFalse -Because 'closing A stopped the loop of A only: B ran until it was closed'
+        }
+
+        It 'Says why a console was not started' {
+            Mock Start-OADUCToolProcess { throw 'pwsh is not found: /opt/pwsh' }
+            Start-OADUCLauncherWindow -Tools (Get-OADUCLauncherTool) -OnShown {
+                param($Ui)
+                Invoke-Click $Ui.Tiles[0]
+                $Ui.statusTextBlock.IsVisible | Should -BeTrue
+                $Ui.statusTextBlock.Text | Should -Be 'Show-OADUCAuditLog did not open: pwsh is not found: /opt/pwsh'
+                $Ui.Tiles[0].IsEnabled | Should -BeTrue
+            }
+        }
+
+        It 'Speaks French' {
+            try {
+                $null = Set-OADUCLanguage -Language 'fr-FR'
+                Start-OADUCLauncherWindow -Tools (Get-OADUCLauncherTool) -Language 'fr-FR' -OnShown {
+                    param($Ui)
+                    $Ui.Tiles[0].Content.Children[1].Text | Should -Be "Journal d'audit"
+                    $Ui.themeToggleText.Text | Should -BeIn 'Mode sombre', 'Mode clair'
+                }
+            } finally { $null = Set-OADUCLanguage -Language 'en-US' }
+        }
+
+        It 'Changes its language in its list: its texts at once, the consoles opened after, and the next start' {
+            $SettingsBefore = $env:OADUC_SETTINGS_PATH
+            try {
+                $env:OADUC_SETTINGS_PATH = Join-Path $TestDrive "settings-$([guid]::NewGuid()).json"
+                Mock Start-OADUCToolProcess { [pscustomobject]@{ Process = [pscustomobject]@{ HasExited = $true; ExitCode = 0 }; ProblemPath = $null } }
+                Start-OADUCLauncherWindow -Tools (Get-OADUCLauncherTool) -Language 'en-US' -OnShown {
+                    param($Ui)
+                    @($Ui.languageComboBox.Items.Tag) | Should -Be @('en-US', 'fr-FR')
+                    $Ui.languageComboBox.SelectedItem.Tag | Should -Be 'en-US'
+                    $Ui.languageComboBox.Items[1].Content | Should -Be ('Fran' + [char]0xE7 + 'ais')
+                    $Ui.languageComboBox.SelectedIndex = 1
+                    $Ui.subtitleTextBlock.Text | Should -Be 'Choisissez une console'
+                    $Ui.themeToggleText.Text | Should -BeIn 'Mode sombre', 'Mode clair'
+                    $Ui.toolsPanel.Children[0].Content.Children[1].Text | Should -Be "Journal d'audit"
+                    Invoke-Click $Ui.toolsPanel.Children[0]
+                    Invoke-UiLoop -Until { $Ui.toolsPanel.Children[0].IsEnabled }
+                }
+                Should -Invoke Start-OADUCToolProcess -Times 1 -Exactly -ParameterFilter { $Command -eq 'Show-OADUCAuditLog' -and $Language -eq 'fr-FR' }
+                (Get-OADUCUserSetting).Language | Should -Be 'fr-FR'
+                Mock Start-OADUCLauncherWindow { }
+                Start-OADUC
+                Should -Invoke Start-OADUCLauncherWindow -Times 1 -Exactly -ParameterFilter { $Language -eq 'fr-FR' }
+                Start-OADUC -Language en-US
+                Should -Invoke Start-OADUCLauncherWindow -Times 1 -Exactly -ParameterFilter { $Language -eq 'en-US' }
+            } finally {
+                $env:OADUC_SETTINGS_PATH = $SettingsBefore
+                $null = Set-OADUCLanguage -Language 'en-US'
+            }
+        }
+    }
+
+    Describe 'Audit log window' -Skip:$AvaloniaMissing {
+        BeforeAll {
+            # A log of two domains: changes of now, of ten days ago and of a year ago, and a line
+            # of HGPM, which shares the folder and which the window leaves out.
+            $Log = Join-Path $TestDrive 'AuditLog'
+            $null = New-Item -ItemType Directory -Path $Log -Force
+            function New-TestEntry {
+                param([datetime]$Time, [string]$Domain, [string]$Account, [string]$Action, [string]$Target, [string]$ObjectClass, [string]$ObjectName, [hashtable]$Details = @{})
+                [ordered]@{
+                    Format = 'OADUC.Audit/1'; Time = $Time.ToUniversalTime().ToString('o'); Domain = $Domain; Server = "dc1.$Domain"
+                    Account = $Account; Computer = 'ADMIN-PC'; Action = $Action; Target = $Target
+                    ObjectClass = if ($ObjectClass) { $ObjectClass }; ObjectName = if ($ObjectName) { $ObjectName }; Details = $Details
+                } | ConvertTo-Json -Compress -Depth 5
+            }
+            $Now = [datetime]::UtcNow
+            $Alice = 'CN=Alice Martin,OU=Users,DC=contoso,DC=com'
+            Set-Content -LiteralPath (Join-Path $Log 'contoso.com-2026-10.jsonl') -Encoding utf8 -Value @(
+                (New-TestEntry -Time $Now.AddDays(-10) -Domain 'contoso.com' -Account 'CONTOSO\admin1' -Action 'NewUser' -Target $Alice -ObjectClass 'user' -ObjectName 'Alice Martin')
+                (New-TestEntry -Time $Now.AddMinutes(-5) -Domain 'contoso.com' -Account 'CONTOSO\tiers1' -Action 'SetUser' -Target $Alice -ObjectClass 'user' -ObjectName 'Alice Martin' -Details @{ Attribute = 'telephoneNumber'; Value = '+33 1 23 45 67 89' })
+                (New-TestEntry -Time $Now.AddDays(-400) -Domain 'contoso.com' -Account 'CONTOSO\admin1' -Action 'SaveConfiguration' -Target 'Configuration')
+                ('{"Format":"PSGPOTools.Audit/1","Time":"' + $Now.AddMinutes(-1).ToString('o') + '","Domain":"contoso.com","Account":"CONTOSO\\admin1","Action":"NewGpo","Target":"CN=Policies","GpoName":"C - Servers"}')
+            )
+            Set-Content -LiteralPath (Join-Path $Log 'fabrikam.com-2026-10.jsonl') -Encoding utf8 -Value @(
+                (New-TestEntry -Time $Now.AddHours(-2) -Domain 'fabrikam.com' -Account 'FABRIKAM\admin' -Action 'NewOrganizationalUnit' -Target 'OU=Servers,DC=fabrikam,DC=com' -ObjectClass 'organizationalUnit' -ObjectName 'Servers')
+            )
+        }
+
+        It 'Shows the changes, newest first, filtered by period, domain, action and a search, their details, and exports them' {
+            Start-OADUCAuditLogWindow -Path $Log -OnShown {
+                param($Ui)
+                $Ui.Window.Title | Should -Be 'Audit Log'
+                $Ui.Window.Icon | Should -Not -BeNullOrEmpty
+                $Ui.logoImage.Source.PixelSize.Width | Should -Be 256
+                @($Ui.auditGrid.Columns | ForEach-Object Header) | Should -Be @('Time', 'Account', 'Action', 'Object', 'Type', 'Tier', 'Check', 'Computer', 'Domain')
+                $Ui.auditFolderTextBox.Text | Should -Be $Log
+                $Ui.auditPeriodComboBox.SelectedIndex | Should -Be 2 -Because 'the last 30 days at first'
+                @($Ui.auditGrid.ItemsSource).Count | Should -Be 3
+                @($Ui.auditGrid.ItemsSource)[0].Action | Should -Be 'SetUser' -Because 'the newest first; an action without a text by its name'
+                @($Ui.auditGrid.ItemsSource)[0].Object | Should -Be 'Alice Martin'
+                @($Ui.auditGrid.ItemsSource)[0].ObjectClass | Should -Be 'User'
+                @($Ui.auditGrid.ItemsSource)[1].ObjectClass | Should -Be 'Organizational unit'
+                $Ui.auditSummaryTextBlock.Text | Should -Be '3 change(s) shown, 4 in the log' -Because 'the line of HGPM is not one of OADUC'
+                $Ui.auditStatusTextBlock.Text | Should -BeNullOrEmpty -Because 'the line of HGPM is left out without a word'
+                @($Ui.auditDomainComboBox.ItemsSource) | Should -Be @('All the domains', 'contoso.com', 'fabrikam.com')
+                @($Ui.auditActionComboBox.ItemsSource) | Should -Be @('All the actions', 'Configuration saved', 'NewOrganizationalUnit', 'NewUser', 'SetUser')
+
+                $Ui.auditPeriodComboBox.SelectedIndex = 3
+                @($Ui.auditGrid.ItemsSource).Count | Should -Be 4
+                @($Ui.auditGrid.ItemsSource)[3].Object | Should -Be 'Configuration' -Because 'the target, without an object'
+                $Ui.auditPeriodComboBox.SelectedIndex = 0
+                @($Ui.auditGrid.ItemsSource).Count | Should -Be 2
+                $Ui.auditPeriodComboBox.SelectedIndex = 3
+                $Ui.auditDomainComboBox.SelectedIndex = 2
+                @($Ui.auditGrid.ItemsSource).Account | Should -Be @('FABRIKAM\admin')
+                $Ui.auditDomainComboBox.SelectedIndex = 0
+                $Ui.auditActionComboBox.SelectedIndex = 3
+                @($Ui.auditGrid.ItemsSource).Account | Should -Be @('CONTOSO\admin1')
+                $Ui.auditActionComboBox.SelectedIndex = 0
+                $Ui.auditSearchTextBox.Text = 'unit'
+                @($Ui.auditGrid.ItemsSource).Object | Should -Be @('Servers') -Because 'the search reads the type of the object'
+                $Ui.auditSearchTextBox.Text = 'telephonenumber tiers1'
+                @($Ui.auditGrid.ItemsSource).Count | Should -Be 1 -Because 'the search reads the details too, every word'
+
+                # The rows laid out before one is selected.
+                Invoke-UiLoop -TimeoutMilliseconds 300
+                $Ui.auditGrid.SelectedIndex = 0
+                $Ui.auditDetailsBorder.IsVisible | Should -BeTrue
+                $Ui.auditDetailsTitleTextBlock.Text | Should -Be 'SetUser - Alice Martin'
+                $Ui.auditDetailsWhoTextBlock.Text | Should -BeLike '* by CONTOSO\tiers1 from ADMIN-PC, on dc1.contoso.com (contoso.com)'
+                $Ui.auditDetailsTargetTextBlock.Text | Should -BeLike "Object: Alice Martin (User)*Target: $Alice*Action: SetUser*Check: Not chained. Its line is not chained (Seq, PrevHash): it is not checked."
+                $Ui.auditDetailsTextBlock.Text | Should -Be "Attribute: telephoneNumber$([Environment]::NewLine)Value: +33 1 23 45 67 89"
+
+                $Csv = Join-Path $TestDrive 'shown.csv'
+                & $Ui.Export -File $Csv
+                $Exported = @(Import-Csv -LiteralPath $Csv)
+                $Exported.Action | Should -Be @('SetUser')
+                $Exported.ObjectClass | Should -Be @('user')
+                $Exported.ObjectName | Should -Be @('Alice Martin')
+                $Ui.auditStatusTextBlock.Text | Should -Be "1 change(s) exported to $Csv."
+
+                $Ui.auditSearchTextBox.Text = 'nothing like this'
+                $Ui.auditGrid.IsVisible | Should -BeFalse
+                $Ui.auditEmptyTextBlock.Text | Should -Be 'No change matches the filters.'
+                $Ui.auditExportButton.IsEnabled | Should -BeFalse
+            }
+        }
+
+        It 'Says when the folder holds no log yet, and speaks French' {
+            try {
+                Start-OADUCAuditLogWindow -Path (Join-Path $TestDrive 'none') -Language 'fr-FR' -OnShown {
+                    param($Ui)
+                    $Ui.Window.Title | Should -Be "Journal d'audit"
+                    @($Ui.auditGrid.Columns | ForEach-Object Header)[3..4] | Should -Be @('Objet', 'Type')
+                    $Ui.auditStatusTextBlock.Text | Should -BeLike "Pas de journal d'audit dans *"
+                    $Ui.auditEmptyTextBlock.Text | Should -Be "Aucune modification dans ce journal d'audit pour l'instant."
+                }
+            } finally { $null = Set-OADUCLanguage -Language 'en-US' }
+        }
+
+        It 'Reads the folder of the configuration of the domain it is given' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            Mock Get-OADUCAuditPath { $Log }
+            Start-OADUCAuditLogWindow -Directory $Directory -OnShown {
+                param($Ui)
+                $Ui.auditFolderTextBox.Text | Should -Be $Log
+                $Ui.subtitleTextBlock.Text | Should -BeLike "What the consoles and the commands changed in the domain - $($Directory.DomainName) - Connected as *" -Because 'who reads the log'
+                @($Ui.auditGrid.ItemsSource).Count | Should -Be 3
+            }
+        }
+
+        It 'Reads the log of the account without a domain' {
+            Mock Get-OADUCPlatform { [OADUCPlatform]@{ ComputerName = 'pc'; OperatingSystem = 'Windows' } }
+            Mock Get-OADUCAuditPath { $Log }
+            Start-OADUCAuditLogWindow -OnShown {
+                param($Ui)
+                Invoke-UiLoop -Until { $Ui.auditFolderTextBox.Text }
+                $Ui.subtitleTextBlock.Text | Should -Be 'No domain: the audit log of your account.'
+                $Ui.auditFolderTextBox.Text | Should -Be $Log
+                @($Ui.auditGrid.ItemsSource).Count | Should -Be 3
+            }
+        }
+
+        It 'Opens from Show-OADUCAuditLog, its folder resolved' {
+            Mock Start-OADUCAuditLogWindow { }
+            Push-Location $TestDrive
+            try { Show-OADUCAuditLog -Path 'AuditLog' -Language 'fr-FR' } finally { Pop-Location; $null = Set-OADUCLanguage -Language 'en-US' }
+            Should -Invoke Start-OADUCAuditLogWindow -Times 1 -Exactly -ParameterFilter { $Path -eq $Log -and $Language -eq 'fr-FR' }
+        }
+    }
+
+    Describe 'Errors of the windows' -Skip:$AvaloniaMissing {
+        BeforeAll {
+            # A window whose button fails, as a handler of a console with a bug.
+            function New-TestFailingWindow {
+                param([hashtable]$State, [int]$Clicks = 2)
+                Initialize-OADUCAvaloniaRuntime
+                $Window = [Avalonia.Markup.Xaml.AvaloniaRuntimeXamlLoader]::Parse("<Window xmlns='https://github.com/avaloniaui' Width='360' Height='220' Title='Window of the test'><Button Name='failButton' Content='Fail'/></Window>")
+                $Button = Get-OADUCAvaloniaControl $Window 'failButton'
+                # Closures: they run in the loop, once this function has returned.
+                $Button.Add_Click({ $State.Clicks++; throw 'The handler of the test failed' }.GetNewClosure())
+                $Window.Show()
+                # Clicks, each its own action: the error of the first one ends its action.
+                $Click = [System.Action] { $Button.RaiseEvent([Avalonia.Interactivity.RoutedEventArgs]::new([Avalonia.Controls.Button]::ClickEvent)) }.GetNewClosure()
+                foreach ($Index in 1..$Clicks) { [Avalonia.Threading.Dispatcher]::UIThread.Post($Click) }
+                $Window
+            }
+        }
+        BeforeEach { $null = Set-OADUCLanguage -Language 'en-US' }
+
+        It 'Keeps the window open on an error no handler caught: it says it once, and the technical log has it' {
+            $State = @{ Clicks = 0; OpenAfter = $null; Shown = $null }
+            $Window = New-TestFailingWindow -State $State
+            $Timer = [Avalonia.Threading.DispatcherTimer]::new()
+            $Timer.Interval = [TimeSpan]::FromMilliseconds(600)
+            $Timer.Add_Tick({
+                    $Timer.Stop()
+                    $State.OpenAfter = $Window.IsVisible
+                    $State.Shown = [bool]$script:OADUCWindowLoops[$script:OADUCWindowLoops.Count - 1].Notifications
+                    $Window.Close()
+                })
+            $Timer.Start()
+            Invoke-OADUCWindowLoop -Window $Window -KeepOpenOnError
+            $State.Clicks | Should -Be 2
+            $State.OpenAfter | Should -BeTrue -Because 'the error is handled, the window goes on'
+            $State.Shown | Should -BeTrue -Because 'a notification of the window says it'
+            $Logged = @(Get-ChildItem -LiteralPath (Get-OADUCLogPath) -File -Filter 'oaduc-*.log' | Select-String -SimpleMatch 'An error was not handled: The handler of the test failed')
+            $Logged.Count | Should -Be 1 -Because 'the same error twice in a row is said once'
+            $Logged[0].Line | Should -Match '\bERROR\b.*Window of the test'
+        }
+
+        It 'Stops the loop and closes the window on such an error without -KeepOpenOnError (the GUI tests)' {
+            $State = @{ Clicks = 0 }
+            # One click: a second one would wait in the dispatcher for the next window.
+            $Window = New-TestFailingWindow -State $State -Clicks 1
+            { Invoke-OADUCWindowLoop -Window $Window } | Should -Throw '*The handler of the test failed*'
+            $Window.IsVisible | Should -BeFalse
+        }
+    }
+
+    Describe 'Operations in the background' -Skip:$AvaloniaMissing {
+        BeforeAll {
+            # One worker for these tests: OADUC imported in its runspace once (some seconds on Windows).
+            $Worker = New-OADUCWindowWorker
+            # A window that runs $Start once shown, until a callback closes it (or a minute).
+            function Invoke-TestOperationWindow {
+                param([hashtable]$State, [scriptblock]$Start)
+                Initialize-OADUCAvaloniaRuntime
+                $Window = [Avalonia.Markup.Xaml.AvaloniaRuntimeXamlLoader]::Parse("<Window xmlns='https://github.com/avaloniaui' Width='320' Height='160' Title='Operation of the test'/>")
+                $State.Window = $Window
+                $State.Ticks = 0
+                # The window answers while the operation runs: its timer ticks.
+                $Ticker = [Avalonia.Threading.DispatcherTimer]::new()
+                $Ticker.Interval = [TimeSpan]::FromMilliseconds(50)
+                $Ticker.Add_Tick({ $State.Ticks++; if ($State.Ticks -gt 1200) { $State.TimedOut = $true; $Window.Close() } }.GetNewClosure())
+                $Ticker.Start()
+                $Window.Show()
+                & $Start
+                Invoke-OADUCWindowLoop -Window $Window
+                $Ticker.Stop()
+                if ($State.TimedOut) { throw 'The operation did not end within a minute.' }
+            }
+        }
+        # An operation a failed test left: not the next test's.
+        BeforeEach {
+            if ($Worker.Operation) {
+                if ($Worker.Operation.Timer) { $Worker.Operation.Timer.Stop() }
+                $Worker.PowerShell.Stop()
+                $Worker.Operation = $null
+            }
+        }
+        AfterAll { Remove-OADUCWindowWorker -Worker $Worker }
+
+        It 'Runs an operation in the worker, the window answering, and gives back what it returns with the state of the window' {
+            $State = @{ Result = $null; Failed = $null; Ticks = 0; Window = $null }
+            $Saved = Get-OADUCConfigurationState
+            $AddOnsBefore = $script:OADUCAddOn
+            try {
+                $Marked = $Saved.Clone()
+                $Marked.Problem = 'Configuration of the window'
+                Set-OADUCConfigurationState -State $Marked
+                # An add-on of the window, another of the worker: a change made in the worker asks
+                # the add-ons of the worker.
+                $script:OADUCAddOn = @{ Searched = $true; Found = @(); Loaded = $true; Items = [System.Collections.Generic.List[object]]::new(); Logo = @{} }
+                Add-OADUCAddOnItem -Name 'OADUC.TestWindow' -Version '1.0' -Contract 1 -State Loaded -BeforeChange { throw 'Refused by the add-on of the window.' }
+                Invoke-TestOperationWindow -State $State -Start {
+                    Start-OADUCWindowOperation -Worker $Worker -Language 'fr-FR' -ArgumentList 'test.labo' -ScriptBlock {
+                        param($Name)
+                        Start-Sleep -Milliseconds 1500
+                        [OADUCDirectory]::new($Name)
+                        $script:OADUCLanguage
+                        (Get-OADUCConfigurationState).Problem
+                        [System.Threading.Thread]::CurrentThread.ManagedThreadId
+                        # A method of a class that calls the module (Invoke-OADUCAddOnBeforeChange):
+                        # it runs in the runspace that calls it, its own import of OADUC.
+                        $script:OADUCAddOn = @{ Searched = $true; Found = @(); Loaded = $true; Items = [System.Collections.Generic.List[object]]::new(); Logo = @{} }
+                        Add-OADUCAddOnItem -Name 'OADUC.TestWorker' -Version '1.0' -Contract 1 -State Loaded -BeforeChange { throw 'Refused by the add-on of the worker.' }
+                        $Domain = [OADUCLdapDirectory]::new($Name, 'DC=test,DC=labo', "dc1.$Name", 'Samba AD')
+                        try { $Domain.AssertWritable(); 'not refused' } catch { $_.Exception.GetBaseException().Message }
+                    } -Done { param($Result) $State.Result = $Result; $State.Window.Close() } -Failed { param($ErrorRecord) $State.Failed = $ErrorRecord; $State.Window.Close() }
+                }
+            } finally {
+                Set-OADUCConfigurationState -State $Saved
+                $script:OADUCAddOn = $AddOnsBefore
+            }
+            $State.Failed | Should -BeNullOrEmpty
+            $State.Result.Count | Should -Be 5
+            $State.Result[0] | Should -BeOfType ([OADUCDirectory]) -Because 'the classes of OADUC are the same types in the worker'
+            $State.Result[0].DomainName | Should -Be 'test.labo'
+            $State.Result[1] | Should -Be 'fr-FR' -Because 'the language of the window'
+            $State.Result[2] | Should -Be 'Configuration of the window' -Because 'the configuration of the domain of the window'
+            $State.Result[3] | Should -Not -Be ([System.Threading.Thread]::CurrentThread.ManagedThreadId) -Because 'another thread runs it'
+            $State.Result[4] | Should -Be 'Refused by the add-on of the worker.' -Because 'a method of a class runs in the runspace that calls it, with the state of its module'
+            $State.Ticks | Should -BeGreaterThan 20 -Because 'the window answers meanwhile'
+        }
+
+        It 'Gives the error of the operation' {
+            $State = @{ Result = $null; Failed = $null; Ticks = 0; Window = $null }
+            Invoke-TestOperationWindow -State $State -Start {
+                Start-OADUCWindowOperation -Worker $Worker -ScriptBlock { throw 'The operation of the test failed' } -Done { param($Result) $State.Result = $Result; $State.Window.Close() } -Failed { param($ErrorRecord) $State.Failed = $ErrorRecord; $State.Window.Close() }
+            }
+            $State.Result | Should -BeNullOrEmpty
+            $State.Failed | Should -BeOfType ([System.Management.Automation.ErrorRecord])
+            $State.Failed.Exception.Message | Should -Be 'The operation of the test failed'
+        }
+
+        It 'Refuses a second operation while one runs, and cancels the one running' {
+            $State = @{ Result = $null; Failed = $null; Cancelled = $false; Ticks = 0; Window = $null; Second = $null; StoppedAt = $null; Ended = $null }
+            Invoke-TestOperationWindow -State $State -Start {
+                # In $State: the callbacks run once this block has returned.
+                $State.End = { $State.Ended = [datetime]::UtcNow; $State.Window.Close() }
+                Start-OADUCWindowOperation -Worker $Worker -ScriptBlock { Start-Sleep -Seconds 120 } -Done { param($Result) $State.Result = 'done'; & $State.End } -Failed { param($ErrorRecord) $State.Failed = $ErrorRecord; & $State.End } -Cancelled { $State.Cancelled = $true; & $State.End }
+                try { Start-OADUCWindowOperation -Worker $Worker -ScriptBlock { 1 } -Done { } -Failed { } } catch { $State.Second = $_.Exception.Message }
+                # Stopped once it runs in the worker. Not a closure: it calls the module; it finds
+                # $State and $Worker in the scopes of the test, which run the loop.
+                $State.Stopper = [Avalonia.Threading.DispatcherTimer]::new()
+                $State.Stopper.Interval = [TimeSpan]::FromMilliseconds(200)
+                $State.Stopper.Add_Tick({
+                        if (-not $Worker.Operation -or -not $Worker.Operation.Started) { return }
+                        $State.Stopper.Stop()
+                        $State.StoppedAt = [datetime]::UtcNow
+                        Stop-OADUCWindowOperation -Worker $Worker
+                    })
+                $State.Stopper.Start()
+            }
+            $State.Second | Should -BeLike 'An operation of the console runs already*'
+            $State.Cancelled | Should -BeTrue
+            $State.Result | Should -BeNullOrEmpty
+            $State.Failed | Should -BeNullOrEmpty
+            ($State.Ended - $State.StoppedAt).TotalSeconds | Should -BeLessThan 10 -Because 'Start-Sleep is stopped, not waited for'
+            $Worker.Operation | Should -BeNullOrEmpty -Because 'the worker can run the next one'
+        }
+    }
+}

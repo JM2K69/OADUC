@@ -21,5 +21,10 @@ build and the tests. Those files were renamed (GPOTools and PSGPO became OADUC,
 HGPM became OADUC) and changed for the objects of the directory instead of the
 GPOs; the files of Code/ say what they do now.
 
+Third-party components shipped with OADUC, under their own licenses:
+
+- Fluent UI System Icons (OADUC/Resources/Icons), Copyright (c) 2020 Microsoft
+  Corporation, MIT License: OADUC/Resources/Icons/LICENSE.
+
 Downloaded at the first start, not shipped: the Avalonia runtime (nuget.org), under
 the licenses of its packages.

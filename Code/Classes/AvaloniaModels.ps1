@@ -1,0 +1,65 @@
+<#
+    Rows and nodes the windows of OADUC bind to.
+
+    These are defined as real PowerShell classes (not PSCustomObject) so that Avalonia's
+    reflection-based data binding (TreeDataTemplate / DataGrid columns) can see genuine
+    CLR properties on them. Each console adds the ones it needs.
+#>
+
+class AvaloniaTreeNode {
+    [string]$Header
+    # Icon of Resources/Icons (Set-OADUCTreeNodeIcon): its name, path data and colour
+    [string]$Icon
+    [string]$IconData
+    [string]$IconBrush
+    [System.Collections.ObjectModel.ObservableCollection[object]]$Children
+    [AvaloniaTreeNode]$Parent
+    [object]$Tag
+    # Bound two-way to TreeViewItem.IsExpanded
+    [bool]$IsExpanded
+    # What the tooltip of the node says instead of its header
+    [string]$ToolTip
+
+    AvaloniaTreeNode() {
+        $this.Children = [System.Collections.ObjectModel.ObservableCollection[object]]::new()
+    }
+
+    # The tooltip of a tree shows the node ({Binding}): its text.
+    [string] ToString() {
+        if ($this.ToolTip) { return $this.ToolTip }
+        return $this.Header
+    }
+}
+
+# One item of the status bar of a window: an icon (path data), a text and its tooltip
+class AvaloniaStatusItem {
+    [string]$IconData
+    [string]$Text
+    [string]$ToolTip
+    # A coloured dot after the text (the version of OADUC: up to date, update available, not checked)
+    [bool]$HasBadge
+    [string]$BadgeBrush = '#8A8886'
+}
+
+# One change of the audit log window, its texts in the language of the interface
+class AvaloniaAuditRow {
+    # Local time, yyyy-MM-dd HH:mm:ss: sorted as text
+    [string]$Time
+    [string]$Account
+    [string]$Action
+    # The object changed (its name) when there is one, else the target (a container, the
+    # configuration...)
+    [string]$Object
+    # The class of the object (User, Group, Computer...), in the language of the interface
+    [string]$ObjectClass
+    [string]$Computer
+    [string]$Domain
+    # Tier0, Tier1, Tier2, Unassigned in the central log; empty in the folder of an account
+    [string]$Tier
+    # What the check of the entry found (Verified, Altered...), as the window shows it
+    [string]$Check
+    # The entry of Get-OADUCAuditLog (OADUC.AuditEntry)
+    [object]$Entry
+    # What the search reads, in lower case
+    [string]$SearchText
+}

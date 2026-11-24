@@ -18,7 +18,7 @@ function Get-OADUCInterfaceLanguage {
         Get-OADUCInterfaceLanguage
     .EXAMPLE
         # In a hook of an add-on: its text in the language of the console.
-        $Texts = @{ 'en-US' = 'The GPO is linked nowhere.'; 'fr-FR' = 'La GPO n''est liee nulle part.' }
+        $Texts = @{ 'en-US' = 'The account has no manager.'; 'fr-FR' = 'Le compte n''a pas de responsable.' }
         $Text = $Texts[(Get-OADUCInterfaceLanguage)]
         if (-not $Text) { $Text = $Texts['en-US'] }
     .EXAMPLE

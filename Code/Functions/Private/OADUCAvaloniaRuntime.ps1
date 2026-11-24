@@ -1,0 +1,126 @@
+<#
+    The Avalonia runtime of the windows of OADUC: loaded once per process, and the controls of a
+    window found by their names. Not exported by the module.
+#>
+
+function Get-OADUCAvaloniaRid {
+    [CmdletBinding()]
+    param()
+
+    $arch = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
+    if ($null -eq $IsWindows -or $IsWindows) {
+        if ($arch -eq 'Arm64') { 'win-arm64' } else { 'win-x64' }
+    } elseif ($IsLinux) {
+        if ($arch -eq 'Arm64') { 'linux-arm64' } else { 'linux-x64' }
+    } else {
+        'osx'
+    }
+}
+
+function Initialize-OADUCAvaloniaRuntime {
+    [CmdletBinding()]
+    param()
+
+    if ($script:OADUCAvaloniaInitialized) { return }
+
+    # Avalonia can only be set up once per process. Re-importing the module (Import-Module -Force,
+    # rebuild) resets $script:OADUCAvaloniaInitialized but not Avalonia: reuse the running application.
+    $applicationType = 'Avalonia.Application' -as [type]
+    if ($null -ne $applicationType -and $null -ne $applicationType::Current) {
+        Write-Verbose 'Avalonia is already set up in this process: reusing the current application.'
+        $script:OADUCAvaloniaInitialized = $true
+        return
+    }
+
+    $rid = Get-OADUCAvaloniaRid
+    # The module or the data folder of the user; installed from nuget.org (or the source of
+    # OADUC_NUGET_SOURCE) on first use.
+    $avaloniaPath = Get-OADUCAvaloniaPath -Rid $rid
+    if (-not $avaloniaPath) {
+        Write-Information -InformationAction Continue "OADUC: the Avalonia runtime of the window ($rid) is not installed; installing it once from $(Get-OADUCNuGetSource) (checked packages)..."
+        $avaloniaPath = Install-OADUCAvaloniaRuntime -Rid $rid
+        Write-Information -InformationAction Continue "OADUC: Avalonia runtime installed in $avaloniaPath."
+    }
+    # Its files are those pinned, and nothing else is next to them: a library changed in a folder
+    # others can write to would run in the console of an administrator.
+    Assert-OADUCAvaloniaRuntime -Path $avaloniaPath -Rid $rid
+
+    # Common managed assemblies, plus the platform-specific windowing backend.
+    $assemblies = @(
+        'Avalonia.Base.dll', 'Avalonia.dll', 'Avalonia.Controls.dll', 'Avalonia.Desktop.dll',
+        'Avalonia.Dialogs.dll', 'Avalonia.Markup.dll', 'Avalonia.Markup.Xaml.dll',
+        'Avalonia.Markup.Xaml.Loader.dll', 'Avalonia.Metal.dll', 'Avalonia.MicroCom.dll',
+        'Avalonia.OpenGL.dll', 'Avalonia.Remote.Protocol.dll', 'Avalonia.Skia.dll',
+        'Avalonia.Themes.Fluent.dll', 'Avalonia.Controls.DataGrid.dll', 'HarfBuzzSharp.dll', 'SkiaSharp.dll'
+    )
+    switch -Wildcard ($rid) {
+        'win-*' { $assemblies += 'Avalonia.Win32.dll' }
+        'linux-*' { $assemblies += 'Tmds.DBus.Protocol.dll', 'Avalonia.X11.dll', 'Avalonia.FreeDesktop.dll' }
+        'osx' { $assemblies += 'Avalonia.Native.dll' }
+    }
+
+    foreach ($dll in $assemblies) {
+        $full = Join-Path -Path $avaloniaPath -ChildPath $dll
+        if (Test-Path -Path $full) {
+            [System.Reflection.Assembly]::LoadFrom($full) | Out-Null
+        } else {
+            Write-Warning "Avalonia assembly not found: $full"
+        }
+    }
+
+    # The X server is usually running in a Linux desktop session, but DISPLAY may not be
+    # inherited by every process. Default it rather than fail platform initialization.
+    if (-not $IsWindows -and [string]::IsNullOrWhiteSpace($env:DISPLAY)) {
+        $env:DISPLAY = ':0'
+    }
+
+    $builder = [Avalonia.AppBuilder]::Configure[Avalonia.Application]()
+    $builder = [Avalonia.AppBuilderDesktopExtensions]::UsePlatformDetect($builder)
+    $builder.SetupWithoutStarting() | Out-Null
+    [Avalonia.Application]::Current.Styles.Add([Avalonia.Themes.Fluent.FluentTheme]::new())
+
+    # The DataGrid control ships its Fluent theme resources separately from Avalonia.Themes.Fluent;
+    # without this StyleInclude, DataGrid/DataGridTextColumn cannot be resolved from XAML.
+    $dataGridStyle = [Avalonia.Markup.Xaml.Styling.StyleInclude]::new([Uri]::new('resm:Styles?assembly=Avalonia.Controls.DataGrid'))
+    $dataGridStyle.Source = [Uri]::new('avares://Avalonia.Controls.DataGrid/Themes/Fluent.xaml')
+    [Avalonia.Application]::Current.Styles.Add($dataGridStyle)
+
+    $script:OADUCAvaloniaInitialized = $true
+}
+
+function Get-OADUCAvaloniaControl {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)] $Root,
+        [Parameter(Mandatory)] [string]$Name
+    )
+
+    # Avalonia has no FindName(); resolve through the parsed document's name scope instead.
+    $nameScope = [Avalonia.Controls.NameScope]::GetNameScope($Root)
+    if ($null -eq $nameScope) { throw "No name scope on the root element." }
+    $control = $nameScope.Find($Name)
+    if ($null -eq $control) { throw "Control not found: $Name" }
+    return $control
+}
+
+# Every named control of a window, by its name: the names of its XAML (Name='...') that the name
+# scope of the window holds (a name inside a template is not in it). A window puts each one in a
+# variable of its name, rather than one line per control.
+function Get-OADUCAvaloniaNamedControl {
+    [CmdletBinding()]
+    [OutputType([System.Collections.Specialized.OrderedDictionary])]
+    param(
+        [Parameter(Mandatory)] $Root,
+        [Parameter(Mandatory)] [string]$Xaml
+    )
+
+    $nameScope = [Avalonia.Controls.NameScope]::GetNameScope($Root)
+    if ($null -eq $nameScope) { throw "No name scope on the root element." }
+    $controls = [ordered]@{}
+    foreach ($match in [regex]::Matches($Xaml, '\bName\s*=\s*[''"]([A-Za-z_]\w*)[''"]')) {
+        $name = $match.Groups[1].Value
+        $control = $nameScope.Find($name)
+        if ($null -ne $control) { $controls[$name] = $control }
+    }
+    $controls
+}

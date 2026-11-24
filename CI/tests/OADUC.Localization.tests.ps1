@@ -1,0 +1,102 @@
+#Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.5.0' }
+
+# Language of the interface: every text of the code has its translation in each file of
+# Resources/Strings, with the same values ({0}...), and the windows parse once translated.
+BeforeDiscovery {
+    $ModuleManifest = Join-Path $PSScriptRoot '..' '..' 'OADUC' 'OADUC.psd1'
+    Get-Module OADUC | Remove-Module -Force
+    Import-Module $ModuleManifest -Force
+}
+
+InModuleScope -ModuleName OADUC {
+    # Evaluated during discovery, here: the variables of BeforeDiscovery are not visible in InModuleScope.
+    $Languages = @(Get-ChildItem (Join-Path $PSScriptRoot '..' '..' 'OADUC' 'Resources' 'Strings') -Filter '*.psd1' | ForEach-Object { @{ Language = $_.BaseName; File = $_.FullName } })
+
+    Describe 'Texts of the interface' {
+        BeforeAll {
+            . (Join-Path $PSScriptRoot 'OADUCTextKey.ps1')
+            $Keys = Get-OADUCTextKey -Path (Join-Path $PSScriptRoot '..' '..' 'Code' 'Functions')
+            # The keys the code gives by a value (Get-OADUCText $state): the actions, checks and
+            # tiers of the audit log, the classes of the objects.
+            foreach ($Key in $script:OADUCAuditActionText.Values) { [void]$Keys.Add($Key) }
+            foreach ($Texts in $script:OADUCAuditCheckText.Values) { foreach ($Key in $Texts) { [void]$Keys.Add($Key) } }
+            foreach ($Key in $script:OADUCObjectClassText.Values) { [void]$Keys.Add($Key) }
+            [void]$Keys.Add('Unassigned')
+        }
+        AfterAll { $null = Set-OADUCLanguage -Language 'en-US' }
+
+        It 'Finds the texts of the code and of the XAML' {
+            $Keys.Count | Should -BeGreaterThan 100
+            $Keys | Should -Contain 'Choose a console' -Because 'a text of Get-OADUCText'
+            $Keys | Should -Contain 'Export to CSV...' -Because 'a text of the XAML'
+            $Keys | Should -Contain 'Light mode' -Because 'a text an if gives'
+        }
+
+        It 'Has a translation of every text in <Language>' -ForEach $Languages {
+            $Texts = Import-PowerShellDataFile -LiteralPath $File -SkipLimitCheck
+            @($Keys | Where-Object { -not $Texts.ContainsKey($_) } | Sort-Object) | Should -BeNullOrEmpty
+            @($Texts.Keys | Where-Object { -not $Texts[$_] }) | Should -BeNullOrEmpty -Because 'an empty text would hide the English one'
+        }
+
+        It 'Keeps the values of each text in <Language>' -ForEach $Languages {
+            $Texts = Import-PowerShellDataFile -LiteralPath $File -SkipLimitCheck
+            $Different = foreach ($Key in $Texts.Keys) {
+                $Expected = @([regex]::Matches($Key, '\{\d+\}').Value | Sort-Object -Unique) -join ','
+                $Actual = @([regex]::Matches($Texts[$Key], '\{\d+\}').Value | Sort-Object -Unique) -join ','
+                if ($Expected -ne $Actual) { "$Key => $($Texts[$Key])" }
+                else { try { $null = $Texts[$Key] -f @(0..9) } catch { "$Key => $($Texts[$Key]) (not a format)" } }
+            }
+            @($Different) | Should -BeNullOrEmpty
+        }
+
+        It 'Parses the windows once translated in <Language>' -ForEach $Languages {
+            $null = Set-OADUCLanguage -Language $Language
+            foreach ($Xaml in (Get-OADUCLauncherWindowXaml), (Get-OADUCAuditLogWindowXaml)) {
+                { [xml](ConvertTo-OADUCLocalizedXaml -Xaml $Xaml) } | Should -Not -Throw
+            }
+        }
+    }
+
+    Describe 'Language of the interface' {
+        AfterEach { $null = Set-OADUCLanguage -Language 'en-US' }
+
+        It 'Uses the file of the culture, else of its language, else English' {
+            Set-OADUCLanguage -Language 'fr-FR' | Should -Be 'fr-FR'
+            Get-OADUCText 'Refresh' | Should -Be 'Actualiser'
+            Set-OADUCLanguage -Language 'fr-CA' | Should -Be 'fr-FR'
+            Set-OADUCLanguage -Language 'de-DE' | Should -Be 'en-US'
+            Get-OADUCText 'Refresh' | Should -Be 'Refresh'
+            Set-OADUCLanguage -Language '' | Should -Be 'en-US'
+            Set-OADUCLanguage -Language 'not-a-culture' 3>$null | Should -Be 'en-US'
+            @(Get-OADUCLanguage) | Should -Be @('en-US', 'fr-FR')
+        }
+
+        It 'Puts the values in the text, a 0 or an empty value too' {
+            Get-OADUCText '{0} change(s) shown, {1} in the log' 0 0 | Should -Be '0 change(s) shown, 0 in the log'
+            Get-OADUCText 'Domain {0}' '' | Should -Be 'Domain '
+            $null = Set-OADUCLanguage -Language 'fr-FR'
+            Get-OADUCText 'Domain {0}' 'corp.contoso.com' | Should -Be 'Domaine corp.contoso.com'
+            Get-OADUCText 'A text without translation' | Should -Be 'A text without translation'
+            Get-OADUCText 'AUDIT LOG' | Should -Be "Journal d'audit" -Because 'the keys of a psd1 do not depend on the case'
+        }
+
+        It 'Translates the texts of the XAML, not the bindings, and escapes them' {
+            $null = Set-OADUCLanguage -Language 'fr-FR'
+            $Xaml = ConvertTo-OADUCLocalizedXaml -Xaml "<StackPanel><TextBlock Text='Refresh'/><TextBlock Text='{Binding Name}'/><Button Content='Audit Log'/></StackPanel>"
+            $Document = [xml]$Xaml
+            $Document.StackPanel.TextBlock[0].Text | Should -Be 'Actualiser'
+            $Document.StackPanel.TextBlock[1].Text | Should -Be '{Binding Name}'
+            $Document.StackPanel.Button.Content | Should -Be "Journal d'audit"
+        }
+
+        It 'Names the class of an object in the language of the interface, or as it is when unknown' {
+            Get-OADUCObjectClassText -ObjectClass 'user' | Should -Be 'User'
+            Get-OADUCObjectClassText -ObjectClass 'msDS-GroupManagedServiceAccount' | Should -Be 'Group managed service account'
+            Get-OADUCObjectClassText -ObjectClass 'nisMap' | Should -Be 'nisMap'
+            Get-OADUCObjectClassText -ObjectClass '' | Should -Be ''
+            $null = Set-OADUCLanguage -Language 'fr-FR'
+            Get-OADUCObjectClassText -ObjectClass 'organizationalUnit' | Should -Be "Unit$([char]0xE9) d'organisation"
+            Get-OADUCObjectClassText -ObjectClass 'computer' | Should -Be 'Ordinateur'
+        }
+    }
+}
