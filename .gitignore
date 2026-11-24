@@ -14,3 +14,6 @@ docs/fr/changelog.md
 
 # The results of the tests
 TestResults.xml
+
+# Helpers of the port from HGPM (local paths): not part of the module
+.dev/
