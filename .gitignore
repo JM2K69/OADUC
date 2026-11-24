@@ -17,3 +17,6 @@ TestResults.xml
 
 # Helpers of the port from HGPM (local paths): not part of the module
 .dev/
+
+# The instructions of Claude Code for this computer: not part of the module
+CLAUDE.md
