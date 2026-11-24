@@ -1,0 +1,25 @@
+OADUC (Open Active Directory Users and Computers)
+Copyright 2026 JM2K69
+
+This product is licensed under the Apache License, Version 2.0 (the file LICENSE).
+Its source code: https://github.com/JM2K69/OADUC
+
+Attribution: any redistribution of OADUC, of a part of it or of a work derived from
+it (a fork included) must keep this NOTICE file and the credit below, and say which
+files it changed (Apache License, Version 2.0, section 4).
+
+OADUC is derived from HGPM (PSGPOTools), under the Apache License, Version 2.0:
+
+    HGPM (PSGPOTools)
+    Copyright 2019-2026 JM2K69
+    https://github.com/JM2K69/PSGPOTools
+
+Its foundation was copied from HGPM: the platform, the LDAP access, SYSVOL, the
+configuration of the domain, the technical log and the log of the system, the
+languages, the audit log, the add-ons, the updates, the Avalonia interface, the
+build and the tests. Those files were renamed (GPOTools and PSGPO became OADUC,
+HGPM became OADUC) and changed for the objects of the directory instead of the
+GPOs; the files of Code/ say what they do now.
+
+Downloaded at the first start, not shipped: the Avalonia runtime (nuget.org), under
+the licenses of its packages.

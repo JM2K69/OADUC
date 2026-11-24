@@ -1,0 +1,63 @@
+{
+    "domain": "corp.contoso.com",
+    "netBiosName": "CORP",
+    "description": "The sample domain of OADUC: the tiers of HardenAD, two sites.",
+    "containers": [
+        { "name": "Builtin", "kind": "Builtin", "description": "Built-in domain" },
+        { "name": "Computers", "description": "Default container for upgraded computer accounts" },
+        { "name": "ForeignSecurityPrincipals", "description": "Default container for security identifiers (SIDs) associated with objects from external, trusted domains" },
+        { "name": "Managed Service Accounts", "description": "Default container for managed service accounts" },
+        { "name": "Users", "description": "Default container for upgraded user accounts" },
+        { "name": "System", "description": "Builtin system settings", "advanced": true }
+    ],
+    "organizationalUnits": [
+        { "name": "Domain Controllers", "description": "Default container for domain controllers" },
+        {
+            "name": "Tier 0",
+            "description": "The administrators of the domain, their workstations and the accounts of the services of Tier 0",
+            "organizationalUnits": [
+                { "name": "Admin Accounts" },
+                { "name": "Service Accounts" },
+                { "name": "Groups" },
+                { "name": "PAW", "description": "Privileged access workstations" }
+            ]
+        },
+        {
+            "name": "Servers",
+            "description": "The servers of Tier 1",
+            "organizationalUnits": [
+                { "name": "File Servers" },
+                { "name": "Application Servers" },
+                { "name": "RDS" },
+                { "name": "SQL Servers" }
+            ]
+        },
+        {
+            "name": "Sites",
+            "description": "The users and workstations of Tier 2, by site",
+            "organizationalUnits": [
+                {
+                    "name": "Paris",
+                    "organizationalUnits": [
+                        { "name": "Workstations", "organizationalUnits": [ { "name": "Laptops" }, { "name": "Pilot" }, { "name": "Kiosks" } ] },
+                        { "name": "Users" },
+                        { "name": "Groups" }
+                    ]
+                },
+                {
+                    "name": "Lyon",
+                    "organizationalUnits": [
+                        { "name": "Workstations", "organizationalUnits": [ { "name": "Laptops" } ] },
+                        { "name": "Users" },
+                        { "name": "Groups" }
+                    ]
+                }
+            ]
+        },
+        { "name": "Staging", "description": "New computers, before they are moved" },
+        {
+            "name": "Disabled Objects",
+            "organizationalUnits": [ { "name": "Computers" }, { "name": "Users" } ]
+        }
+    ]
+}
