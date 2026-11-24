@@ -14,8 +14,7 @@ function Start-OADUC {
         closed. The theme (Dark mode / Light mode) is kept in the settings of the user, and the open
         consoles follow it. To give a console parameters (-Server, -Credential, -Path...), run its
         command instead. About gives the version of OADUC installed and the folder it runs from,
-        and links to its documentation, its source code and https://hardenad.net/: OADUC is a
-        product of the Hardenad community.
+        and links to its documentation and its source code.
 
         Hosted on Avalonia UI under PowerShell 7.4+; the runtime is downloaded from nuget.org at
         the first start. The call blocks until the launcher is closed.

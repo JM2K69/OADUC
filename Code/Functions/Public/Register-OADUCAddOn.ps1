@@ -61,7 +61,9 @@ function Register-OADUCAddOn {
     .OUTPUTS
         OADUC.AddOn
     .LINK
-        https://github.com/JM2K69/OADUC/blob/main/docs/en/technical/add-ons.md
+        https://jm2k69.github.io/OADUC/en/reference/commands/register-oaducaddon/
+    .LINK
+        https://jm2k69.github.io/OADUC/en/technical/add-ons/
     #>
     [CmdletBinding()]
     [OutputType('OADUC.AddOn')]

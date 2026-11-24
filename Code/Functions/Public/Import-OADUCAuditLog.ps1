@@ -36,6 +36,8 @@ function Import-OADUCAuditLog {
     .OUTPUTS
         OADUC.AuditImport
     .LINK
+        https://jm2k69.github.io/OADUC/en/reference/commands/import-oaducauditlog/
+    .LINK
         Initialize-OADUCAuditShare
     .LINK
         Get-OADUCAuditLog

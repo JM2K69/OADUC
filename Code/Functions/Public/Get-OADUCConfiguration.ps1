@@ -27,6 +27,8 @@ function Get-OADUCConfiguration {
         # An administrator of the domain: the central audit log on a share
         $Path = (Get-OADUCConfiguration).DomainPath
         Set-Content -Path $Path -Value "@{ Audit = @{ Path = '\\files\ad-audit' } }"
+    .LINK
+        https://jm2k69.github.io/OADUC/en/reference/commands/get-oaducconfiguration/
     #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]

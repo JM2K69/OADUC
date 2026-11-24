@@ -20,6 +20,8 @@ function Import-OADUCDirectory {
         Path of the JSON file.
     .EXAMPLE
         Import-OADUCDirectory -Path (Join-Path (Split-Path (Get-Module OADUC).Path) 'Samples' 'Directory.sample.json')
+    .LINK
+        https://jm2k69.github.io/OADUC/en/reference/commands/import-oaducdirectory/
     #>
     [CmdletBinding()]
     [OutputType([OADUCDirectory])]

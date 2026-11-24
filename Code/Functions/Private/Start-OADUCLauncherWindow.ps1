@@ -141,19 +141,16 @@ function Start-OADUCLauncherWindow {
             $launch.Timer.Start()
         })
 
-    # About: the version of OADUC installed and where, PowerShell and the system it runs on, the
-    # Hardenad community OADUC comes from, its documentation (in the language of the launcher) and
-    # its source code; the links open in the browser of the system.
+    # About: the version of OADUC installed and where, PowerShell and the system it runs on, its
+    # documentation (in the language of the launcher) and its source code; the links open in the
+    # browser of the system.
     $about = Get-OADUCModuleVersion
     function Update-LauncherAbout {
         $ui.aboutButtonText.Text = Get-OADUCText 'About'
-        [Avalonia.Controls.ToolTip]::SetTip($ui.aboutButton, (Get-OADUCText 'About OADUC: its version, the Hardenad community'))
+        [Avalonia.Controls.ToolTip]::SetTip($ui.aboutButton, (Get-OADUCText 'About OADUC: its version, its documentation'))
         # With the add-ons loaded: 0.3.0 + Contoso 0.3.0.1.
         $ui.aboutVersionTextBlock.Text = Get-OADUCText 'Version {0}' (Get-OADUCEditionVersion)
         $ui.aboutDescriptionTextBlock.Text = Get-OADUCText 'The users, groups, computers and organizational units of Samba AD and Active Directory, in the spirit of ADUC, on Windows and Linux.'
-        $ui.aboutCommunityTextBlock.Text = Get-OADUCText 'OADUC is a product of the Hardenad community:'
-        # A name of domain, not a text to translate.
-        $ui.aboutHardenadLink.Content = 'hardenad.net'
         $ui.aboutPathTextBlock.Text = Get-OADUCText 'Installed in {0}' $about.Path
         $left = @(Get-OADUCAddOnState | Where-Object State -NE 'Loaded')
         $ui.aboutAddOnTextBlock.Text = @($left | ForEach-Object { Get-OADUCText 'The add-on {0} {1} is not loaded: {2}' $_.Name $_.Version $_.Reason }) -join "`n"

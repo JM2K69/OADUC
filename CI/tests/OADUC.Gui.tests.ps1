@@ -75,7 +75,7 @@ InModuleScope -ModuleName OADUC {
             Should -Invoke Start-OADUCToolProcess -Times 1 -Exactly -ParameterFilter { $Command -eq 'Show-OADUCAuditLog' -and $Language -eq 'en-US' }
         }
 
-        It 'Says in About the version of OADUC installed and where, and links to the Hardenad community' {
+        It 'Says in About the version of OADUC installed and where, and links to its documentation and its source code' {
             $Installed = Get-OADUCModuleVersion
             try {
                 Start-OADUCLauncherWindow -Tools (Get-OADUCLauncherTool) -OnShown {
@@ -88,9 +88,6 @@ InModuleScope -ModuleName OADUC {
                     $Ui.aboutPathTextBlock.Text | Should -Be "Installed in $($Installed.Path)"
                     $Ui.aboutRuntimeTextBlock.Text | Should -BeLike "PowerShell $($PSVersionTable.PSVersion) on *"
                     $Ui.aboutDescriptionTextBlock.Text | Should -BeLike 'The users, groups, computers and organizational units of Samba AD and Active Directory*'
-                    $Ui.aboutCommunityTextBlock.Text | Should -Be 'OADUC is a product of the Hardenad community:'
-                    $Ui.aboutHardenadLink.NavigateUri | Should -Be ([uri]'https://hardenad.net/')
-                    $Ui.aboutHardenadLink.Content | Should -Be 'hardenad.net'
                     $Ui.aboutDocsLink.NavigateUri | Should -Be ([uri]'https://jm2k69.github.io/OADUC/en/')
                     $Ui.aboutSourceLink.NavigateUri | Should -Be ([uri]'https://github.com/JM2K69/OADUC')
                     Invoke-Click $Ui.aboutCloseButton
@@ -100,7 +97,7 @@ InModuleScope -ModuleName OADUC {
                     $Ui.languageComboBox.SelectedItem = @($Ui.languageComboBox.Items | Where-Object Tag -EQ 'fr-FR')[0]
                     Invoke-Click $Ui.aboutButton
                     $Ui.aboutButtonText.Text | Should -Be ([char]0xC0 + ' propos')
-                    $Ui.aboutCommunityTextBlock.Text | Should -Be ('OADUC est un produit de la communaut' + [char]0xE9 + ' Hardenad :')
+                    $Ui.aboutDescriptionTextBlock.Text | Should -BeLike 'Les utilisateurs, groupes, ordinateurs*'
                     $Ui.aboutDocsLink.NavigateUri | Should -Be ([uri]'https://jm2k69.github.io/OADUC/fr/')
                     $Escape = [Avalonia.Input.KeyEventArgs]::new()
                     $Escape.RoutedEvent = [Avalonia.Input.InputElement]::KeyDownEvent
@@ -324,6 +321,8 @@ InModuleScope -ModuleName OADUC {
                 $Ui.Window.Icon | Should -Not -BeNullOrEmpty
                 $Ui.logoImage.Source.PixelSize.Width | Should -Be 256
                 @($Ui.auditGrid.Columns | ForEach-Object Header) | Should -Be @('Time', 'Account', 'Action', 'Object', 'Type', 'Tier', 'Check', 'Computer', 'Domain')
+                $Ui.Window.UpdateLayout()
+                $Ui.auditGrid.Columns[3].ActualWidth | Should -BeGreaterThan 150 -Because 'the object takes what the other columns leave'
                 $Ui.auditFolderTextBox.Text | Should -Be $Log
                 $Ui.auditPeriodComboBox.SelectedIndex | Should -Be 2 -Because 'the last 30 days at first'
                 @($Ui.auditGrid.ItemsSource).Count | Should -Be 3

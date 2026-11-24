@@ -49,6 +49,8 @@ function Initialize-OADUCAuditShare {
     .OUTPUTS
         OADUC.AuditShareFolder
     .LINK
+        https://jm2k69.github.io/OADUC/en/reference/commands/initialize-oaducauditshare/
+    .LINK
         Get-OADUCAuditLog
     #>
     [CmdletBinding(SupportsShouldProcess, DefaultParameterSetName = 'Domain')]

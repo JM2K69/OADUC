@@ -31,6 +31,8 @@ function Get-OADUCAuditLog {
         Get-OADUCAuditLog -Action SaveConfiguration
     .OUTPUTS
         OADUC.AuditEntry
+    .LINK
+        https://jm2k69.github.io/OADUC/en/reference/commands/get-oaducauditlog/
     #>
     [CmdletBinding()]
     [OutputType('OADUC.AuditEntry')]

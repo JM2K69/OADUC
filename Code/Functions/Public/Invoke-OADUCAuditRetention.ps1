@@ -35,6 +35,8 @@ function Invoke-OADUCAuditRetention {
     .OUTPUTS
         OADUC.AuditRetention
     .LINK
+        https://jm2k69.github.io/OADUC/en/reference/commands/invoke-oaducauditretention/
+    .LINK
         Get-OADUCAuditLog
     #>
     [CmdletBinding(SupportsShouldProcess, DefaultParameterSetName = 'Domain')]

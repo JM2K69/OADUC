@@ -36,6 +36,8 @@ function Test-OADUCUpdate {
         if (Test-OADUCUpdate -Quiet) { Update-PSResource -Name OADUC -Prerelease }
     .OUTPUTS
         OADUC.Update
+    .LINK
+        https://jm2k69.github.io/OADUC/en/reference/commands/test-oaducupdate/
     #>
     [CmdletBinding()]
     [OutputType('OADUC.Update', [bool])]

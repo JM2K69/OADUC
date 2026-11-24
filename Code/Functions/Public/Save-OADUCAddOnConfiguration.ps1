@@ -24,6 +24,8 @@ function Save-OADUCAddOnConfiguration {
         Save-OADUCAddOnConfiguration -Directory (Get-OADUCDirectory) -Name Contoso -Settings @{ Required = $true; Pattern = '^CHG\d{7}$' }
     .EXAMPLE
         Save-OADUCAddOnConfiguration -Directory (Get-OADUCDirectory) -Name Contoso -Settings $null -WhatIf
+    .LINK
+        https://jm2k69.github.io/OADUC/en/reference/commands/save-oaducaddonconfiguration/
     #>
     [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'Medium')]
     param(

@@ -85,15 +85,16 @@ $(Get-OADUCWindowResourceXaml)
                     <DataGrid Name='auditGrid' IsReadOnly='True' CanUserSortColumns='True' CanUserResizeColumns='True'
                               GridLinesVisibility='Horizontal' HeadersVisibility='Column' SelectionMode='Single' RowHeight='28' FontSize='12'>
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header='Time' Binding='{Binding Time}' Width='185'/>
-                            <DataGridTextColumn Header='Account' Binding='{Binding Account}' Width='205'/>
-                            <DataGridTextColumn Header='Action' Binding='{Binding Action}' Width='220'/>
-                            <DataGridTextColumn Header='Object' Binding='{Binding Object}' Width='*'/>
-                            <DataGridTextColumn Header='Type' Binding='{Binding ObjectClass}' Width='130'/>
-                            <DataGridTextColumn Header='Tier' Binding='{Binding Tier}' Width='75'/>
-                            <DataGridTextColumn Header='Check' Binding='{Binding Check}' Width='140'/>
-                            <DataGridTextColumn Header='Computer' Binding='{Binding Computer}' Width='95'/>
-                            <DataGridTextColumn Header='Domain' Binding='{Binding Domain}' Width='135'/>
+                            <!-- The object takes what the others leave: about 180 pixels in a window of 1280 -->
+                            <DataGridTextColumn Header='Time' Binding='{Binding Time}' Width='160'/>
+                            <DataGridTextColumn Header='Account' Binding='{Binding Account}' Width='160'/>
+                            <DataGridTextColumn Header='Action' Binding='{Binding Action}' Width='205'/>
+                            <DataGridTextColumn Header='Object' Binding='{Binding Object}' Width='*' MinWidth='120'/>
+                            <DataGridTextColumn Header='Type' Binding='{Binding ObjectClass}' Width='110'/>
+                            <DataGridTextColumn Header='Tier' Binding='{Binding Tier}' Width='65'/>
+                            <DataGridTextColumn Header='Check' Binding='{Binding Check}' Width='105'/>
+                            <DataGridTextColumn Header='Computer' Binding='{Binding Computer}' Width='120'/>
+                            <DataGridTextColumn Header='Domain' Binding='{Binding Domain}' Width='115'/>
                         </DataGrid.Columns>
                     </DataGrid>
                 </Grid>

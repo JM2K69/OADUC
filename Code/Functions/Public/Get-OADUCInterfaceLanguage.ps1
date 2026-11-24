@@ -25,6 +25,8 @@ function Get-OADUCInterfaceLanguage {
         Get-OADUCInterfaceLanguage -ListAvailable
     .OUTPUTS
         System.String
+    .LINK
+        https://jm2k69.github.io/OADUC/en/reference/commands/get-oaducinterfacelanguage/
     #>
     [CmdletBinding()]
     [OutputType([string])]
