@@ -37,14 +37,14 @@ InModuleScope -ModuleName OADUC {
             @{ Name = 'Administrators'; Domain = $false; Sid = 'S-1-5-32-544' }
             @{ Name = 'BUILTIN\Administrateurs'; Domain = $false; Sid = 'S-1-5-32-544' }
             @{ Name = 'NT AUTHORITY\SYSTEM'; Domain = $false; Sid = 'S-1-5-18' }
-            @{ Name = 'AUTORITE NT\Système'; Domain = $false; Sid = 'S-1-5-18' }
-            @{ Name = 'utilisateurs authentifiés'; Domain = $false; Sid = 'S-1-5-11' }
+            @{ Name = "AUTORITE NT\Syst`u{E8}me"; Domain = $false; Sid = 'S-1-5-18' }
+            @{ Name = "utilisateurs authentifi`u{E9}s"; Domain = $false; Sid = 'S-1-5-11' }
             @{ Name = 'Tout le monde'; Domain = $false; Sid = 'S-1-1-0' }
             @{ Name = 'NT AUTHORITY\Users'; Domain = $false; Sid = $null }
             @{ Name = 'Domain Admins'; Domain = $false; Sid = $null }
             @{ Name = 'Domain Admins'; Domain = $true; Sid = '-512' }
             @{ Name = 'CONTOSO\Admins du domaine'; Domain = $true; Sid = '-512' }
-            @{ Name = 'Contrôleurs de domaine'; Domain = $true; Sid = '-516' }
+            @{ Name = "Contr`u{F4}leurs de domaine"; Domain = $true; Sid = '-516' }
             @{ Name = 'Tier1-Admins'; Domain = $true; Sid = $null }
         ) {
             $Found = [OADUCWellKnownSid]::FindByName($Name, $Domain)
@@ -75,7 +75,7 @@ InModuleScope -ModuleName OADUC {
 
         It 'Resolves <Name> to <Sid>' -ForEach @(
             @{ Name = 'Authenticated Users'; Sid = 'S-1-5-11'; Resolved = 'Authenticated Users' }
-            @{ Name = 'Utilisateurs authentifiés'; Sid = 'S-1-5-11'; Resolved = 'Authenticated Users' }
+            @{ Name = "Utilisateurs authentifi`u{E9}s"; Sid = 'S-1-5-11'; Resolved = 'Authenticated Users' }
             @{ Name = '*S-1-5-32-544'; Sid = 'S-1-5-32-544'; Resolved = 'S-1-5-32-544' }
             @{ Name = 'CONTOSO\Tier1-Admins'; Sid = 'S-1-5-21-1111-2222-3333-1105'; Resolved = 'Tier1-Admins' }
             @{ Name = 'Domain Admins'; Sid = 'S-1-5-21-1111-2222-3333-512'; Resolved = 'Domain Admins' }

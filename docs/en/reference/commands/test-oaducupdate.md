@@ -1,0 +1,75 @@
+# Test-OADUCUpdate
+
+Tells whether a newer version of OADUC, or of its add-ons, is published on the PowerShell Gallery.
+
+_The help of the command, as `Get-Help Test-OADUCUpdate -Full` gives it._
+
+## Syntax
+
+```powershell
+Test-OADUCUpdate [[-Repository] <string>] [-Prerelease] [-Quiet] [<CommonParameters>]
+```
+
+## Description
+
+Compares the version of OADUC loaded in the session with the latest one of the PowerShell Gallery (Find-PSResource), as semantic versions: a prerelease comes before its release (0.1.4-alpha before 0.1.4), and the prereleases sort by their label (alpha, beta, rc).
+
+The prereleases of the Gallery count when the version loaded is one, or with -Prerelease; a stable version is otherwise only compared with the stable ones. The result gives the command that updates the module: Update-PSResource when it was installed from the Gallery, Install-PSResource otherwise (a copy of the repository, for instance).
+
+The add-ons installed that follow the Gallery (their manifest requires a minimum version of OADUC, ModuleVersion) are compared too, in AddOns, and the command updates those installed from the Gallery with OADUC: Update-PSResource -Name OADUC, OADUC.Contoso. An add-on whose package brings OADUC (its manifest requires one version of OADUC only, RequiredVersion) is named in Package: OADUC is updated with that package, not from the Gallery, so UpdateAvailable is false and no command is given.
+
+Nothing is installed: the command only reads the Gallery.
+
+## Parameters
+
+### -Prerelease
+
+Takes the prereleases of the Gallery into account, even when the version loaded is stable.
+
+| Type | Required | Position | Default value | Accepts pipeline input |
+|---|---|---|---|---|
+| `SwitchParameter` | No | Named | None | No |
+
+### -Quiet
+
+Returns $true when a newer version of OADUC or of an add-on is published, $false otherwise, instead of the details.
+
+| Type | Required | Position | Default value | Accepts pipeline input |
+|---|---|---|---|---|
+| `SwitchParameter` | No | Named | None | No |
+
+### -Repository
+
+Repository of PSResourceGet to look in (Get-PSResourceRepository); PSGallery by default.
+
+| Type | Required | Position | Default value | Accepts pipeline input |
+|---|---|---|---|---|
+| `String` | No | 1 | `PSGallery` | No |
+
+## Examples
+
+### Example 1
+
+```powershell
+Test-OADUCUpdate
+```
+
+### Example 2
+
+```powershell
+(Test-OADUCUpdate).AddOns
+```
+
+### Example 3
+
+```powershell
+if (Test-OADUCUpdate -Quiet) { Update-PSResource -Name OADUC -Prerelease }
+```
+
+## Outputs
+
+- `OADUC.Update`
+
+## Related
+
+- [All the commands](../commands.md)

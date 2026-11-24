@@ -1,8 +1,8 @@
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.5.0' }
 
-# Security descriptors ([MS-DTYP] 2.4.6, OADUCSecurityDescriptor), the security filtering of a
-# GPO and its GPO status. The fixture is the security descriptor of the Default Domain Policy of a
-# Samba 4.22 domain, as read over LDAP (owner, group, DACL).
+# Security descriptors ([MS-DTYP] 2.4.6, OADUCSecurityDescriptor): read, written back, as SDDL,
+# the SIDs as bytes. The fixture is the security descriptor of an object of a Samba 4.22 domain
+# (its Default Domain Policy), as read over LDAP (owner, group, DACL).
 BeforeDiscovery {
     $ModuleManifest = Join-Path $PSScriptRoot '..' '..' 'OADUC' 'OADUC.psd1'
     Get-Module OADUC | Remove-Module -Force
@@ -22,7 +22,7 @@ InModuleScope -ModuleName OADUC {
     }
 
     Describe 'Security descriptors' {
-        It 'Reads the security descriptor of a GPO and writes it back byte for byte' {
+        It 'Reads a security descriptor read over LDAP and writes it back byte for byte' {
             $Descriptor = [OADUCSecurityDescriptor]::Parse($DefaultDomainPolicy)
             $Descriptor.Owner | Should -Be "$Domain-512"
             $Descriptor.Group | Should -Be "$Domain-512"

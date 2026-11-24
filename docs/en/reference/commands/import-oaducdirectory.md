@@ -1,0 +1,51 @@
+# Import-OADUCDirectory
+
+Reads a domain, its organizational units and containers from a JSON description.
+
+_The help of the command, as `Get-Help Import-OADUCDirectory -Full` gives it._
+
+## Syntax
+
+```powershell
+Import-OADUCDirectory [-Path] <string> [<CommonParameters>]
+```
+
+## Description
+
+The directory is described in a JSON file instead of being read from Active Directory: for the tests, a demonstration of the consoles, a domain not reachable. Its changes stay in memory.
+
+JSON format:
+domain               DNS name of the domain (required)
+netBiosName          NetBIOS name of the domain (CORP)
+description          description of the domain
+containers           containers below the domain: [ { name (required), kind
+(Container, the default, or Builtin), description, advanced } ]
+organizationalUnits  [ { name (required), description, organizationalUnits } ]
+
+A sample is shipped with the module: Samples/Directory.sample.json.
+
+## Parameters
+
+### -Path
+
+Path of the JSON file.
+
+| Type | Required | Position | Default value | Accepts pipeline input |
+|---|---|---|---|---|
+| `String` | Yes | 1 | None | No |
+
+## Examples
+
+### Example 1
+
+```powershell
+Import-OADUCDirectory -Path (Join-Path (Split-Path (Get-Module OADUC).Path) 'Samples' 'Directory.sample.json')
+```
+
+## Outputs
+
+- `OADUCDirectory`
+
+## Related
+
+- [All the commands](../commands.md)

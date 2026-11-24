@@ -1,0 +1,139 @@
+# Documentation of OADUC, in English: https://jm2k69.github.io/OADUC/en/
+# The French one is zensical.fr.toml. Both are built by .github/workflows/docs.yml, which also
+# copies docs/assets (the screenshots, shared) into each of them:
+#   zensical build --clean                          (docs/en -> site/en)
+#   zensical build --clean -f zensical.fr.toml      (docs/fr -> site/fr)
+
+[project]
+site_name = "OADUC"
+site_description = "Open Active Directory Users and Computers: a console for Samba AD and Active Directory, on Windows and Linux, in PowerShell 7 and Avalonia."
+site_author = "JM2K69"
+site_url = "https://jm2k69.github.io/OADUC/en/"
+copyright = "&copy; JM2K69"
+repo_url = "https://github.com/JM2K69/OADUC"
+repo_name = "JM2K69/OADUC"
+# The branch of the "Edit" links: main, where the work happens.
+edit_uri = "edit/main/docs/en/"
+docs_dir = "docs/en"
+site_dir = "site/en"
+
+nav = [
+  { "Home" = "index.md" },
+  { "Getting started" = [
+    "getting-started/installation.md",
+    "getting-started/offline.md",
+    "getting-started/first-steps.md",
+  ] },
+  { "Features" = [
+    "features/launcher.md",
+    # The tools of the launcher; the consoles of the domain come with the next lots.
+    { "Tools" = [
+      "features/audit-log.md",
+    ] },
+  ] },
+  { "Technical" = [
+    "technical/architecture.md",
+    "technical/ldap.md",
+    "technical/sysvol.md",
+    "technical/security-descriptors.md",
+    "technical/file-formats.md",
+    "technical/user-interface.md",
+    "technical/add-ons.md",
+    "technical/tests.md",
+  ] },
+  { "Reference" = [
+    "reference/commands.md",
+    # The pages of the commands, written by CI/Update-CommandReference.ps1.
+    { "Commands" = [
+      "reference/commands/get-oaducaddonconfiguration.md",
+      "reference/commands/get-oaducauditlog.md",
+      "reference/commands/get-oaducconfiguration.md",
+      "reference/commands/get-oaducdirectory.md",
+      "reference/commands/get-oaducinterfacelanguage.md",
+      "reference/commands/import-oaducauditlog.md",
+      "reference/commands/import-oaducdirectory.md",
+      "reference/commands/initialize-oaducauditshare.md",
+      "reference/commands/invoke-oaducauditretention.md",
+      "reference/commands/register-oaducaddon.md",
+      "reference/commands/register-oaduceventsource.md",
+      "reference/commands/save-oaducaddonconfiguration.md",
+      "reference/commands/show-oaducauditlog.md",
+      "reference/commands/start-oaduc.md",
+      "reference/commands/test-oaducupdate.md",
+    ] },
+    "reference/configuration.md",
+    "reference/well-known-accounts.md",
+  ] },
+  # Made from CHANGELOG.md by .github/workflows/docs.yml, with the version of the module.
+  { "Changelog" = "changelog.md" },
+]
+
+# A click on a Mermaid diagram opens it in full screen, with zoom and pan (docs/assets).
+extra_javascript = ["assets/javascripts/mermaid-zoom.js"]
+extra_css = ["assets/stylesheets/mermaid-zoom.css"]
+
+# A click on a screenshot opens it in full screen (GLightbox, built into Zensical).
+[project.plugins.glightbox]
+
+[project.extra]
+alternate = [
+  { name = "English", link = "https://jm2k69.github.io/OADUC/en/", lang = "en" },
+  { name = "Français", link = "https://jm2k69.github.io/OADUC/fr/", lang = "fr" },
+]
+
+[project.theme]
+# The logo of OADUC in the header of the site, and as the icon of its tabs (docs/assets/logo).
+logo = "assets/logo/oaduc.png"
+favicon = "assets/logo/favicon.png"
+language = "en"
+features = [
+  "content.code.copy",
+  "content.tabs.link",
+  "navigation.footer",
+  "navigation.indexes",
+  "navigation.path",
+  "navigation.sections",
+  "navigation.tabs",
+  "navigation.top",
+  "search.highlight",
+  "toc.follow",
+]
+
+[[project.theme.palette]]
+scheme = "default"
+primary = "indigo"
+accent = "indigo"
+toggle.icon = "lucide/sun"
+toggle.name = "Switch to dark mode"
+
+[[project.theme.palette]]
+scheme = "slate"
+primary = "indigo"
+accent = "orange"
+toggle.icon = "lucide/moon"
+toggle.name = "Switch to light mode"
+
+[project.markdown_extensions.admonition]
+[project.markdown_extensions.attr_list]
+[project.markdown_extensions.md_in_html]
+[project.markdown_extensions.tables]
+[project.markdown_extensions.footnotes]
+[project.markdown_extensions.toc]
+permalink = true
+[project.markdown_extensions.pymdownx.details]
+[project.markdown_extensions.pymdownx.highlight]
+anchor_linenums = true
+[project.markdown_extensions.pymdownx.inlinehilite]
+[project.markdown_extensions.pymdownx.keys]
+[project.markdown_extensions.pymdownx.superfences]
+custom_fences = [
+  { name = "mermaid", class = "mermaid", format = "pymdownx.superfences.fence_code_format" },
+]
+[project.markdown_extensions.pymdownx.tasklist]
+custom_checkbox = true
+[project.markdown_extensions.pymdownx.tabbed]
+alternate_style = true
+# The scripts of docs/assets/scripts shown in the pages (--8<--), from the root of the repository.
+[project.markdown_extensions.pymdownx.snippets]
+base_path = ["."]
+check_paths = true

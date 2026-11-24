@@ -5,8 +5,8 @@ function Get-OADUCInterfaceLanguage {
     .DESCRIPTION
         A console shows its texts in the language it was given (-Language), by default the
         language of the session, when OADUC has a translation for it, in English otherwise. An
-        add-on gives its texts in that language: the lines of ApprovalNote, the message of the
-        error of BeforeChange or BeforeApproval, which the console shows.
+        add-on gives its texts in that language: the message of the error of BeforeChange, which
+        the console shows.
 
         Outside a console, the commands, their messages and their errors stay in English, as those
         of PowerShell: en-US, unless a console of this process set another language.

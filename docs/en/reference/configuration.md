@@ -1,0 +1,100 @@
+# Configuration reference
+
+Every setting, with its default, as `OADUC/Resources/Configuration.psd1` of the module has it. The
+configuration of the domain, `SYSVOL\<domain>\OADUC\Configuration.psd1` on the domain controller the
+domain is read from ([SYSVOL](../technical/sysvol.md)), holds only those it changes: the same for
+every console of the domain, written by the administrators of the domain only. There is no
+configuration of the user. `Get-OADUCConfiguration` shows where it is and the values in use.
+
+Both files are read as data (`Import-PowerShellDataFile`), never run. A configuration of the domain
+that cannot be read, holds a wrong value or needs a newer console (`Console.MinimumVersion`) is
+reported and left out: the defaults apply.
+
+## Audit
+
+The [audit log](../features/audit-log.md): each change the consoles and the commands make in the
+domain, one line, appended only and chained to the previous one.
+
+| Setting | Default | |
+|---|---|---|
+| `Audit.Enabled` | `$true` | the changes are written to the audit log; `$false`: they are not (the changes are still made) |
+| `Audit.Path` | empty | the central audit log, the same for every console: a share of a file server (`\\server\ad-audit`), not SYSVOL, prepared by `Initialize-OADUCAuditShare`; empty: the folder `Audit` of the data of the account (`%LOCALAPPDATA%\OADUC\Audit`, `~/.local/share/OADUC/Audit`), which only its console sees |
+| `Audit.Tiers.Tier1` | empty | groups of Tier 1, separated by commas: they write in the folder `Tier1` of the central log and read the changes of their tier |
+| `Audit.Tiers.Tier2` | empty | groups of Tier 2: the folder `Tier2` |
+| `Audit.Readers` | empty | groups that read every tier without writing (auditors) |
+| `Audit.TierReaders.Tier1`, `Audit.TierReaders.Tier2` | empty | groups that read the folder of one tier only, without writing, never the one of Tier 0: an auditor of a tier, the account of a service that must not read Tier 0 |
+| `Audit.Purgers` | empty | groups that run the retention (`Invoke-OADUCAuditRetention`): they read every tier, delete the files of the old months and write the archives, without being administrators of the domain (the group of a gMSA) |
+| `Audit.RetentionMonths` | `13` | months the central log keeps: `Invoke-OADUCAuditRetention` archives the older ones in `Archive`, then deletes their files; `0` keeps everything |
+
+Tier 0 is the administrators of the domain (Domain Admins, Enterprise Admins, Administrators): they
+write in the folder `Tier0` and read every tier. An account in no tier writes in `Unassigned`.
+`Audit.Path` is a full path: a share (`\\server\share`, `//server/share` on Linux too) or a folder
+of the computer. The share of the audit log of HGPM can be used: OADUC writes files of its own
+(`...-oaduc.jsonl`).
+
+The groups are names of the domain (`sAMAccountName`, with or without `DOMAIN\`), or SIDs (with or
+without `*`); a [well-known account](well-known-accounts.md) the domain names in another language is
+found by its RID. A name holds none of `" ; | = + * ? < >`. A name the domain does not know stops
+`Initialize-OADUCAuditShare`, rather than miss a role in the permissions; for the tier of an account,
+it is left out with a warning.
+
+## Log
+
+| Setting | Default | |
+|---|---|---|
+| `Log.Level` | `Warning` | what the technical log of each console keeps (`%LOCALAPPDATA%\OADUC\Logs`, `~/.local/share/OADUC/Logs`, a file `oaduc-<yyyy-MM-dd>.log` per day): `Error`, `Warning`, `Information` (the commands that fail), `Verbose` (every command) |
+| `Log.RetentionDays` | `30` | days the files of the technical log are kept; `0` keeps them |
+| `Log.SystemLog` | `$true` | the changes of the audit log and the errors sent to the log of the system, for a SIEM: the Windows event log (Application, source OADUC, registered by `Register-OADUCEventSource`) or syslog/journald (tag `oaduc`) |
+
+## Console
+
+| Setting | Default | |
+|---|---|---|
+| `Console.MinimumVersion` | empty | version of OADUC a console needs at least (`0.2.0`): an older console does not use the configuration of the domain, the defaults apply; empty: every version |
+
+A setting a console does not know (a newer version of OADUC added it) is left out with a warning,
+the others are used, and it is kept when the configuration is written again. Update every console
+first, then set `Console.MinimumVersion`.
+
+## View
+
+| Setting | Default | |
+|---|---|---|
+| `View.ShowUnmanaged` | `$true` | every account sees the whole domain, as Active Directory Users and Computers: what it does not manage (its delegations) is greyed, read only; `$false`: it sees only what it manages |
+
+No console of this version reads it yet: it is for the users and computers console, which comes
+with the next versions.
+
+## AddOns
+
+The settings of the [add-ons](../technical/add-ons.md) for the domain: a table per add-on, named
+after it without `OADUC.` (`Contoso` for `OADUC.Contoso`), letters and digits. OADUC keeps them as
+they are and each add-on checks its own: `Get-OADUCAddOnConfiguration` reads them,
+`Save-OADUCAddOnConfiguration` writes them (an administrator of the domain), the other settings as
+they are.
+
+```powershell
+AddOns = @{
+    Contoso = @{ Ticket = $true }
+}
+```
+
+## Example
+
+```powershell
+# \\dc.hardenbox.labo\SYSVOL\hardenbox.labo\OADUC\Configuration.psd1
+@{
+    Audit = @{
+        Path = '\\files.hardenbox.labo\ad-audit'
+        Tiers = @{
+            Tier1 = 'AD-Tier1-Admins'
+            Tier2 = 'AD-Tier2-Helpdesk, AD-Tier2-Workstations'
+        }
+        Readers = 'AD-Auditors'
+        RetentionMonths = 24
+    }
+    Log = @{
+        Level = 'Information'
+    }
+}
+```

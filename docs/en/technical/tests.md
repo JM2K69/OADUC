@@ -1,0 +1,129 @@
+# Tests
+
+The tests are [Pester](https://pester.dev) tests (5.5 or later; the CI pins 6.2.0), in
+`CI/tests`, run against the built module. `CI/Invoke-Tests.ps1` builds the module, then runs them:
+
+```powershell
+./CI/Invoke-Tests.ps1                                                   # builds, then every test
+./CI/Invoke-Tests.ps1 -Path ./CI/tests/OADUC.Audit.tests.ps1 -NoBuild   # one file, the module already built
+./CI/Invoke-Tests.ps1 -NoBuild -OutputPath TestResults.xml              # the results as NUnit XML
+```
+
+Each test file imports the built module: never build again while a suite runs.
+
+| File | Covers |
+|---|---|
+| `OADUC.AccessControl.tests.ps1` | security descriptors: read and written back byte for byte, their SDDL, SIDs to bytes and back |
+| `OADUC.AddOn.tests.ps1` | the [add-ons](add-ons.md): found and loaded once, refused (another contract, another OADUC), failed; their versions and the updates of OADUC; the hooks `BeforeChange` and `AuditEntry`; the language of the interface |
+| `OADUC.Audit.tests.ps1` | the audit log: a change written once the domain accepted it, the log of the system first, the chain of the lines, the check of the tier and the owner, the lines of HGPM left out, `Audit.Enabled`, the export to CSV; `Audit.Path`; the central log, a folder per tier (the Python bindings of Samba on Linux, mocked); the import of the log of a console; the permissions of the share |
+| `OADUC.AvaloniaInstall.tests.ps1` | the Avalonia runtime: its pinned packages and files, where it is looked for, its install (a package or a file not the one pinned, `OADUC_AVALONIA_NO_DOWNLOAD`, `OADUC_NUGET_SOURCE`, three tries), the checks before it is loaded |
+| `OADUC.Configuration.tests.ps1` | the configuration of the domain: the defaults, the keys of the domain, a configuration left out and why, the settings a newer console wrote, those of the add-ons, saved and read again, in the SYSVOL share; an administrator of the domain known by the SIDs of its groups |
+| `OADUC.Gui.tests.ps1` | the real windows (`-OnShown`): the launcher (its tiles, a console in a process of its own, **About**, the theme of every window and of another process, the loop of each window, its language), the audit log window, an error no handler caught, the operations in the background |
+| `OADUC.Ldap.tests.ps1` | `smb.conf` and `krb5.conf`, the platform, the directory read over LDAP (from entries, without a server: the tree of the containers, their kind, what the account may create), the PDC emulator, the directory service, the commands of the system, the LDAP errors; and against a domain controller |
+| `OADUC.Localization.tests.ps1` | the texts of the interface: each text of the code and of the XAML translated in each file of `Resources/Strings`, with the same values, the windows parsed once translated; the language chosen |
+| `OADUC.Log.tests.ps1` | the technical log (`Log.Level`, a file per day, its retention, a command that fails), the log of the system (the event IDs, `logger` on Linux, `Log.SystemLog` off), the retention of the audit log |
+| `OADUC.Public.tests.ps1` | the manifest, the commands exported, `-WhatIf` and `-Confirm` on the commands that write, the help of each command and its page on the documentation site |
+| `OADUC.Release.tests.ps1` | the build reproducible, the package of a release (`SHA256SUMS`, signature, catalog), the rules of the workflows |
+| `OADUC.StatusBar.tests.ps1` | the items of the status bar, the version of OADUC and its dot |
+| `OADUC.Update.tests.ps1` | the versions of OADUC, `Test-OADUCUpdate` (the Gallery mocked), the check at the import |
+| `OADUC.WellKnownSid.tests.ps1` | the well-known accounts: their table, the names typed |
+
+`Fixtures/LdapDirectory.ps1` makes LDAP entries without a server; `OADUCTextKey.ps1` finds the
+texts of the code and of the XAML for the localization tests.
+
+`CI/Invoke-Tests.ps1` sets what keeps the tests away from the computer and its user:
+
+| Variable | Why |
+|---|---|
+| `OADUC_SKIP_UPDATE_CHECK=1` | the import of the module does not read the PowerShell Gallery |
+| `OADUC_NO_ADDON=1` | no add-on installed is loaded: `OADUC.AddOn.tests.ps1` has its own |
+| `OADUC_LOG_PATH`, `OADUC_SKIP_SYSTEM_LOG=1` | the errors the tests make on purpose go to a technical log of their own, not to the log of the system |
+| `OADUC_SETTINGS_PATH` | the settings of the tests, not those of the user |
+
+The GUI tests need the Avalonia runtime: `./OADUC/Avalonia/Get-AvaloniaBinaries.ps1` installs it
+(the first `Start-OADUC` too). Without it they are skipped, with a warning.
+
+PSScriptAnalyzer runs on the sources, with the settings of the repository:
+
+```powershell
+Invoke-ScriptAnalyzer -Path ./Code -Recurse -Settings ./PSScriptAnalyzerSettings.psd1
+```
+
+## Against a domain controller
+
+The tests *Get-OADUCDirectory against a domain controller* (`OADUC.Ldap.tests.ps1`) run when
+`OADUC_TEST_LDAP_SERVER` names a domain controller. They read the domain, write nothing, and expect
+an administrator of the domain: on Windows the identity of the session, on Linux a Kerberos ticket.
+
+```powershell
+$env:OADUC_TEST_LDAP_SERVER = 'dc.contoso.com'      # Windows: the identity of the session
+./CI/Invoke-Tests.ps1
+```
+
+### On a Linux computer
+
+The repository copied to the computer (an archive made with `tar`, or `git`), the tests run there,
+the GUI tests in the X session of its desktop. From an SSH session, `DISPLAY` and `XAUTHORITY` give
+the X server of the session open on the desktop (Xwayland on a GNOME desktop):
+
+```bash
+kinit administrator@HARDENBOX.LABO
+export OADUC_TEST_LDAP_SERVER=dc.hardenbox.labo
+export DISPLAY=:0
+export XAUTHORITY=$(ls /run/user/$(id -u)/.mutter-Xwaylandauth.* | head -1)
+pwsh -File CI/Invoke-Tests.ps1
+```
+
+### What a job must run
+
+`CI/Invoke-Tests.ps1 -RequireRun` names the blocks (`Describe`, `Context`, wildcards) a run is
+there for: a test of them skipped with its block (a runtime of Avalonia missing, a variable of the
+domain misnamed) or not run, or no test of them at all, fails the run. A test that skips itself for
+another platform (`-Skip:$IsWindows`) does not. With `pwsh -File`, the blocks are one text
+separated by commas. Each run writes a table of its files (passed, failed, skipped, not run) to the
+summary of its job on GitHub (`GITHUB_STEP_SUMMARY`).
+
+```powershell
+./CI/Invoke-Tests.ps1 -NoBuild -RequireRun '* window', 'Errors of the windows', 'Operations in the background'
+```
+
+## CI
+
+`.github/workflows/ci.yml` runs four jobs on each push to `main` and on each pull request, and for
+the release workflow (with the rights to read the repository only; the actions pinned to a commit,
+Pester and PSScriptAnalyzer to a version). A new push of a pull request stops the run of the former
+one.
+
+| Job | Runs |
+|---|---|
+| `build` | builds the module once (`CI/03_Build.ps1`, on Ubuntu), checks its manifest is the one of the repository, and gives it to the other jobs (the artifact `module`, without the Avalonia runtime): they test this one, and the release publishes it |
+| `test` | builds the module again on Windows and checks it is the same bytes (the build is reproducible), PSScriptAnalyzer on `Code/` (no error, no warning), stages the Avalonia runtime (`Get-AvaloniaBinaries.ps1 -Rid win-x64`, cached), then every test on `windows-latest`; the windows must run (`-RequireRun '* window', 'Errors of the windows', 'Operations in the background'`) |
+| `test-linux` | every test on `ubuntu-latest`, the GUI ones included, on a virtual X server (Xvfb, 1920 x 1080), the runtime `linux-x64` staged; the windows must run |
+| `test-samba` | a Samba AD domain controller provisioned on the runner (`CI.TEST`, `dc.ci.test`), a Kerberos ticket of its administrator, the domain read once (a clear error first), then `OADUC.Ldap.tests.ps1` and `OADUC.Audit.tests.ps1` with `OADUC_TEST_LDAP_SERVER=dc.ci.test`; *Get-OADUCDirectory against a domain controller* must run. On `ubuntu-24.04` and `ubuntu-26.04`, each with its Samba |
+
+The page of each public command (`docs/<language>/reference/commands/`, and its entry in the menu)
+is written from its help by `CI/Update-CommandReference.ps1`, after `CI/03_Build.ps1`; the first
+`.LINK` of the help of a command is its page, which `Get-Help <command> -Online` opens. A test
+checks that the pages are those of the help.
+
+`.github/workflows/release.yml` publishes the module on the PowerShell Gallery for a tag of a
+version (`v0.1.0-alpha`) only, never for a commit. It runs the jobs of the CI on the tagged commit,
+then, on Windows, with the rights it needs and those only:
+
+1. `CI/04_Publish.ps1` checks the version (the tag is the version of the manifest, `CHANGELOG.md`
+   has its section, the Gallery does not have it yet);
+2. `CI/05_Package.ps1` makes the package from the module the tests ran (the artifact `module`,
+   never a build of its own): signed with Authenticode, with its catalog `OADUC.cat`, when the
+   secrets `CODE_SIGNING_PFX` and `CODE_SIGNING_PASSWORD` are given; its archive, the
+   [offline archives](../getting-started/offline.md) with the Avalonia runtime of each platform,
+   and `SHA256SUMS`;
+3. `actions/attest` attests every file of `SHA256SUMS`;
+4. `CI/04_Publish.ps1` publishes the package with the secret `PSGALLERY_API_KEY`, and the release
+   of GitHub is created with the notes of the version, the archives and `SHA256SUMS`.
+
+The secrets are those of the environment `psgallery`, whose protection rules apply before they are
+given.
+
+The documentation is built and published by `.github/workflows/docs.yml`. It makes the Changelog
+page from `CHANGELOG.md`, and puts the version of the module and the commit the site is built from
+in the footer of every page.

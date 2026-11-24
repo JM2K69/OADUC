@@ -2,9 +2,9 @@
 
 # The add-ons of OADUC (OADUCAddOn.ps1, Register-OADUCAddOn): modules OADUC.<name> tagged
 # OADUCAddOn, found and loaded once in a process, refused for another contract, left out when they
-# fail; their hooks (the image of the windows, the HTML reports), each called in a try, and their
-# version beside that of OADUC. The add-ons of the tests are modules written in TestDrive, first in
-# PSModulePath.
+# fail; their hooks (the image of the windows, a check before each change, the lines of the audit
+# log), each called in a try, and their version beside that of OADUC. The add-ons of the tests are
+# modules written in TestDrive, first in PSModulePath.
 BeforeDiscovery {
     $ModuleManifest = Join-Path $PSScriptRoot '..' '..' 'OADUC' 'OADUC.psd1'
     Get-Module OADUC | Remove-Module -Force

@@ -1,0 +1,102 @@
+# Commandes
+
+Chaque commande a sa page, son aide avec ses paramètres et ses exemples (en anglais) : cliquez sur
+son nom. `Get-Help <commande> -Full` donne la même aide dans PowerShell, et `Get-Help <commande> -Online`
+ouvre sa page. Les commandes qui écrivent (la configuration du domaine, le partage et les fichiers du
+journal d'audit, la source d'événements) acceptent `-WhatIf` et `-Confirm`.
+
+## Le domaine
+
+| Commande | Fait |
+|---|---|
+| [`Get-OADUCDirectory`](commands/get-oaducdirectory.md) `[-Server] [-Credential] [-UseSsl] [-Port]` | lit le domaine en LDAP, comme le montre Utilisateurs et ordinateurs Active Directory : ses unités d'organisation, ses conteneurs et son domaine intégré (Builtin), les droits du compte, et la configuration du domaine |
+| [`Import-OADUCDirectory`](commands/import-oaducdirectory.md) `-Path` | lit un domaine depuis une description JSON (hors ligne, démonstrations, tests) |
+
+Sans `-Server`, le domaine est lu sur son émulateur PDC, là où la configuration du domaine est
+écrite. Sous Linux, prenez d'abord un ticket Kerberos (`kinit`).
+
+```powershell
+$Directory = Get-OADUCDirectory -Server dc.hardenbox.labo
+$Directory.Domain.Children | Format-Table Name, Kind, DistinguishedName
+```
+
+## La configuration
+
+| Commande | Fait |
+|---|---|
+| [`Get-OADUCConfiguration`](commands/get-oaducconfiguration.md) `[-Directory] [-Server]` | la configuration utilisée, et d'où elle vient : les valeurs par défaut du module, avec la configuration du domaine par-dessus |
+
+Sans `-Directory` ni `-Server`, la configuration du dernier domaine lu. Chaque réglage est dans la
+[référence de la configuration](configuration.md).
+
+```powershell
+(Get-OADUCConfiguration -Server dc.hardenbox.labo).DomainPath
+```
+
+## Le journal d'audit
+
+| Commande | Fait |
+|---|---|
+| [`Get-OADUCAuditLog`](commands/get-oaducauditlog.md) `[-Path] [-Domain] [-Name] [-Action] [-Account] [-After] [-Before]` | ce que les consoles et les commandes ont modifié dans le domaine, le plus récent d'abord, chaque ligne vérifiée |
+| [`Show-OADUCAuditLog`](commands/show-oaducauditlog.md) `[-Path] [-Directory \| -Server [-Credential] [-UseSsl]] [-Language]` | ouvre le journal d'audit dans une fenêtre : filtré par période, domaine, action et une recherche, les détails d'une modification, les modifications affichées exportées en CSV |
+| [`Initialize-OADUCAuditShare`](commands/initialize-oaducauditshare.md) `[-Path] [-Directory \| -Server [-Credential]]` | prépare le partage du journal d'audit central : un dossier par tier, les droits des rôles |
+| [`Import-OADUCAuditLog`](commands/import-oaducauditlog.md) `-Path [-Destination] [-Remove] [-Directory \| -Server [-Credential]]` | déplace le journal d'une console dans le journal central, chaque modification dans le dossier du tier de son compte |
+| [`Invoke-OADUCAuditRetention`](commands/invoke-oaducauditretention.md) `[-Path] [-RetentionMonths] [-Directory \| -Server]` | archive les mois du journal d'audit plus anciens que sa rétention, puis supprime leurs fichiers |
+
+`-Directory` (venant de `Get-OADUCDirectory`) ou `-Server` donne le domaine, dont la configuration
+donne le dossier du journal (`Audit.Path`), ses tiers et sa rétention ; sans eux, le domaine de
+l'ordinateur est lu. Le partage du journal d'audit de HGPM peut servir : OADUC y écrit ses propres
+fichiers (`...-oaduc.jsonl`). Les actions de cette version : `SaveConfiguration`,
+`InitializeAuditShare`, `PurgeAuditLog`.
+
+```powershell
+$Directory = Get-OADUCDirectory -Server dc.hardenbox.labo
+Initialize-OADUCAuditShare -Directory $Directory -Path \\files\ad-audit -WhatIf
+Get-OADUCAuditLog -Path \\files\ad-audit -After (Get-Date).AddDays(-7) | Format-Table Time, Account, Action, Target
+```
+
+## L'interface
+
+| Commande | Fait |
+|---|---|
+| [`Start-OADUC`](commands/start-oaduc.md) `[-Language]` | ouvre le lanceur : une tuile par console d'OADUC ; pour l'instant le journal d'audit |
+| [`Get-OADUCInterfaceLanguage`](commands/get-oaducinterfacelanguage.md) `[-ListAvailable]` | la langue de l'interface des consoles (`en-US`, `fr-FR`), pour les textes d'un add-on |
+
+## Les add-ons
+
+| Commande | Fait |
+|---|---|
+| [`Register-OADUCAddOn`](commands/register-oaducaddon.md) `-Name -Contract [-Version] [-Edition] [-WindowLogo] [-BeforeChange] [-AuditEntry]` | pour un add-on ([add-ons](../technical/add-ons.md)) : l'enregistre quand il est importé, avec ses points d'accroche |
+| [`Get-OADUCAddOnConfiguration`](commands/get-oaducaddonconfiguration.md) `-Name [-Directory]` | pour un add-on : une copie de ses réglages pour le domaine (`AddOns.<nom>`) |
+| [`Save-OADUCAddOnConfiguration`](commands/save-oaducaddonconfiguration.md) `-Directory -Name -Settings` | pour un add-on : écrit ses réglages pour le domaine, les autres tels quels (un administrateur du domaine) |
+
+```powershell
+# Dans le module de l'add-on (OADUC.Contoso.psm1) : un ticket exigé avant chaque modification.
+Register-OADUCAddOn -Name 'OADUC.Contoso' -Contract 1 -BeforeChange {
+    param($Directory)
+    if (-not $env:CONTOSO_TICKET) { throw 'Type the ticket of the change first.' }
+}
+```
+
+## Les mises à jour et le journal du système
+
+| Commande | Fait |
+|---|---|
+| [`Test-OADUCUpdate`](commands/test-oaducupdate.md) `[-Prerelease] [-Quiet] [-Repository]` | dit si une version plus récente d'OADUC, ou de ses add-ons, est sur la PowerShell Gallery, et la commande qui l'installe |
+| [`Register-OADUCEventSource`](commands/register-oaduceventsource.md) | enregistre la source d'événements OADUC du journal des événements Windows, une fois par ordinateur, en administrateur ; sous Linux les événements vont à syslog/journald, sans rien à enregistrer |
+
+## Ce qu'elles renvoient
+
+| Type | Venant de | Propriétés principales |
+|---|---|---|
+| `OADUCDirectory` | `Import-OADUCDirectory` | `DomainName`, `NetBiosName`, `Domain`, `Source`, `IsReadOnly`, `Account`, `IsDomainAdministrator`, `AuditTier` |
+| `OADUCLdapDirectory` | `Get-OADUCDirectory` | celles de `OADUCDirectory`, et `Server`, `ServerType`, `ServerVersion`, `PdcEmulator` |
+| `OADUCContainer` | `.Domain`, `.Children` | `Name`, `DistinguishedName`, `Kind`, `Description`, `IsAdvanced`, `CreatableClasses`, `Children`, `Parent` |
+| `OADUC.AuditEntry` | `Get-OADUCAuditLog` | `Time`, `Domain`, `Server`, `Account`, `Computer`, `Action`, `Target`, `ObjectClass`, `ObjectName`, `Tier`, `Details`, `Check` |
+| `OADUC.AuditShareFolder` | `Initialize-OADUCAuditShare` | `Path`, `Writers`, `Readers`, `Sddl` |
+| `OADUC.AuditImport` | `Import-OADUCAuditLog` | `File`, `Tier`, `Account`, `Computer`, `Changes` |
+| `OADUC.AuditRetention` | `Invoke-OADUCAuditRetention` | `Month`, `Files`, `Archive` |
+| `OADUC.AddOn` | `Register-OADUCAddOn` | `Name`, `Edition`, `Version`, `Contract`, `State`, `Reason`, `Path` |
+| `OADUC.Update` | `Test-OADUCUpdate` | `Name`, `InstalledVersion`, `LatestVersion`, `UpdateAvailable`, `Published`, `UpdateCommand`, `AddOns`, `Package` |
+| `OADUC.EventSource` | `Register-OADUCEventSource` | `Source`, `Log`, `Created` |
+| `PSCustomObject` | `Get-OADUCConfiguration` | `DefaultPath`, `Domain`, `DomainPath`, `DomainFileExists`, `Problem`, `Configuration` |

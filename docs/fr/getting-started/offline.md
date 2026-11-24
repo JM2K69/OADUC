@@ -1,0 +1,132 @@
+# Installation hors ligne
+
+Pour un poste d'administration (PAW) ou un réseau sans internet. Chaque release de GitHub a le
+module avec le runtime Avalonia de chaque plateforme, le SHA-256 de chaque fichier, et leur
+attestation : une preuve, signée par GitHub, qu'ils ont été construits par le workflow du dépôt
+depuis le commit du tag.
+
+!!! info "Pas encore de release"
+    OADUC 0.1.0-alpha n'est pas encore publié : cette page dit ce qu'aura chaque release. D'ici là,
+    `Avalonia/Get-AvaloniaBinaries.ps1` prépare le runtime à l'avance
+    ([installation](installation.md#le-runtime-avalonia)).
+
+## Ce que contient une release
+
+| Fichier | Contenu |
+|---|---|
+| `OADUC-<version>.zip` | le module, comme sur la PowerShell Gallery (sans le runtime Avalonia) |
+| `OADUC-<version>-win-x64.zip`, `-win-arm64`, `-linux-x64`, `-linux-arm64` | le module avec le runtime Avalonia de la plateforme, dans `Avalonia/bin/<rid>` |
+| `SHA256SUMS` | le SHA-256 de chaque archive et de chaque fichier du module |
+
+Le module des archives, et de la PowerShell Gallery, est celui que les tests de la CI ont exécuté :
+il est construit une fois, et la construction est reproductible (les mêmes octets depuis les mêmes
+sources, sous Windows et sous Linux : la CI le vérifie à chaque commit).
+
+## Vérifier ce que vous avez téléchargé
+
+Le SHA-256 d'une archive, comparé à `SHA256SUMS` :
+
+```powershell
+$archive = 'OADUC-0.1.0-alpha-win-x64.zip'
+$expected = (Get-Content SHA256SUMS | Where-Object { $_.EndsWith("  $archive") }).Split(' ')[0]
+(Get-FileHash $archive -Algorithm SHA256).Hash.ToLower() -eq $expected
+```
+
+Son attestation, avec la CLI GitHub (depuis un ordinateur qui a internet) :
+
+```bash
+gh attestation verify OADUC-0.1.0-alpha-win-x64.zip --repo JM2K69/OADUC
+```
+
+Elle dit que le fichier a été construit par le workflow Release du dépôt, depuis le commit du tag,
+et échoue pour tout autre fichier. Un fichier d'un module installé depuis la PowerShell Gallery se
+vérifie de la même façon (`OADUC.psm1`, `OADUC.psd1`...) : `SHA256SUMS` les a tous.
+
+Par défaut, `gh` accepte n'importe quel workflow du dépôt, depuis n'importe quelle référence. Sur un
+poste d'administration, exigez le workflow de release et le tag attendu : un autre tag, ou un
+fichier attesté par un autre workflow, échoue alors.
+
+```bash
+gh attestation verify OADUC-0.1.0-alpha-win-x64.zip --repo JM2K69/OADUC --signer-workflow JM2K69/OADUC/.github/workflows/release.yml --source-ref refs/tags/v0.1.0-alpha
+```
+
+## L'installer
+
+Windows : débloquez l'archive avant de l'extraire. Téléchargés depuis internet, ses fichiers
+seraient marqués, et la stratégie d'exécution `RemoteSigned` refuserait les scripts non signés.
+
+```powershell
+Unblock-File .\OADUC-0.1.0-alpha-win-x64.zip
+Expand-Archive .\OADUC-0.1.0-alpha-win-x64.zip -DestinationPath $env:TEMP\OADUC-0.1.0
+$modules = "$env:ProgramFiles\PowerShell\Modules\OADUC"      # tous les utilisateurs ; $HOME\Documents\PowerShell\Modules\OADUC pour un seul
+New-Item -ItemType Directory -Path $modules -Force | Out-Null
+Copy-Item $env:TEMP\OADUC-0.1.0\OADUC "$modules\0.1.0" -Recurse
+```
+
+Linux :
+
+```bash
+unzip OADUC-0.1.0-alpha-linux-x64.zip -d /tmp/oaduc
+mkdir -p ~/.local/share/powershell/Modules/OADUC      # un utilisateur ; /usr/local/share/powershell/Modules pour tous
+cp -r /tmp/oaduc/OADUC ~/.local/share/powershell/Modules/OADUC/0.1.0
+```
+
+Le dossier d'une version porte son numéro, sans son étiquette (`0.1.0`, pas `0.1.0-alpha`).
+Ensuite, pour que rien ne soit jamais cherché sur internet :
+
+| Variable | Effet |
+|---|---|
+| `OADUC_AVALONIA_NO_DOWNLOAD=1` | le runtime Avalonia n'est jamais téléchargé : celui de l'archive est utilisé |
+| `OADUC_SKIP_UPDATE_CHECK=1` | la PowerShell Gallery n'est pas lue pour une version plus récente |
+
+## Le runtime est vérifié à chaque fois
+
+Chaque fichier du runtime Avalonia a son SHA-256 épinglé dans le module
+(`Resources/AvaloniaPackages.json`). OADUC les vérifie à chaque chargement, et refuse une
+bibliothèque ajoutée à côté : une archive modifiée, ou un fichier du runtime remplacé dans un
+dossier où d'autres peuvent écrire, n'est jamais chargé. Le message nomme ce qui diffère ; supprimez
+le dossier du runtime, et extrayez-le de nouveau (ou laissez OADUC l'installer, vérifié).
+
+## Un flux NuGet interne { #un-flux-nuget-interne }
+
+Là où les ordinateurs joignent un flux interne mais pas nuget.org, `OADUC_NUGET_SOURCE` le donne :
+
+- l'adresse de son index de service (`https://nuget.example.com/v3/index.json` : Artifactory,
+  Nexus, ProGet, Azure Artifacts...), ou l'adresse de base de ses paquets
+  (`.../v3-flatcontainer/`) ;
+- ou un dossier de fichiers `.nupkg` (un partage), à plat ou rangés comme un flux les range.
+
+Quelle que soit la source, un paquet n'est installé qu'avec son SHA-512 épinglé, et chaque fichier
+avec son SHA-256. Un téléchargement est essayé trois fois, deux minutes chacune.
+
+## La signature
+
+Quand la release est signée avec Authenticode (le certificat est un secret du workflow de
+release), chaque script du module est signé, et le catalogue `OADUC.cat` liste chaque fichier du
+module :
+
+```powershell
+$module = "$env:ProgramFiles\PowerShell\Modules\OADUC\0.1.0"
+Get-AuthenticodeSignature "$module\OADUC.psm1"
+# Le runtime d'une archive hors ligne n'est pas dans le catalogue (le module le vérifie, ci-dessus), ni le fichier qu'ajoute Install-PSResource.
+$skip = @(Get-ChildItem "$module\Avalonia\bin" -Recurse -File -ErrorAction SilentlyContinue).Name + 'PSGetModuleInfo.xml'
+Test-FileCatalog -Path $module -CatalogFilePath "$module\OADUC.cat" -FilesToSkip $skip
+```
+
+Sans le certificat, la release n'est pas signée : `SHA256SUMS` et l'attestation disent d'où elle
+vient. Avec la stratégie d'exécution `AllSigned`, signez le module avec le certificat de votre
+organisation (`Set-AuthenticodeSignature`) une fois vérifié comme ci-dessus.
+
+## Le reconstruire
+
+Chacun peut reconstruire le module depuis le tag, et le comparer à la release :
+
+```powershell
+git clone --branch v0.1.0-alpha https://github.com/JM2K69/OADUC
+cd OADUC
+./CI/03_Build.ps1
+(Get-FileHash OADUC/OADUC.psm1 -Algorithm SHA256).Hash.ToLower()   # la ligne OADUC/OADUC.psm1 de SHA256SUMS
+```
+
+Pour une release signée, la signature ajoutée aux scripts change leurs octets : vérifiez plutôt la
+signature (ci-dessus).

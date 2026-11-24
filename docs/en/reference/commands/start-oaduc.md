@@ -1,0 +1,46 @@
+# Start-OADUC
+
+Opens the launcher of OADUC: a tile for each graphical console of the module.
+
+_The help of the command, as `Get-Help Start-OADUC -Full` gives it._
+
+## Syntax
+
+```powershell
+Start-OADUC [[-Language] <string>] [<CommonParameters>]
+```
+
+## Description
+
+A window with a tile for each console of OADUC: for now the audit log (Show-OADUCAuditLog); the users and computers, LAPS, the delegation by roles, DNS and DHCP come with the next versions. A click on a tile opens the console with its default parameters, in the language of the launcher, chosen in its list of languages and kept for the next time. Each console runs in a PowerShell process of its own (the same pwsh and OADUC, without the profile): several consoles can be open at once, one that fails does not close the others, and they stay open once the launcher is closed; the tile of an open console is disabled until its window is closed. The theme (Dark mode / Light mode) is kept in the settings of the user, and the open consoles follow it. To give a console parameters (-Server, -Credential, -Path...), run its command instead. About gives the version of OADUC installed and the folder it runs from, and links to its documentation and its source code.
+
+Hosted on Avalonia UI under PowerShell 7.4+; the runtime is downloaded from nuget.org at the first start. The call blocks until the launcher is closed.
+
+## Parameters
+
+### -Language
+
+Language of the interface: en-US, or a language of Resources/Strings (fr-FR); by default the one last chosen in the launcher, else the language of the session, English when the module has no translation for it.
+
+| Type | Required | Position | Default value | Accepts pipeline input |
+|---|---|---|---|---|
+| `String` | No | 1 | None | No |
+
+## Examples
+
+### Example 1
+
+```powershell
+Start-OADUC
+```
+
+### Example 2
+
+```powershell
+Start-OADUC -Language fr-FR
+```
+
+## Related
+
+- [Show-OADUCAuditLog](show-oaducauditlog.md)
+- [All the commands](../commands.md)
