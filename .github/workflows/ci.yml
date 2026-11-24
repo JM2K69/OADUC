@@ -1,0 +1,266 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  # The Release workflow runs these tests on the tagged commit, then publishes the module built here.
+  workflow_call:
+
+# Read the repository, nothing else: no job of the tests writes anywhere.
+permissions:
+  contents: read
+
+# A new push of a pull request stops the run of the former one; the branches and the releases run
+# each push (a group of their own: the Release workflow has none, so the two never wait for each other).
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# The actions are pinned to a commit (Dependabot proposes their new versions), the modules of the
+# tests to a version.
+jobs:
+  build:
+    # The module built once, from Code/: every job tests this one, and the release publishes it.
+    # The build is reproducible: the Windows job builds it again and compares.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Build the module
+        shell: pwsh
+        run: ./CI/03_Build.ps1
+
+      - name: The manifest is the one of the repository
+        # A public function added without the manifest that exports it: the build changed it.
+        run: git diff --exit-code -- OADUC/OADUC.psd1
+
+      - name: Upload the module
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: module
+          path: |
+            OADUC/
+            !OADUC/Avalonia/bin/**
+          if-no-files-found: error
+
+  test:
+    # Windows: the platform of most consoles, and the GUI tests (real Avalonia windows).
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Download the module
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: module
+          path: OADUC
+
+      - name: The build is reproducible
+        # Built again here from the same sources: the same bytes as the module built on Linux.
+        shell: pwsh
+        run: |
+          $built = (Get-FileHash -LiteralPath OADUC/OADUC.psm1 -Algorithm SHA256).Hash
+          ./CI/03_Build.ps1 *> $null
+          $again = (Get-FileHash -LiteralPath OADUC/OADUC.psm1 -Algorithm SHA256).Hash
+          if ($again -ne $built) { throw "OADUC.psm1 built on Windows ($again) is not the one built on Linux ($built): the build is not reproducible." }
+          "OADUC.psm1 SHA-256 $built, the same on Linux and Windows."
+
+      - name: Show PowerShell version
+        shell: pwsh
+        run: $PSVersionTable
+
+      - name: Install Pester
+        shell: pwsh
+        run: ./CI/Install-CIModule.ps1 -Name Pester -RequiredVersion 6.2.0
+
+      - name: Analyze the sources (PSScriptAnalyzer)
+        shell: pwsh
+        run: |
+          ./CI/Install-CIModule.ps1 -Name PSScriptAnalyzer -RequiredVersion 1.25.0
+          # TypeNotFound is information: a class of another file, which the build puts first.
+          $found = @(Invoke-ScriptAnalyzer -Path ./Code -Recurse -Settings ./PSScriptAnalyzerSettings.psd1 | Where-Object Severity -In 'Error', 'Warning')
+          $found | Format-Table RuleName, Severity, ScriptName, Line, Message -AutoSize -Wrap
+          if ($found.Count) { throw "PSScriptAnalyzer: $($found.Count) finding(s)." }
+
+      - name: Cache Avalonia runtime
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: OADUC/Avalonia/bin
+          key: avalonia-win-x64-${{ hashFiles('OADUC/Resources/AvaloniaPackages.json') }}
+
+      - name: Stage Avalonia runtime
+        shell: pwsh
+        run: ./OADUC/Avalonia/Get-AvaloniaBinaries.ps1 -Rid win-x64
+
+      - name: Test
+        # The windows of the GUI must run here: an Avalonia runtime missing fails the job.
+        shell: pwsh
+        run: ./CI/Invoke-Tests.ps1 -NoBuild -OutputPath TestResults.xml -RequireRun '* window', 'Errors of the windows', 'Operations in the background'
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-results
+          path: TestResults.xml
+
+  test-linux:
+    # The console must also run on Linux: every test, the GUI included (Avalonia X11 backend
+    # on a virtual X server).
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Download the module
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: module
+          path: OADUC
+
+      - name: Install Pester
+        shell: pwsh
+        run: ./CI/Install-CIModule.ps1 -Name Pester -RequiredVersion 6.2.0
+
+      - name: Install the virtual X server and the X11 libraries
+        run: sudo apt-get update && sudo apt-get install -y xvfb libx11-6 libice6 libsm6 libfontconfig1 fonts-dejavu-core
+
+      - name: Cache Avalonia runtime
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: OADUC/Avalonia/bin
+          key: avalonia-linux-x64-${{ hashFiles('OADUC/Resources/AvaloniaPackages.json') }}
+
+      - name: Stage Avalonia runtime
+        shell: pwsh
+        run: ./OADUC/Avalonia/Get-AvaloniaBinaries.ps1 -Rid linux-x64
+
+      - name: Test
+        # 1920x1080 screen: the default Xvfb screen (640x480) is smaller than the tested windows.
+        # The windows of the GUI must run here too (one text: -File passes it as one argument).
+        run: xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24" pwsh -NoProfile -File ./CI/Invoke-Tests.ps1 -NoBuild -OutputPath TestResults-linux.xml -RequireRun "* window,Errors of the windows,Operations in the background"
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-results-linux
+          path: TestResults-linux.xml
+
+  test-samba:
+    # The tests against a domain: the directory read over LDAP with a Kerberos ticket, as on a real
+    # domain, from a Samba AD DC provisioned on the runner.
+    needs: build
+    # The two images ubuntu-latest moves between, each with its Samba (24.04: 4.19, 26.04: 4.23):
+    # both checked.
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [ubuntu-24.04, ubuntu-26.04]
+    runs-on: ${{ matrix.image }}
+    timeout-minutes: 30
+    env:
+      OADUC_TEST_LDAP_SERVER: dc.ci.test
+      # A throwaway domain, only on this runner.
+      CI_ADMIN_PASSWORD: 'Ci-Passw0rd-Samba'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Download the module
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: module
+          path: OADUC
+
+      - name: Install Pester
+        shell: pwsh
+        run: ./CI/Install-CIModule.ps1 -Name Pester -RequiredVersion 6.2.0
+
+      - name: Install Samba, Kerberos and the SASL GSSAPI module of LDAP
+        run: |
+          sudo DEBIAN_FRONTEND=noninteractive apt-get update
+          # samba-ad-dc: the services of a domain controller, the KDC included (Ubuntu splits them out).
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y samba samba-ad-dc samba-dsdb-modules samba-vfs-modules smbclient python3-samba krb5-user libsasl2-modules-gssapi-mit ldb-tools
+          sudo systemctl disable --now smbd nmbd winbind samba-ad-dc 2>/dev/null || true
+
+      - name: Provision the domain CI.TEST
+        run: |
+          # The name of the domain controller on the address of the runner, not on the loopback.
+          ip=$(hostname -I | awk '{print $1}')
+          # First in /etc/hosts: the address gives this name back, as Kerberos expects of a server.
+          { echo "$ip dc.ci.test dc ci.test"; cat /etc/hosts; } > /tmp/hosts
+          sudo cp /tmp/hosts /etc/hosts
+          # LDAP over SASL GSSAPI keeps the name of the server (no reverse lookup of its address).
+          echo 'SASL_NOCANON on' | sudo tee -a /etc/ldap/ldap.conf
+          sudo rm -f /etc/samba/smb.conf
+          sudo samba-tool domain provision --realm=CI.TEST --domain=CI --server-role=dc --dns-backend=NONE \
+            --host-name=dc --host-ip="$ip" --use-rfc2307 --adminpass="$CI_ADMIN_PASSWORD"
+          # No DNS on the runner: the KDC is named, not looked up.
+          sudo tee /etc/krb5.conf >/dev/null <<'KRB5'
+          [libdefaults]
+              default_realm = CI.TEST
+              dns_lookup_realm = false
+              dns_lookup_kdc = false
+              rdns = false
+          [realms]
+              CI.TEST = {
+                  kdc = dc.ci.test
+                  admin_server = dc.ci.test
+              }
+          [domain_realm]
+              .ci.test = CI.TEST
+              ci.test = CI.TEST
+          KRB5
+          sudo samba
+          # The KDC (88) and LDAP (389) listening, or the step fails with what Samba says.
+          for i in $(seq 1 60); do
+            if sudo ss -ltn | grep -q ':88 ' && sudo ss -ltn | grep -q ':389 '; then break; fi
+            sleep 2
+          done
+          sudo ss -ltnp | grep -E ':(53|88|389|445|636) ' || true
+          if ! sudo ss -ltn | grep -q ':88 '; then
+            echo "The KDC of Samba does not listen."
+            pgrep -a samba || true
+            sudo tail -n 80 /var/log/samba/log.samba 2>/dev/null || sudo journalctl -n 80 --no-pager
+            exit 1
+          fi
+
+      - name: Get a Kerberos ticket of the administrator
+        run: |
+          echo "$CI_ADMIN_PASSWORD" | kinit administrator@CI.TEST
+          # The ticket of the LDAP service: what LDAP over GSSAPI needs.
+          kvno ldap/dc.ci.test
+          klist
+
+      - name: Read the domain once
+        # What the tests need first: a clear error here rather than in each test.
+        shell: pwsh
+        run: |
+          $PSVersionTable | Format-Table -AutoSize | Out-String | Write-Host
+          Import-Module ./OADUC/OADUC.psd1
+          & (Get-Module OADUC) { Get-OADUCPlatform | Format-List | Out-String | Write-Host }
+          try {
+              $directory = Get-OADUCDirectory -Server dc.ci.test -Verbose
+              "Read $($directory.DomainName) from $($directory.Server) as $($directory.Account): $(@($directory.GetContainers()).Count) containers."
+          } catch {
+              $_ | Format-List * -Force | Out-String | Write-Host
+              $_.Exception.GetBaseException() | Format-List * -Force | Out-String | Write-Host
+              throw
+          }
+
+      - name: Test against the domain
+        # -Command, not -File: -File passes the list of test files as separate arguments.
+        # What this job is for must run: a variable misnamed would skip it, green.
+        run: pwsh -NoProfile -Command "./CI/Invoke-Tests.ps1 -NoBuild -Path ./CI/tests/OADUC.Ldap.tests.ps1, ./CI/tests/OADUC.Audit.tests.ps1 -OutputPath TestResults-samba.xml -RequireRun 'Get-OADUCDirectory against a domain controller'"
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-results-samba-${{ matrix.image }}
+          path: TestResults-samba.xml
