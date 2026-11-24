@@ -1,0 +1,376 @@
+#Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.5.0' }
+
+# Platform detection and reading of the directory over LDAP (Get-OADUCDirectory). The model is
+# built from LDAP search entries without a server; the tests against a real domain controller
+# run only when OADUC_TEST_LDAP_SERVER names one (with a Kerberos ticket on Linux):
+#   OADUC_TEST_LDAP_SERVER=dc.hardenbox.labo pwsh -File CI/Invoke-Tests.ps1
+BeforeDiscovery {
+    $ModuleManifest = Join-Path $PSScriptRoot '..' '..' 'OADUC' 'OADUC.psd1'
+    Get-Module OADUC | Remove-Module -Force
+    Import-Module $ModuleManifest -Force
+}
+
+InModuleScope -ModuleName OADUC {
+    # Evaluated during discovery, in the module scope.
+    $LdapServer = $env:OADUC_TEST_LDAP_SERVER
+
+    BeforeAll {
+        . (Join-Path $PSScriptRoot 'Fixtures' 'LdapDirectory.ps1')
+
+        function Write-TestFile {
+            param([string]$Name, [string]$Content)
+            $File = Join-Path $TestDrive $Name
+            Set-Content -LiteralPath $File -Value $Content -Encoding utf8
+            $File
+        }
+    }
+
+    Describe 'Samba and Kerberos configuration' {
+        It 'Reads the [global] parameters of smb.conf with normalized names' {
+            $File = Write-TestFile 'smb.conf' @'
+# Global parameters
+[global]
+	netbios name = DC
+	Server Role = active directory domain controller
+	realm = hardenbox.labo
+	; a comment
+	dns forwarder = 1.1.1.1 \
+	    1.0.0.1
+	idmap_ldb:use rfc2307 = yes
+
+[sysvol]
+	path = /var/lib/samba/sysvol
+	realm = not.global
+'@
+            $Config = Read-OADUCSambaConfig -Path $File
+            $Config['serverrole'] | Should -Be 'active directory domain controller'
+            $Config['realm'] | Should -Be 'hardenbox.labo'
+            $Config['dnsforwarder'] | Should -Be '1.1.1.1 1.0.0.1'
+            $Config['netbiosname'] | Should -Be 'DC'
+            $Config.ContainsKey('path') | Should -BeFalse
+        }
+
+        It 'Returns nothing for a missing smb.conf' {
+            (Read-OADUCSambaConfig -Path (Join-Path $TestDrive 'none.conf')).Count | Should -Be 0
+        }
+
+        It 'Reads the default realm of krb5.conf' {
+            $File = Write-TestFile 'krb5.conf' @'
+[realms]
+    default_realm = NOT.THIS
+[libdefaults]
+    default_realm = HARDENBOX.LABO
+    dns_lookup_kdc = true
+'@
+            Get-OADUCKerberosDefaultRealm -Path $File | Should -Be 'HARDENBOX.LABO'
+            Get-OADUCKerberosDefaultRealm -Path (Join-Path $TestDrive 'none.conf') | Should -BeNullOrEmpty
+        }
+
+        It 'Detects a Samba domain controller (<Role>)' -ForEach @(
+            @{ Role = 'active directory domain controller' }
+            @{ Role = 'Active Directory Domain Controller' }
+            @{ Role = 'dc' }
+        ) {
+            $Smb = Write-TestFile 'smb-dc.conf' "[global]`n server role = $Role`n realm = HARDENBOX.LABO"
+            $Result = Resolve-OADUCUnixPlatform -SmbConfPath $Smb -Krb5ConfPath (Join-Path $TestDrive 'none.conf')
+            $Result.IsDomainController | Should -BeTrue
+            $Result.DomainControllerType | Should -Be 'Samba'
+            $Result.Realm | Should -Be 'HARDENBOX.LABO'
+            $Result.DomainName | Should -Be 'hardenbox.labo'
+        }
+
+        It 'Detects a domain member, its realm from smb.conf or else from krb5.conf' {
+            $Member = Write-TestFile 'smb-member.conf' "[global]`n security = ads`n realm = corp.contoso.com"
+            $Krb5 = Write-TestFile 'krb5-other.conf' "[libdefaults]`n default_realm = OTHER.LAN"
+            $Result = Resolve-OADUCUnixPlatform -SmbConfPath $Member -Krb5ConfPath $Krb5
+            $Result.IsDomainController | Should -BeFalse
+            $Result.DomainName | Should -Be 'corp.contoso.com'
+
+            $Result = Resolve-OADUCUnixPlatform -SmbConfPath (Join-Path $TestDrive 'none.conf') -Krb5ConfPath $Krb5
+            $Result.Realm | Should -Be 'OTHER.LAN'
+            $Result.DomainName | Should -Be 'other.lan'
+
+            $Result = Resolve-OADUCUnixPlatform -SmbConfPath (Join-Path $TestDrive 'none.conf') -Krb5ConfPath (Join-Path $TestDrive 'none.conf')
+            $Result.DomainName | Should -BeNullOrEmpty
+        }
+    }
+
+    Describe 'Get-OADUCPlatform' {
+        AfterAll { $script:OADUCPlatform = $null }
+
+        It 'Detects the operating system of this computer and keeps the result in the module scope' {
+            $Platform = Get-OADUCPlatform -Force
+            $Platform | Should -BeOfType ([OADUCPlatform])
+            $Platform.OperatingSystem | Should -Be $(if ($IsWindows) { 'Windows' } elseif ($IsMacOS) { 'MacOS' } else { 'Linux' })
+            $Platform.ComputerName | Should -Be ([Environment]::MachineName)
+            $script:OADUCPlatform | Should -Be $Platform
+            Get-OADUCPlatform | Should -Be $Platform -Because 'the platform is detected once'
+            Get-OADUCPlatform -Force | Should -Not -Be $Platform
+        }
+
+        It 'Finds the LDAP library, or says what to install' {
+            $Platform = Get-OADUCPlatform -Force
+            if ($Platform.LdapAvailable) { $Platform.LdapUnavailableReason | Should -BeNullOrEmpty }
+            else { $Platform.LdapUnavailableReason | Should -BeLike '*libldap*' }
+            if ($IsWindows) { $Platform.LdapAvailable | Should -BeTrue }
+        }
+
+        It 'Reads the system description and the addresses of this computer' {
+            $Platform = Get-OADUCPlatform -Force
+            $Platform.OperatingSystemDescription | Should -Be ([System.Runtime.InteropServices.RuntimeInformation]::OSDescription)
+            foreach ($Address in $Platform.IPAddresses) {
+                [System.Net.IPAddress]::Parse($Address) | Should -Not -BeNullOrEmpty
+                [System.Net.IPAddress]::IsLoopback([System.Net.IPAddress]::Parse($Address)) | Should -BeFalse
+                $Address | Should -Not -BeLike 'fe80:*'
+            }
+        }
+
+        It 'Describes the platform in one line' {
+            $Platform = [OADUCPlatform]@{ ComputerName = 'dc'; OperatingSystem = 'Linux'; DomainName = 'hardenbox.labo'; IsDomainController = $true; DomainControllerType = 'Samba' }
+            "$Platform" | Should -Be 'dc (Linux, Samba domain controller of hardenbox.labo)'
+            "$([OADUCPlatform]@{ ComputerName = 'pc'; OperatingSystem = 'Windows' })" | Should -Be 'pc (Windows, not in a domain)'
+        }
+    }
+
+    Describe 'Directory read over LDAP' {
+        BeforeAll {
+            $Directory = New-TestLdapDirectory
+            $Lyon = $Directory.FindContainer("OU=Lyon,$TestLdapDomainDN")
+            $Workstations = $Directory.FindContainer("OU=Workstations,OU=Lyon,$TestLdapDomainDN")
+        }
+
+        It 'Reads the domain' {
+            $Directory | Should -BeOfType ([OADUCLdapDirectory])
+            $Directory.DomainName | Should -Be 'hardenbox.labo'
+            $Directory.Domain.DistinguishedName | Should -Be $TestLdapDomainDN
+            $Directory.Domain.Kind | Should -Be 'Domain'
+            $Directory.Domain.Description | Should -Be 'The lab'
+            $Directory.Server | Should -Be 'dc.hardenbox.labo'
+            $Directory.IsReadOnly | Should -BeFalse
+            $Directory.Source | Should -Be 'read over LDAP from dc.hardenbox.labo (Samba AD)'
+            $Directory.ServerType | Should -Be 'Samba AD'
+        }
+
+        It 'Builds the tree of the containers whatever the order of the entries, sorted by name' {
+            @($Directory.Domain.Children.Name) | Should -Be @('Builtin', 'Computers', 'Domain Controllers', 'Lyon', 'Sales, Paris', 'Users')
+            @($Lyon.Children.Name) | Should -Be @('Workstations')
+            $Workstations.Children[0].Name | Should -Be 'Laptops'
+            $Workstations.Children[0].Parent | Should -Be $Workstations
+            $Workstations.Description | Should -Be 'The workstations of Lyon'
+            $Directory.FindContainer("OU=Sales\, Paris,$TestLdapDomainDN").Name | Should -Be 'Sales, Paris'
+            # An OU in a container, as Active Directory Users and Computers shows it.
+            $Directory.FindContainer("OU=Interns,CN=Users,$TestLdapDomainDN").Parent.Name | Should -Be 'Users'
+        }
+
+        It 'Knows the kind of each container: an OU, a container, the builtin domain' {
+            $Directory.FindContainer("CN=Users,$TestLdapDomainDN").Kind | Should -Be 'Container'
+            $Directory.FindContainer("CN=Builtin,$TestLdapDomainDN").Kind | Should -Be 'Builtin'
+            $Lyon.Kind | Should -Be 'OrganizationalUnit'
+            Get-OADUCContainerKind -ObjectClass @('top', 'organizationalUnit') | Should -Be 'OrganizationalUnit'
+            Get-OADUCContainerKind -ObjectClass @('top', 'msExchSystemObjectsContainer', 'container') | Should -Be 'Container'
+        }
+
+        It 'Leaves out a container below one the view does not show (CN=System)' {
+            $Directory.FindContainer("CN=Policies,CN=System,$TestLdapDomainDN") | Should -BeNullOrEmpty
+            @($Directory.GetContainers()).Count | Should -Be 10 -Because 'the domain and its nine containers read'
+            $Directory.GetContainers()[0] | Should -Be $Directory.Domain -Because 'each parent before its children'
+        }
+
+        It 'Reads what the account may create in each container (allowedChildClassesEffective)' {
+            $Directory.Domain.CanCreate('user') | Should -BeTrue
+            $Directory.Domain.CanCreate('organizationalUnit') | Should -BeTrue
+            $Laptops = $Workstations.Children[0]
+            $Laptops.CanCreate('computer') | Should -BeTrue
+            $Laptops.CanCreate('user') | Should -BeFalse -Because 'the account may create computers only there'
+            $Lyon.CanCreate('user') | Should -BeFalse -Because 'nothing read: nothing the account may create'
+            # Without the rights read, every class: a directory in memory.
+            $Set = Get-TestLdapEntrySet
+            $All = ConvertTo-OADUCLdapDirectory -Server 'dc' -DomainEntry $Set.Domain -ContainerEntry $Set.Containers
+            $All.FindContainer("OU=Lyon,$TestLdapDomainDN").CanCreate('user') | Should -BeTrue
+        }
+
+        It 'Escapes and reads back the values of the names of the containers' {
+            [OADUCDirectory]::EscapeRdnValue('Sales, Paris') | Should -Be 'Sales\, Paris'
+            [OADUCDirectory]::EscapeRdnValue('#1 team ') | Should -Be '\#1 team\ '
+            [OADUCDirectory]::EscapeRdnValue('A+B="C"') | Should -Be 'A\+B\=\"C\"'
+            [OADUCDirectory]::GetRdnValue('OU=Sales\, Paris,DC=hardenbox,DC=labo') | Should -Be 'Sales, Paris'
+            [OADUCDirectory]::GetParentDistinguishedName('OU=Sales\, Paris,DC=hardenbox,DC=labo') | Should -Be 'DC=hardenbox,DC=labo'
+            $Unit = $Directory.AddOrganizationalUnit($Lyon, 'R&D, Lyon')
+            $Unit.DistinguishedName | Should -Be "OU=R&D\, Lyon,OU=Lyon,$TestLdapDomainDN"
+            [void]$Lyon.Children.Remove($Unit)
+        }
+    }
+
+    Describe 'PDC emulator' {
+        BeforeEach {
+            $Set = Get-TestLdapEntrySet
+            $PdcDN = 'CN=DC1,CN=Servers,CN=Default-First-Site-Name,CN=Sites,CN=Configuration,DC=hardenbox,DC=labo'
+            $Set.Domain.Attributes['fsmoroleowner'] = [string[]]@("CN=NTDS Settings,$PdcDN")
+            $script:Down = $null
+            $script:Connected = [System.Collections.Generic.List[string]]::new()
+            Mock Resolve-OADUCDomainServer { if ($Server) { $Server } else { 'hardenbox.labo' } }
+            Mock New-OADUCLdapConnection {
+                if ($Server -eq $script:Down) { throw "The LDAP server $Server is unavailable." }
+                $script:Connected.Add($Server)
+                [pscustomobject]@{ Server = $Server } | Add-Member -MemberType ScriptMethod -Name Dispose -Value { } -PassThru
+            }
+            Mock Invoke-OADUCLdapSearch {
+                # The name of the domain reaches dc2.
+                if ($SearchBase -eq '') {
+                    $Name = if ($Connection.Server -eq 'hardenbox.labo') { 'dc2.hardenbox.labo' } else { $Connection.Server }
+                    return New-TestLdapEntry '' @{ defaultNamingContext = $TestLdapDomainDN; dnsHostName = $Name; vendorName = 'Samba Team (https://www.samba.org)'; configurationNamingContext = "CN=Configuration,$TestLdapDomainDN" }
+                }
+                if ($SearchBase -eq $TestLdapDomainDN -and $Scope -eq 'Base') { return $Set.Domain }
+                if ($SearchBase -eq $PdcDN) { return New-TestLdapEntry $PdcDN @{ dNSHostName = 'dc1.hardenbox.labo' } }
+                if ($Filter -like '*organizationalUnit*') { return $Set.Containers }
+                if ($Filter -like '*crossRef*') { return New-TestLdapEntry 'CN=HARDENBOX,CN=Partitions' @{ nETBIOSName = 'HARDENBOX' } }
+            }
+            Mock Get-OADUCLdapAccount { 'HARDENBOX\Administrator' }
+            Mock Test-OADUCDomainAdministrator { $true }
+            Mock Use-OADUCDomainConfiguration { }
+            Mock Get-OADUCConfigurationData { @{ Audit = @{} } }
+        }
+
+        It 'Reads the domain from its PDC emulator, found by the domain controller the name of the domain reaches' {
+            $Read = Get-OADUCDirectory -WarningVariable Warnings 3>$null
+            $Read.Server | Should -Be 'dc1.hardenbox.labo'
+            $Read.PdcEmulator | Should -Be 'dc1.hardenbox.labo'
+            $Read.IsPdcEmulator() | Should -BeTrue
+            @($script:Connected) | Should -Be @('hardenbox.labo', 'dc1.hardenbox.labo')
+            @($Warnings | Where-Object { "$_" -like '*PDC emulator*' }) | Should -BeNullOrEmpty
+            $Read.NetBiosName | Should -Be 'HARDENBOX'
+            $Read.Account | Should -Be 'HARDENBOX\Administrator'
+            @($Read.Domain.Children.Name) | Should -Contain 'Lyon'
+        }
+
+        It 'Reads from the domain controller -Server gives, even when it is not the PDC emulator' {
+            $Read = Get-OADUCDirectory -Server 'dc2.hardenbox.labo' 3>$null
+            $Read.Server | Should -Be 'dc2.hardenbox.labo'
+            $Read.PdcEmulator | Should -Be 'dc1.hardenbox.labo'
+            $Read.IsPdcEmulator() | Should -BeFalse
+        }
+
+        It 'Reads from the domain controller found when the PDC emulator cannot be reached' {
+            $script:Down = 'dc1.hardenbox.labo'
+            $Read = Get-OADUCDirectory -WarningVariable Warnings 3>$null
+            $Read.Server | Should -Be 'dc2.hardenbox.labo'
+            @($Warnings | Where-Object { "$_" -like 'The PDC emulator*' }) | Should -BeLike 'The PDC emulator of the domain, dc1.hardenbox.labo, cannot be read (*unavailable*): the domain is read from dc2.hardenbox.labo.'
+        }
+
+        It 'Reads a domain whose PDC emulator is not known from the domain controller found' {
+            $Set.Domain.Attributes.Remove('fsmoroleowner')
+            $Read = Get-OADUCDirectory 3>$null
+            $Read.Server | Should -Be 'dc2.hardenbox.labo'
+            $Read.PdcEmulator | Should -BeNullOrEmpty
+            $Read.IsPdcEmulator() | Should -BeTrue -Because 'nothing says another one is'
+        }
+
+        It 'Lists the domain controllers of the domain, the PDC emulator first' {
+            Mock Invoke-OADUCLdapSearch { New-TestLdapEntry 'CN=DC2' @{ dNSHostName = 'dc2.hardenbox.labo' }; New-TestLdapEntry 'CN=DC1' @{ dNSHostName = 'dc1.hardenbox.labo' } }
+            $Directory = New-TestLdapDirectory
+            $Directory.PdcEmulator = 'dc1.hardenbox.labo'
+            @(Get-OADUCDomainController -Directory $Directory) | Should -Be @('dc1.hardenbox.labo', 'dc2.hardenbox.labo')
+            Should -Invoke Invoke-OADUCLdapSearch -Times 1 -Exactly -ParameterFilter { $Filter -eq '(&(objectCategory=computer)(userAccountControl:1.2.840.113556.1.4.803:=8192))' }
+        }
+    }
+
+    Describe 'Directory service of the domain controller' {
+        It 'Is <Expected> for the vendor name "<Vendor>"' -ForEach @(
+            @{ Vendor = 'Samba Team (https://www.samba.org)'; Expected = 'Samba AD' }
+            @{ Vendor = ''; Expected = 'Active Directory' }
+            @{ Vendor = $null; Expected = 'Active Directory' }
+        ) {
+            [OADUCLdapDirectory]::GetServerType($Vendor) | Should -Be $Expected
+        }
+
+    }
+
+    Describe 'Commands of the system' {
+        BeforeAll {
+            $Pwsh = (Get-Process -Id $PID).Path
+        }
+
+        It 'Gives a prompt the end of input instead of waiting for the keyboard' {
+            $Watch = [System.Diagnostics.Stopwatch]::StartNew()
+            $Result = Invoke-OADUCNativeCommand -FilePath $Pwsh -ArgumentList '-NoProfile', '-Command', '$Line = [Console]::In.ReadLine(); "read: [$Line]"' -TimeoutSeconds 60
+            $Result.ExitCode | Should -Be 0
+            $Result.Output | Should -Be 'read: []'
+            $Watch.Elapsed.TotalSeconds | Should -BeLessThan 30
+        }
+
+        It 'Stops a command that does not end in time' {
+            $Watch = [System.Diagnostics.Stopwatch]::StartNew()
+            { Invoke-OADUCNativeCommand -FilePath $Pwsh -ArgumentList '-NoProfile', '-Command', 'Start-Sleep -Seconds 60' -TimeoutSeconds 3 } |
+                Should -Throw -ExpectedMessage '*did not end within 3 seconds: stopped.'
+            $Watch.Elapsed.TotalSeconds | Should -BeLessThan 30
+        }
+
+        It 'Returns the exit code, the output and the errors, the arguments passed as they are' {
+            $Result = Invoke-OADUCNativeCommand -FilePath $Pwsh -ArgumentList '-NoProfile', '-Command', '"one"; "two words"; [Console]::Error.WriteLine("bad thing"); exit 3'
+            $Result.ExitCode | Should -Be 3
+            $Result.Output | Should -Be @('one', 'two words')
+            $Result.Error.Trim() | Should -Be 'bad thing'
+        }
+
+        It 'Never lets smbclient ask for a password' {
+            Mock Get-Command { [pscustomobject]@{ Source = '/usr/bin/smbclient' } } -ParameterFilter { $Name -eq 'smbclient' }
+            Mock Invoke-OADUCNativeCommand { [pscustomobject]@{ ExitCode = 0; Output = @('listed'); Error = '' } }
+            $null = Invoke-OADUCSmbClient -Server 'dc' -Share 'sysvol' -Command 'ls'
+            # smbclient: Kerberos, and no --no-pass, with which it does not use the ticket.
+            Should -Invoke Invoke-OADUCNativeCommand -Times 1 -Exactly -ParameterFilter { $FilePath -eq '/usr/bin/smbclient' -and $ArgumentList -notcontains '--no-pass' -and $ArgumentList -contains '--use-kerberos=required' }
+        }
+
+    }
+
+    Describe 'LDAP errors' {
+        It 'Explains <Case>' -ForEach @(
+            @{ Case = 'wrong credentials'; Code = 49; Expected = '*user name or the password is wrong*' }
+            @{ Case = 'an unreachable server'; Code = 81; Expected = '*cannot be reached*dc.test*port 389*' }
+            @{ Case = 'a refused weak authentication'; Code = 8; Expected = '*stronger authentication*-UseSsl*' }
+        ) {
+            Add-Type -AssemblyName System.DirectoryServices.Protocols
+            $Exception = [System.DirectoryServices.Protocols.LdapException]::new($Code, 'server message')
+            Get-OADUCLdapErrorMessage -Exception $Exception -Server 'dc.test' -Port 389 | Should -BeLike "LDAP connection to dc.test:389 failed: server message $Expected"
+        }
+
+        It 'Refuses to send a password over plain LDAP outside Windows' -Skip:$IsWindows {
+            $Credential = [pscredential]::new('administrator', (ConvertTo-SecureString 'not-used' -AsPlainText -Force))
+            { New-OADUCLdapConnection -Server 'dc.test' -Credential $Credential } | Should -Throw -ExpectedMessage '*only sent over LDAPS*-UseSsl*kinit administrator*'
+        }
+    }
+
+    Describe 'Get-OADUCDirectory against a domain controller' -Skip:(-not $LdapServer) {
+        BeforeAll {
+            $Directory = Get-OADUCDirectory -Server $env:OADUC_TEST_LDAP_SERVER
+        }
+
+        It 'Reads the domain of the domain controller' {
+            $Directory | Should -BeOfType ([OADUCLdapDirectory])
+            $Directory.Domain.DistinguishedName | Should -Match '^DC='
+            $Directory.IsReadOnly | Should -BeFalse
+        }
+
+        It 'Names the directory service of the domain controller' {
+            $Directory.ServerType | Should -BeIn 'Samba AD', 'Active Directory'
+            $Directory.Source | Should -BeLike "read over LDAP from * ($($Directory.ServerType))"
+            if ($Directory.ServerType -eq 'Samba AD') { $Directory.ServerVersion | Should -Match '^\d+\.\d+' }
+        }
+
+        It 'Reads the containers Active Directory Users and Computers shows, not those of the advanced view' {
+            $Names = @($Directory.Domain.Children.Name)
+            foreach ($Name in 'Builtin', 'Computers', 'Domain Controllers', 'Users') { $Names | Should -Contain $Name }
+            $Names | Should -Not -Contain 'System' -Because 'shown only in the advanced view'
+            $Directory.FindContainer("CN=Builtin,$($Directory.Domain.DistinguishedName)").Kind | Should -Be 'Builtin'
+            $Directory.FindContainer("OU=Domain Controllers,$($Directory.Domain.DistinguishedName)").Kind | Should -Be 'OrganizationalUnit'
+            $Directory.NetBiosName | Should -Not -BeNullOrEmpty
+        }
+
+        It 'Names the account it is read with, and its rights' {
+            $Directory.Account | Should -Match '^[^\\]+\\[^\\]+$|^CN='
+            # The tests run as a domain administrator: every right.
+            $Directory.IsDomainAdministrator | Should -BeTrue -Because 'it changes the configuration of the domain'
+            $Directory.Domain.CanCreate('organizationalUnit') | Should -BeTrue
+            $Directory.FindContainer("CN=Users,$($Directory.Domain.DistinguishedName)").CanCreate('user') | Should -BeTrue
+        }
+    }
+}

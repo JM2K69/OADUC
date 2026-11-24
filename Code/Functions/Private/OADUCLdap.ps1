@@ -450,6 +450,40 @@ function Resolve-OADUCDomainSid {
     $names
 }
 
+# The accounts of the domain named in the configuration (sAMAccountName, DOMAIN\name, a SID or
+# *SID): Name and Sid. A well-known account the domain names in another language is found by its
+# SID (Domain Admins on a French domain controller, where it is Admins du domaine). An unknown name
+# is an error: it would give the wrong rights.
+function Find-OADUCDomainAccount {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)] $Connection,
+        [Parameter(Mandatory)] [string]$DomainDistinguishedName,
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [string[]]$Name
+    )
+
+    $domainSid = $null
+    foreach ($item in $Name) {
+        $value = $item.Trim().TrimStart('*')
+        if ($value -match '^S-1-\d+(-\d+)+$') { [pscustomobject]@{ Name = $value; Sid = $value }; continue }
+        $account = ($value -split '\\')[-1]
+        $entry = @(Invoke-OADUCLdapBinarySearch -Connection $Connection -SearchBase $DomainDistinguishedName `
+                -Filter "(sAMAccountName=$(ConvertTo-OADUCLdapFilterValue $account))" -Attribute 'objectSid') | Select-Object -First 1
+        if ($entry -and $entry.Values['objectSid']) {
+            [pscustomobject]@{ Name = $account; Sid = ConvertFrom-OADUCBinarySid -Bytes ([byte[]]$entry.Values['objectSid'][0]) }
+            continue
+        }
+        $known = [OADUCWellKnownSid]::FindByName($value, $true)
+        if ($known -and $known.IsDomainAccount() -and -not $domainSid) {
+            $domain = @(Invoke-OADUCLdapBinarySearch -Connection $Connection -SearchBase $DomainDistinguishedName -Scope Base -Attribute 'objectSid') | Select-Object -First 1
+            if ($domain -and $domain.Values['objectSid']) { $domainSid = ConvertFrom-OADUCBinarySid -Bytes ([byte[]]$domain.Values['objectSid'][0]) }
+        }
+        $sid = if ($known) { $known.GetSid($domainSid) }
+        if (-not $sid) { throw "No account named '$item' in the domain." }
+        [pscustomobject]@{ Name = $known.Name; Sid = $sid }
+    }
+}
+
 # SIDs of an account and of its groups, nested ones included (tokenGroups), by its name
 # (DOMAIN\user), its distinguished name or its SID.
 function Get-OADUCAccountGroupSid {

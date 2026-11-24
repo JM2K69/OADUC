@@ -24,6 +24,19 @@ $script:OADUCAuditEventId = @{
     SaveConfiguration = 1060; InitializeAuditShare = 1062; PurgeAuditLog = 1064
 }
 
+# The folder of the data of the user: OADUC_DATA_PATH (the tests), else %LOCALAPPDATA%\OADUC or
+# ~/.local/share/OADUC ($XDG_DATA_HOME/OADUC).
+function Get-OADUCDataPath {
+    [CmdletBinding()]
+    [OutputType([string])]
+    param()
+
+    if ($env:OADUC_DATA_PATH) { return $env:OADUC_DATA_PATH }
+    $data = if ($IsWindows) { [Environment]::GetFolderPath([Environment+SpecialFolder]::LocalApplicationData) } elseif ($env:XDG_DATA_HOME) { $env:XDG_DATA_HOME } else { Join-Path $HOME '.local' 'share' }
+    if (-not $data) { $data = $HOME }
+    Join-Path $data 'OADUC'
+}
+
 # The folder of the technical log: OADUC_LOG_PATH, else the data of the user.
 function Get-OADUCLogPath {
     [CmdletBinding()]
@@ -31,9 +44,17 @@ function Get-OADUCLogPath {
     param()
 
     if ($env:OADUC_LOG_PATH) { return $env:OADUC_LOG_PATH }
-    $data = if ($IsWindows) { [Environment]::GetFolderPath([Environment+SpecialFolder]::LocalApplicationData) } elseif ($env:XDG_DATA_HOME) { $env:XDG_DATA_HOME } else { Join-Path $HOME '.local' 'share' }
-    if (-not $data) { $data = $HOME }
-    Join-Path $data 'OADUC' 'Logs'
+    Join-Path (Get-OADUCDataPath) 'Logs'
+}
+
+# A folder, created with its parents when it is not there.
+function New-OADUCFolder {
+    [CmdletBinding(SupportsShouldProcess)]
+    param([Parameter(Mandatory)] [string]$Path)
+
+    $full = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($Path)
+    if ([System.IO.Directory]::Exists($full)) { return }
+    if ($PSCmdlet.ShouldProcess($full, 'Create the folder')) { $null = [System.IO.Directory]::CreateDirectory($full) }
 }
 
 # Adds an entry to the technical log when Log.Level keeps it, and an error or a warning to the log

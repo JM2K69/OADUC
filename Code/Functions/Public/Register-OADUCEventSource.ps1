@@ -20,8 +20,6 @@ function Register-OADUCEventSource {
     .OUTPUTS
         OADUC.EventSource
     .LINK
-        https://jm2k69.github.io/OADUC/en/reference/commands/register-psgpoeventsource/
-    .LINK
         Invoke-OADUCAuditRetention
     #>
     [CmdletBinding(SupportsShouldProcess)]

@@ -25,8 +25,6 @@ function Get-OADUCAddOnConfiguration {
         if ($Settings.Required) { throw 'Type the ticket of the change first.' }
     .OUTPUTS
         System.Collections.Hashtable
-    .LINK
-        https://jm2k69.github.io/OADUC/en/reference/commands/get-psgpoaddonconfiguration/
     #>
     [CmdletBinding()]
     [OutputType([hashtable])]
