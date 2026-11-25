@@ -18,8 +18,8 @@ Its foundation was copied from HGPM: the platform, the LDAP access, SYSVOL, the
 configuration of the domain, the technical log and the log of the system, the
 languages, the audit log, the add-ons, the updates, the Avalonia interface, the
 build and the tests. Those files were renamed (GPOTools and PSGPO became OADUC,
-HGPM became OADUC) and changed for the objects of the directory instead of the
-GPOs; the files of Code/ say what they do now.
+HGPM became OADUC) and changed for the objects of the directory; the files of
+Code/ say what they do now.
 
 Third-party components shipped with OADUC, under their own licenses:
 

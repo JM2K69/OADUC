@@ -7,7 +7,7 @@ function Register-OADUCEventSource {
         log of the system (Log.SystemLog of the configuration), for a SIEM: on Windows, the
         Application event log, source OADUC, an event ID per action. Only an administrator creates an
         event source: run Register-OADUCEventSource once per computer, in PowerShell run as an
-        administrator (a deployment script, a GPO startup script). Until then, the consoles of the
+        administrator (a deployment script, a startup script). Until then, the consoles of the
         computer write nothing to the event log, and say so in their technical log.
 
         On Linux there is nothing to register: the consoles send their events to syslog/journald

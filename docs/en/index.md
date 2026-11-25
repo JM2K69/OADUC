@@ -14,10 +14,9 @@ a domain, in the spirit of Active Directory Users and Computers, written in Powe
 
 ## Derived from HGPM
 
-OADUC is derived from [HGPM](https://jm2k69.github.io/PSGPOTools/en/) (PSGPOTools), the Group
-Policy management console for Samba AD and Active Directory. Its foundation was copied from HGPM,
-renamed, and changed for the objects of the directory instead of the GPOs: the file `NOTICE` of
-the module says what. Both are under the Apache License 2.0. Both can write their audit log on
+OADUC is derived from [HGPM](https://jm2k69.github.io/PSGPOTools/en/) (PSGPOTools), a module of
+the same author for Samba AD and Active Directory. Its foundation was copied from HGPM, renamed,
+and changed for the objects of the directory: the file `NOTICE` of the module says what. Both are under the Apache License 2.0. Both can write their audit log on
 the same share ([beside HGPM](features/audit-log.md#beside-hgpm)).
 
 ## What lot 0 brings
@@ -82,7 +81,7 @@ the same share ([beside HGPM](features/audit-log.md#beside-hgpm)).
 | Lot | What | |
 |---|---|---|
 | 0 | The foundation: the platform, LDAP, SYSVOL, the configuration of the domain, the logs, the languages, the audit log, the add-ons, the updates, the launcher | this version |
-| 1 | The console of the users and computers: the tree of the organizational units, the objects, the search, their properties and actions; the console of the password policies (PSO) of HGPM | next |
+| 1 | The console of the users and computers, as Active Directory Users and Computers (dsa.msc): the tree of the organizational units and containers, the objects, the search, their properties and actions | next |
 | 2 | LAPS | |
 | 3 | The delegation by roles (RBAC): the ACL editor and the delegation of HGPM | |
 | 4 | DNS, over LDAP | |

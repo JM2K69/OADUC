@@ -16,10 +16,9 @@ d'**Active Directory**.
 
 ## Dérivé de HGPM
 
-OADUC est dérivé de [HGPM](https://jm2k69.github.io/PSGPOTools/fr/) (PSGPOTools), la console de
-gestion des stratégies de groupe pour Samba AD et Active Directory. Ses fondations ont été copiées
-de HGPM, renommées, et adaptées aux objets de l'annuaire au lieu des GPO : le fichier `NOTICE` du
-module dit lesquelles. Les deux sont sous licence Apache 2.0. Les deux peuvent écrire leur journal
+OADUC est dérivé de [HGPM](https://jm2k69.github.io/PSGPOTools/fr/) (PSGPOTools), un module du
+même auteur pour Samba AD et Active Directory. Ses fondations ont été copiées de HGPM, renommées, et
+adaptées aux objets de l'annuaire : le fichier `NOTICE` du module dit lesquelles. Les deux sont sous licence Apache 2.0. Les deux peuvent écrire leur journal
 d'audit sur le même partage ([à côté de HGPM](features/audit-log.md#a-cote-de-hgpm)).
 
 ## Ce qu'apporte le lot 0
@@ -85,7 +84,7 @@ d'audit sur le même partage ([à côté de HGPM](features/audit-log.md#a-cote-d
 | Lot | Contenu | |
 |---|---|---|
 | 0 | Les fondations : la plateforme, LDAP, SYSVOL, la configuration du domaine, les journaux, les langues, le journal d'audit, les add-ons, les mises à jour, le lanceur | cette version |
-| 1 | La console des utilisateurs et des ordinateurs : l'arborescence des unités d'organisation, les objets, la recherche, leurs propriétés et leurs actions ; la console des stratégies de mot de passe (PSO) de HGPM | la suivante |
+| 1 | La console des utilisateurs et des ordinateurs, comme Utilisateurs et ordinateurs Active Directory (dsa.msc) : l'arborescence des unités d'organisation et des conteneurs, les objets, la recherche, leurs propriétés et leurs actions | la suivante |
 | 2 | LAPS | |
 | 3 | La délégation par rôles (RBAC) : l'éditeur d'ACL et la délégation de HGPM | |
 | 4 | Le DNS, en LDAP | |

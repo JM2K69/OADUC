@@ -3,8 +3,7 @@
 Un add-on est un module installé à côté d'OADUC qui le complète. OADUC n'en a jamais besoin : un
 add-on absent, ou qui ne peut pas être chargé, laisse les consoles telles qu'elles sont.
 
-On parle d'add-ons, pas d'extensions : OADUC garde le mot de HGPM, le module dont il dérive, où une
-GPO a déjà des extensions côté client.
+On parle d'add-ons, comme dans HGPM, le module dont OADUC dérive.
 
 ## Ce qui fait d'un module un add-on
 

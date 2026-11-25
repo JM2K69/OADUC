@@ -1,6 +1,6 @@
 <#
-    Add-ons of OADUC: modules installed beside it that add to it. They are called add-ons, not
-    extensions: OADUC keeps the word of HGPM, where a GPO has client-side extensions.
+    Add-ons of OADUC: modules installed beside it that add to it. They are called add-ons, as in
+    HGPM, the module OADUC is derived from.
 
     An add-on is a module named OADUC.<name> whose manifest tags it OADUCAddOn
     (PrivateData.PSData.Tags). It requires OADUC (RequiredModules) and, when it is imported,

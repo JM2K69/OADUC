@@ -24,7 +24,7 @@ OADUC is built in lots:
 | Lot | What | State |
 |---|---|---|
 | 0 | The foundation: LDAP (Windows and Samba domain controllers, from Windows and Linux, Kerberos or LDAPS), SYSVOL, the configuration of the domain, the technical log and the log of the system, the languages (English, French), the audit log, the add-ons, the updates, the directory of a domain in PowerShell classes, the security descriptors and the well-known accounts; the launcher and the audit log window | 0.1.0-alpha |
-| 1 | The users and computers console: the tree of the organizational units, the objects, the search, their properties and actions; the console of the fine-grained password policies (PSO) | to come |
+| 1 | The users and computers console, as Active Directory Users and Computers (dsa.msc): the tree of the organizational units and containers, the objects, the search, their properties and actions | to come |
 | 2 | LAPS | to come |
 | 3 | The delegation by roles (RBAC): the editor of the permissions of an object, the delegation | to come |
 | 4 | DNS, over LDAP | to come |
@@ -107,6 +107,5 @@ vulnerability.
 [Apache License 2.0](LICENSE), with its [NOTICE](NOTICE): a redistribution of OADUC, or a work
 derived from it (a fork included), keeps the NOTICE and its credit, and says what it changed.
 OADUC is developed by JM2K69. It is derived from
-[HGPM](https://github.com/JM2K69/PSGPOTools), the Group Policy management console of the same
-author: its foundation (LDAP, SYSVOL, the configuration, the logs, the audit log, the add-ons, the
+[HGPM](https://github.com/JM2K69/PSGPOTools), a module of the same author: its foundation (LDAP, SYSVOL, the configuration, the logs, the audit log, the add-ons, the
 updates, the Avalonia interface) was copied from HGPM and renamed, as the NOTICE says.

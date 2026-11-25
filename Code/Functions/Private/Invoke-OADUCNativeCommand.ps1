@@ -3,7 +3,7 @@
     its standard input is closed at once, so a prompt (a password, a confirmation) reads the end
     of input instead of the keyboard of the terminal the window was started from; and it is
     stopped after a time limit. A prompt waiting on the terminal froze the window before
-    (samba-tool gpo create asks for a password even with --use-kerberos=required).
+    (samba-tool asked for a password even with --use-kerberos=required).
 
     Each command goes to the technical log (Write-OADUCLogEntry): a command that fails or does not
     end, with its exit code and what it wrote on its error output, at the Information level; every
