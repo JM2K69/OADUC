@@ -26,6 +26,27 @@ Get-OADUCObject -Directory $Directory -Container "CN=Users,$($Directory.Domain.D
 $Directory.GetContainers() | Get-OADUCObject -Directory $Directory -Type Computer | Format-Table Name, OperatingSystem, IsDisabled
 ```
 
+## Nouveaux objets
+
+Les objets que Nouveau d'Utilisateurs et ordinateurs Active Directory crée, dans un conteneur
+(`-Path`, son nom unique), écrits sur le contrôleur de domaine d'où le domaine est lu, puis dans le
+journal d'audit ; un add-on peut les refuser. Un nom déjà présent, un nom de compte déjà utilisé, un
+caractère qu'un nom de compte ne peut pas contenir sont refusés avant toute écriture.
+
+| Commande | Fait |
+|---|---|
+| [`New-OADUCUser`](commands/new-oaducuser.md) `-Name -Path [-GivenName] [-Surname] [-DisplayName] [-SamAccountName] [-UserPrincipalName] [-AccountPassword \| -GeneratePassword [-Kind]] [-ChangePasswordAtLogon] [-PasswordNeverExpires] [-Disabled]` `[-Directory] [-Server] [-Credential] [-UseSsl] [-WhatIf] [-Confirm]` | crée un utilisateur : ses noms d'ouverture de session faits de ses noms par défaut, son mot de passe tapé ou généré (donné une fois), activé quand il en a un ; un mot de passe que la stratégie refuse ne laisse rien |
+| [`New-OADUCGroup`](commands/new-oaducgroup.md) `-Name -Path [-SamAccountName] [-GroupScope] [-GroupCategory]` `[-Directory] [-Server] [-Credential] [-UseSsl] [-WhatIf] [-Confirm]` | crée un groupe : Global et Sécurité par défaut |
+| [`New-OADUCComputer`](commands/new-oaduccomputer.md) `-Name -Path [-SamAccountName]` `[-Directory] [-Server] [-Credential] [-UseSsl] [-WhatIf] [-Confirm]` | crée le compte d'un ordinateur avant qu'il rejoigne le domaine |
+| [`New-OADUCContact`](commands/new-oaduccontact.md) `-Name -Path [-GivenName] [-Surname] [-DisplayName] [-EmailAddress]` `[-Directory] [-Server] [-Credential] [-UseSsl] [-WhatIf] [-Confirm]` | crée un contact : une personne sans compte |
+| [`New-OADUCOrganizationalUnit`](commands/new-oaducorganizationalunit.md) `-Name -Path [-Description] [-ProtectedFromAccidentalDeletion]` `[-Directory] [-Server] [-Credential] [-UseSsl] [-WhatIf] [-Confirm]` | crée une unité d'organisation, protégée contre la suppression accidentelle par défaut |
+
+```powershell
+$users = "OU=Users,OU=Paris,$($Directory.Domain.DistinguishedName)"
+New-OADUCUser -Directory $Directory -Path $users -Name 'Zoe Martin' -GivenName Zoe -Surname Martin -SamAccountName zmartin -GeneratePassword -ChangePasswordAtLogon
+New-OADUCGroup -Directory $Directory -Path $users -Name 'GL-Paris-Print' -GroupScope DomainLocal
+```
+
 ## Les comptes
 
 Les actions d'Utilisateurs et ordinateurs Active Directory sur un compte, écrites sur le contrôleur

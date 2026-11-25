@@ -433,6 +433,38 @@ class OADUCDirectory {
         if ($Unlock) { $Account.LockoutTime = $null }
     }
 
+    # Makes an object in a container, as New of Active Directory Users and Computers: a user, a
+    # group, a computer or a contact, as $Object describes it (its class, its name, its account
+    # name and its attributes); a user gets $Password (to change at its next logon: $MustChange)
+    # and is enabled when it has one and $Object.IsDisabled is not set. The object made.
+    [OADUCObject] NewObject([string]$Container, [OADUCObject]$Object, [securestring]$Password, [bool]$MustChange) {
+        if ([string]::IsNullOrWhiteSpace($Container)) { throw 'The container is required.' }
+        $Problems = @(Test-OADUCNewObject -Object $Object)
+        if ($Problems.Count) { throw ($Problems -join ' ') }
+        $this.AssertWritable()
+        $Object.DistinguishedName = 'CN={0},{1}' -f [OADUCDirectory]::EscapeRdnValue($Object.Name.Trim()), $Container
+        return $this.SaveNewObject($Object, $Password, $MustChange)
+    }
+
+    # Makes an organizational unit below a container of the tree, protected from accidental
+    # deletion when asked (as dsa.msc does by default); added to the tree.
+    [OADUCContainer] NewOrganizationalUnit([string]$Parent, [string]$Name, [string]$Description, [bool]$Protected) {
+        $ParentContainer = $this.FindContainer($Parent)
+        if (-not $ParentContainer) { throw "The container $Parent is not in the tree of $($this.DomainName)." }
+        if ([string]::IsNullOrWhiteSpace($Name)) { throw 'The name is required.' }
+        if ($Name.Trim().Length -gt 64) { throw "The name '$Name' has more than 64 characters." }
+        $this.AssertWritable()
+        $DistinguishedName = 'OU={0},{1}' -f [OADUCDirectory]::EscapeRdnValue($Name.Trim()), $ParentContainer.DistinguishedName
+        foreach ($Child in $ParentContainer.Children) {
+            if ([string]::Equals($Child.DistinguishedName, $DistinguishedName, [System.StringComparison]::OrdinalIgnoreCase)) { throw "An object named '$Name' already exists in $($ParentContainer.DistinguishedName)." }
+        }
+        $this.SaveNewOrganizationalUnit($DistinguishedName, $Name.Trim(), $Description, $Protected)
+        $Unit = $this.AddContainer($ParentContainer, $Name.Trim(), $DistinguishedName, [OADUCContainerKind]::OrganizationalUnit)
+        $Unit.Description = $Description
+        $ParentContainer.Children.Sort([System.Comparison[OADUCContainer]] { param($a, $b) [string]::Compare($a.Name, $b.Name, $true) })
+        return $Unit
+    }
+
     # A change of the directory: refused when it is read only, then asked to the add-ons.
     hidden [void] AssertWritable() {
         if ($this.IsReadOnly) { throw "The directory of $($this.DomainName) is read only ($($this.Source)): nothing is changed." }
@@ -526,6 +558,10 @@ class OADUCDirectory {
     hidden [void] SavePassword([OADUCObject]$Account, [securestring]$Password, [bool]$MustChange, [bool]$Unlock) {
         Assert-OADUCMemoryPassword -Directory $this -Account $Account -Password $Password
     }
+    hidden [OADUCObject] SaveNewObject([OADUCObject]$Object, [securestring]$Password, [bool]$MustChange) {
+        return Add-OADUCMemoryObject -Directory $this -Object $Object -Password $Password -MustChange $MustChange
+    }
+    hidden [void] SaveNewOrganizationalUnit([string]$DistinguishedName, [string]$Name, [string]$Description, [bool]$Protected) {}
 
     hidden [string] LoadDistinguishedNameBySid([string]$Sid) {
         if ($null -eq $this.MemoryObjects) { return $null }
@@ -647,6 +683,12 @@ class OADUCLdapDirectory : OADUCDirectory {
     }
     hidden [void] SavePassword([OADUCObject]$Account, [securestring]$Password, [bool]$MustChange, [bool]$Unlock) {
         Write-OADUCLdapAccountPassword -Directory $this -Account $Account -Password $Password -MustChange $MustChange -Unlock $Unlock
+    }
+    hidden [OADUCObject] SaveNewObject([OADUCObject]$Object, [securestring]$Password, [bool]$MustChange) {
+        return New-OADUCLdapObject -Directory $this -Object $Object -Password $Password -MustChange $MustChange
+    }
+    hidden [void] SaveNewOrganizationalUnit([string]$DistinguishedName, [string]$Name, [string]$Description, [bool]$Protected) {
+        New-OADUCLdapOrganizationalUnit -Directory $this -DistinguishedName $DistinguishedName -Name $Name -Description $Description -Protected $Protected
     }
 
     hidden [byte[]] LoadConfigurationFile() {

@@ -164,6 +164,11 @@
     'Account disabled' = 'Compte désactivé'
     'Account unlocked' = 'Compte déverrouillé'
     'Password reset' = 'Mot de passe réinitialisé'
+    'User created' = 'Utilisateur créé'
+    'Group created' = 'Groupe créé'
+    'Computer created' = 'Ordinateur créé'
+    'Contact created' = 'Contact créé'
+    'Organizational unit created' = 'Unité d''organisation créée'
 
     # --- Launcher (Start-OADUC) ---------------------------------------------------------------------
     'OADUC' = 'OADUC'

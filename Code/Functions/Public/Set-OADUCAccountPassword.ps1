@@ -55,7 +55,7 @@ function Set-OADUCAccountPassword {
         Unlock-OADUCAccount
     #>
     [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'Medium', DefaultParameterSetName = 'Password')]
-    [OutputType('OADUC.GeneratedPassword', [OADUCUser])]
+    [OutputType('OADUC.GeneratedPassword', 'OADUCUser')]
     param(
         [Parameter(Mandatory, Position = 0, ValueFromPipelineByPropertyName)]
         [Alias('DistinguishedName')]

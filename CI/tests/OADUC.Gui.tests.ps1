@@ -819,7 +819,7 @@ InModuleScope -ModuleName OADUC {
                 $Ui.auditSummaryTextBlock.Text | Should -Be '3 change(s) shown, 4 in the log' -Because 'the line of HGPM is not one of OADUC'
                 $Ui.auditStatusTextBlock.Text | Should -BeNullOrEmpty -Because 'the line of HGPM is left out without a word'
                 @($Ui.auditDomainComboBox.ItemsSource) | Should -Be @('All the domains', 'contoso.com', 'fabrikam.com')
-                @($Ui.auditActionComboBox.ItemsSource) | Should -Be @('All the actions', 'Configuration saved', 'NewOrganizationalUnit', 'NewUser', 'SetUser')
+                @($Ui.auditActionComboBox.ItemsSource) | Should -Be @('All the actions', 'Configuration saved', 'Organizational unit created', 'SetUser', 'User created') -Because 'by their text; an action without a text by its name'
 
                 $Ui.auditPeriodComboBox.SelectedIndex = 3
                 @($Ui.auditGrid.ItemsSource).Count | Should -Be 4
@@ -830,7 +830,7 @@ InModuleScope -ModuleName OADUC {
                 $Ui.auditDomainComboBox.SelectedIndex = 2
                 @($Ui.auditGrid.ItemsSource).Account | Should -Be @('FABRIKAM\admin')
                 $Ui.auditDomainComboBox.SelectedIndex = 0
-                $Ui.auditActionComboBox.SelectedIndex = 3
+                $Ui.auditActionComboBox.SelectedIndex = 4
                 @($Ui.auditGrid.ItemsSource).Account | Should -Be @('CONTOSO\admin1')
                 $Ui.auditActionComboBox.SelectedIndex = 0
                 $Ui.auditSearchTextBox.Text = 'unit'

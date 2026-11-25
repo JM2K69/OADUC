@@ -24,6 +24,7 @@ $script:OADUCAuditEventId = @{
     SaveConfiguration = 1060; InitializeAuditShare = 1062; PurgeAuditLog = 1064
     # The users and computers, from 1100: numbers HGPM does not use.
     EnableAccount = 1101; DisableAccount = 1102; UnlockAccount = 1103; ResetPassword = 1104
+    NewUser = 1111; NewGroup = 1112; NewComputer = 1113; NewContact = 1114; NewOrganizationalUnit = 1115
 }
 
 # The folder of the data of the user: OADUC_DATA_PATH (the tests), else %LOCALAPPDATA%\OADUC or

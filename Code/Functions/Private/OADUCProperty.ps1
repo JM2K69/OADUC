@@ -50,7 +50,7 @@ function Read-OADUCObjectAttribute {
     $connection = New-OADUCDirectoryConnection -Directory $Directory
     try {
         $entry = @(Invoke-OADUCLdapSearch -Connection $connection -SearchBase $DistinguishedName -Scope Base `
-                -Attribute '*', 'canonicalName', 'msDS-User-Account-Control-Computed', 'allowedAttributesEffective' -BinaryAttribute $script:OADUCBinaryAttribute)[0]
+                -Attribute '*', 'canonicalName', 'msDS-User-Account-Control-Computed', 'allowedAttributesEffective' -BinaryAttribute $script:OADUCBinaryAttribute -AllowMissing)[0]
         if (-not $entry) { throw "$DistinguishedName is not in the directory." }
         $ranges = [System.Collections.Generic.List[object]]::new()
         foreach ($name in @($entry.Attributes.Keys)) {

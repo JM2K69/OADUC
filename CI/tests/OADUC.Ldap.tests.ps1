@@ -444,6 +444,62 @@ InModuleScope -ModuleName OADUC {
             (New-OADUCPassword -Directory $Directory -Kind Passphrase).Length | Should -BeGreaterOrEqual $Store.DomainPolicy.MinPasswordLength
         }
 
+        It 'Makes the objects of New in the test OU: an organizational unit protected, a user with its password, a group, a computer, a contact' {
+            # Made in an organizational unit of its own below OU=OADUC Tests (never Tier 0), deleted
+            # after, its protection removed first.
+            $Tests = "OU=OADUC Tests,$($Directory.Domain.DistinguishedName)"
+            $Connection = New-OADUCDirectoryConnection -Directory $Directory
+            try {
+                if (-not (Invoke-OADUCLdapSearch -Connection $Connection -SearchBase $Tests -Scope Base -Attribute 'ou' -AllowMissing)) {
+                    [void]$Connection.SendRequest([System.DirectoryServices.Protocols.AddRequest]::new($Tests, 'organizationalUnit'))
+                }
+            } finally {
+                $Connection.Dispose()
+            }
+            $Read = Get-OADUCDirectory -Server $env:OADUC_TEST_LDAP_SERVER
+            $Unit = "OU=oaduc-test-new,$Tests"
+            try {
+                $Made = New-OADUCOrganizationalUnit -Directory $Read -Path $Tests -Name 'oaduc-test-new' -Description 'Made by the tests of OADUC'
+                $Made.DistinguishedName | Should -Be $Unit
+                $Connection = New-OADUCDirectoryConnection -Directory $Read
+                try { Test-OADUCDeletionProtection -Descriptor (Get-OADUCDomainSecurityDescriptor -Connection $Connection -DistinguishedName $Unit) | Should -BeTrue } finally { $Connection.Dispose() }
+
+                $Generated = New-OADUCUser -Directory $Read -Path $Unit -Name 'OADUC Test User' -GivenName 'OADUC' -Surname 'Test' -SamAccountName 'oaduc-test-new' -GeneratePassword -ChangePasswordAtLogon
+                $Generated.Password.Length | Should -BeGreaterOrEqual (Get-OADUCDefaultPasswordPolicy -Directory $Read).MinPasswordLength
+                $User = $Read.ReadAttributes("CN=OADUC Test User,$Unit")
+                ([int]$User['userAccountControl'][0] -band 0x2) | Should -Be 0 -Because 'enabled once it has its password'
+                $User['pwdLastSet'] | Should -Be @('0')
+                $User['userPrincipalName'] | Should -Be @("oaduc-test-new@$($Read.DomainName)")
+                $Short = [securestring]::new()
+                foreach ($Character in 'Kp7#'.ToCharArray()) { $Short.AppendChar($Character) }
+                New-OADUCUser -Directory $Read -Path $Unit -Name 'OADUC Short' -SamAccountName 'oaduc-test-short' -AccountPassword $Short -ErrorVariable Refused -ErrorAction SilentlyContinue
+                "$Refused" | Should -BeLike '*The password of OADUC Short was refused*'
+                { $Read.ReadAttributes("CN=OADUC Short,$Unit") } | Should -Throw '*not in the directory*' -Because 'the user is deleted again'
+
+                $Group = New-OADUCGroup -Directory $Read -Path $Unit -Name 'oaduc-test-group' -GroupScope DomainLocal -GroupCategory Distribution
+                $Group.Scope | Should -Be ([OADUCGroupScope]::DomainLocal)
+                $Group.IsSecurity | Should -BeFalse
+                $Computer = New-OADUCComputer -Directory $Read -Path $Unit -Name 'oaduc-test-pc'
+                $Computer.SamAccountName | Should -Be 'OADUC-TEST-PC$'
+                $Contact = New-OADUCContact -Directory $Read -Path $Unit -Name 'OADUC Test Contact' -EmailAddress 'contact@example.com'
+                $Contact | Should -BeOfType ([OADUCContact])
+                @(Get-OADUCObject -Directory $Read -Container $Unit).Count | Should -Be 4
+            } finally {
+                $Connection = New-OADUCDirectoryConnection -Directory $Read
+                try {
+                    foreach ($Entry in @(Invoke-OADUCLdapSearch -Connection $Connection -SearchBase $Unit -Scope OneLevel -Attribute 'cn' -AllowMissing)) {
+                        [void]$Connection.SendRequest([System.DirectoryServices.Protocols.DeleteRequest]::new($Entry.DistinguishedName))
+                    }
+                    if (Invoke-OADUCLdapSearch -Connection $Connection -SearchBase $Unit -Scope Base -Attribute 'ou' -AllowMissing) {
+                        Set-OADUCDomainDeletionProtection -Connection $Connection -DistinguishedName $Unit -Protected $false
+                        [void]$Connection.SendRequest([System.DirectoryServices.Protocols.DeleteRequest]::new($Unit))
+                    }
+                } finally {
+                    $Connection.Dispose()
+                }
+            }
+        }
+
         It 'Changes an account of the test OU: its password reset as its policy asks, enabled, disabled, unlocked' {
             # An account of its own in OU=OADUC Tests (never Tier 0), made by LDAP and deleted after.
             $Unit = "OU=OADUC Tests,$($Directory.Domain.DistinguishedName)"

@@ -333,6 +333,11 @@ OADUC audit: InitializeAuditShare by HARDENBOX\Administrator from ADMIN01 on har
 | 1102 | DisableAccount |
 | 1103 | UnlockAccount |
 | 1104 | ResetPassword |
+| 1111 | NewUser |
+| 1112 | NewGroup |
+| 1113 | NewComputer |
+| 1114 | NewContact |
+| 1115 | NewOrganizationalUnit |
 | 2000, 3000 | un avertissement, une erreur |
 
 ```powershell

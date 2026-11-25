@@ -21,10 +21,6 @@ $script:OADUCPasswordPolicyAttributes = @(
     'msDS-PasswordReversibleEncryptionEnabled', 'msDS-MinimumPasswordAge', 'msDS-MaximumPasswordAge', 'msDS-LockoutThreshold',
     'msDS-LockoutDuration', 'msDS-LockoutObservationWindow', 'description', 'msDS-PSOAppliesTo')
 
-# Everyone, and the rights "Delete" and "Delete subtree" an accidental deletion needs.
-$script:OADUCEveryoneSid = 'S-1-1-0'
-$script:OADUCDeleteMask = [uint32]0x00010040
-
 # A duration of the directory as a TimeSpan; "never" is TimeSpan.Zero.
 function ConvertFrom-OADUCDirectoryInterval {
     [CmdletBinding()]
@@ -112,19 +108,6 @@ function ConvertTo-OADUCPasswordPolicy {
         $policy.ProtectedFromAccidentalDeletion = Test-OADUCDeletionProtection -Descriptor ([OADUCSecurityDescriptor]::Parse([byte[]]$descriptor[0]))
     }
     $policy
-}
-
-# The object is protected from accidental deletion: an explicit ACE denies Everyone to delete it.
-function Test-OADUCDeletionProtection {
-    [CmdletBinding()]
-    [OutputType([bool])]
-    param([Parameter(Mandatory)] [OADUCSecurityDescriptor]$Descriptor)
-
-    foreach ($ace in @($Descriptor.Dacl)) {
-        if ($ace.IsKnown() -and $ace.Type -eq [OADUCAce]::AccessDenied -and -not ($ace.Flags -band [OADUCAce]::Inherited) -and
-            $ace.Sid -eq $script:OADUCEveryoneSid -and ($ace.Mask -band $script:OADUCDeleteMask) -eq $script:OADUCDeleteMask) { return $true }
-    }
-    $false
 }
 
 # Reads the PSOs and the password policy of the domain into the store.

@@ -26,6 +26,27 @@ Get-OADUCObject -Directory $Directory -Container "CN=Users,$($Directory.Domain.D
 $Directory.GetContainers() | Get-OADUCObject -Directory $Directory -Type Computer | Format-Table Name, OperatingSystem, IsDisabled
 ```
 
+## New objects
+
+The objects New of Active Directory Users and Computers makes, in a container (`-Path`, its
+distinguished name), written to the domain controller the domain is read from, then to the audit
+log; an add-on may refuse them. A name already there, an account name already used, a character an
+account name cannot hold are refused before anything is written.
+
+| Command | Does |
+|---|---|
+| [`New-OADUCUser`](commands/new-oaducuser.md) `-Name -Path [-GivenName] [-Surname] [-DisplayName] [-SamAccountName] [-UserPrincipalName] [-AccountPassword \| -GeneratePassword [-Kind]] [-ChangePasswordAtLogon] [-PasswordNeverExpires] [-Disabled]` `[-Directory] [-Server] [-Credential] [-UseSsl] [-WhatIf] [-Confirm]` | makes a user: its logon names made from its names by default, its password typed or generated (given once), enabled when it has one; a password the policy refuses leaves nothing |
+| [`New-OADUCGroup`](commands/new-oaducgroup.md) `-Name -Path [-SamAccountName] [-GroupScope] [-GroupCategory]` `[-Directory] [-Server] [-Credential] [-UseSsl] [-WhatIf] [-Confirm]` | makes a group: Global and Security by default |
+| [`New-OADUCComputer`](commands/new-oaduccomputer.md) `-Name -Path [-SamAccountName]` `[-Directory] [-Server] [-Credential] [-UseSsl] [-WhatIf] [-Confirm]` | makes the account of a computer before it joins the domain |
+| [`New-OADUCContact`](commands/new-oaduccontact.md) `-Name -Path [-GivenName] [-Surname] [-DisplayName] [-EmailAddress]` `[-Directory] [-Server] [-Credential] [-UseSsl] [-WhatIf] [-Confirm]` | makes a contact: a person with no account |
+| [`New-OADUCOrganizationalUnit`](commands/new-oaducorganizationalunit.md) `-Name -Path [-Description] [-ProtectedFromAccidentalDeletion]` `[-Directory] [-Server] [-Credential] [-UseSsl] [-WhatIf] [-Confirm]` | makes an organizational unit, protected from accidental deletion by default |
+
+```powershell
+$users = "OU=Users,OU=Paris,$($Directory.Domain.DistinguishedName)"
+New-OADUCUser -Directory $Directory -Path $users -Name 'Zoe Martin' -GivenName Zoe -Surname Martin -SamAccountName zmartin -GeneratePassword -ChangePasswordAtLogon
+New-OADUCGroup -Directory $Directory -Path $users -Name 'GL-Paris-Print' -GroupScope DomainLocal
+```
+
 ## The accounts
 
 The actions of Active Directory Users and Computers on an account, written to the domain controller
