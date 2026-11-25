@@ -25,6 +25,8 @@ class OADUCContainer {
     # Shown only in the advanced view, as Active Directory Users and Computers does
     # (showInAdvancedViewOnly): CN=System, CN=Program Data...
     [bool]$IsAdvanced
+    # In memory: protected from accidental deletion (a domain controller reads it in the DACL)
+    hidden [bool]$IsProtected
     # The classes of objects the account may create in it (allowedChildClassesEffective); in
     # memory, every class.
     [string[]]$CreatableClasses = @('*')
@@ -59,6 +61,8 @@ class OADUCObject {
     [Nullable[datetime]]$WhenChanged
     # Shown only in the advanced view (showInAdvancedViewOnly)
     [bool]$IsAdvanced
+    # In memory: protected from accidental deletion (a domain controller reads it in the DACL)
+    hidden [bool]$IsProtected
 
     # The container the object is in.
     [string] GetParentDistinguishedName() {
@@ -461,8 +465,83 @@ class OADUCDirectory {
         $this.SaveNewOrganizationalUnit($DistinguishedName, $Name.Trim(), $Description, $Protected)
         $Unit = $this.AddContainer($ParentContainer, $Name.Trim(), $DistinguishedName, [OADUCContainerKind]::OrganizationalUnit)
         $Unit.Description = $Description
+        $Unit.IsProtected = $Protected
         $ParentContainer.Children.Sort([System.Comparison[OADUCContainer]] { param($a, $b) [string]::Compare($a.Name, $b.Name, $true) })
         return $Unit
+    }
+
+    # An object or a container by its DN (a container of the tree, else any object), or a user, a
+    # group, a computer or a contact by its account name or its name; an error when the domain has
+    # none, or several. An OADUCContainer or an OADUCObject.
+    [object] FindObject([string]$Identity) {
+        if ([string]::IsNullOrWhiteSpace($Identity)) { throw 'The object is required.' }
+        $Identity = $Identity.Trim()
+        if ($Identity -match '^\w+=') {
+            $Container = $this.FindContainer($Identity)
+            if ($Container) { return $Container }
+        }
+        $Found = @($this.LoadObjectsByIdentity($Identity))
+        if ($Found.Count -eq 1) { return $Found[0] }
+        if ($Found.Count -gt 1) { throw "Several objects are named '$Identity' in $($this.DomainName): give the distinguished name." }
+        throw "No object '$Identity' in $($this.DomainName)."
+    }
+
+    # Renames an object or a container, as Rename of Active Directory Users and Computers: the
+    # name of its object (CN, OU); its DN changes, and those of what it holds.
+    [object] RenameObject([object]$Item, [string]$NewName) {
+        if ([string]::IsNullOrWhiteSpace($NewName)) { throw 'The new name is required.' }
+        $NewName = $NewName.Trim()
+        if ($NewName.Length -gt 64) { throw "The name '$NewName' has more than 64 characters." }
+        if ($Item -is [OADUCContainer] -and $Item.Kind -eq [OADUCContainerKind]::Domain) { throw 'The domain is not renamed here.' }
+        $Prefix = (Get-OADUCRelativeDistinguishedName -DistinguishedName $Item.DistinguishedName).Split('=')[0]
+        $NewDistinguishedName = '{0}={1},{2}' -f $Prefix, [OADUCDirectory]::EscapeRdnValue($NewName), [OADUCDirectory]::GetParentDistinguishedName($Item.DistinguishedName)
+        if ([string]::Equals($NewDistinguishedName, $Item.DistinguishedName, [System.StringComparison]::Ordinal)) { return $Item }
+        $this.AssertWritable()
+        $this.SaveMove($Item, $NewDistinguishedName, 'RenameObject')
+        Set-OADUCDirectoryItemName -Directory $this -Item $Item -NewDistinguishedName $NewDistinguishedName
+        return $Item
+    }
+
+    # Moves an object or a container to a container of the tree, as Move of Active Directory Users
+    # and Computers; a container not below itself.
+    [object] MoveObject([object]$Item, [string]$Target) {
+        $TargetContainer = $this.FindContainer($Target)
+        if (-not $TargetContainer) { throw "The container $Target is not in the tree of $($this.DomainName)." }
+        if ($Item -is [OADUCContainer]) {
+            if ($Item.Kind -eq [OADUCContainerKind]::Domain) { throw 'The domain is not moved.' }
+            if ([string]::Equals($TargetContainer.DistinguishedName, $Item.DistinguishedName, [System.StringComparison]::OrdinalIgnoreCase) -or
+                $TargetContainer.DistinguishedName.EndsWith(",$($Item.DistinguishedName)", [System.StringComparison]::OrdinalIgnoreCase)) {
+                throw "$($Item.Name) cannot be moved to itself, nor below itself."
+            }
+        }
+        $NewDistinguishedName = '{0},{1}' -f (Get-OADUCRelativeDistinguishedName -DistinguishedName $Item.DistinguishedName), $TargetContainer.DistinguishedName
+        if ([string]::Equals($NewDistinguishedName, $Item.DistinguishedName, [System.StringComparison]::OrdinalIgnoreCase)) { return $Item }
+        $this.AssertWritable()
+        $this.SaveMove($Item, $NewDistinguishedName, 'MoveObject')
+        Set-OADUCDirectoryItemName -Directory $this -Item $Item -NewDistinguishedName $NewDistinguishedName
+        return $Item
+    }
+
+    # Deletes an object or a container, as Delete of Active Directory Users and Computers: one
+    # protected from accidental deletion is refused, and a container that holds objects unless
+    # $Recursive (then with all of them).
+    [void] RemoveObject([object]$Item, [bool]$Recursive) {
+        if ($Item -is [OADUCContainer] -and $Item.Kind -eq [OADUCContainerKind]::Domain) { throw 'The domain is not deleted.' }
+        $this.AssertWritable()
+        $this.SaveRemove($Item, $Recursive)
+        Remove-OADUCDirectoryItem -Directory $this -Item $Item
+    }
+
+    # Protects an object or a container from accidental deletion, or no longer, as dsa.msc does.
+    [void] SetDeletionProtection([object]$Item, [bool]$Protected) {
+        $this.AssertWritable()
+        $this.SaveProtection($Item, $Protected)
+        $Item.IsProtected = $Protected
+    }
+
+    # The object or the container is protected from accidental deletion.
+    [bool] TestDeletionProtection([object]$Item) {
+        return $this.LoadProtection($Item)
     }
 
     # A change of the directory: refused when it is read only, then asked to the add-ons.
@@ -562,6 +641,40 @@ class OADUCDirectory {
         return Add-OADUCMemoryObject -Directory $this -Object $Object -Password $Password -MustChange $MustChange
     }
     hidden [void] SaveNewOrganizationalUnit([string]$DistinguishedName, [string]$Name, [string]$Description, [bool]$Protected) {}
+    # The objects in memory by DN, account name, user principal name or name.
+    hidden [OADUCObject[]] LoadObjectsByIdentity([string]$Identity) {
+        $Found = [System.Collections.Generic.List[OADUCObject]]::new()
+        if ($null -eq $this.MemoryObjects) { return $Found.ToArray() }
+        $Name = if ($Identity -match '^\w+=') { $Identity } else { ($Identity -split '\\')[-1] }
+        foreach ($List in $this.MemoryObjects.Values) {
+            foreach ($Object in $List) {
+                $Names = @($Object.DistinguishedName, $Object.Name)
+                foreach ($Property in 'SamAccountName', 'UserPrincipalName') { if ($Object.PSObject.Properties[$Property]) { $Names += $Object.$Property } }
+                if ($Object.PSObject.Properties['SamAccountName'] -and $Object.SamAccountName) { $Names += ($Object.SamAccountName -replace '\$$', '') }
+                foreach ($Candidate in $Names) {
+                    if ($Candidate -and [string]::Equals($Candidate, $Name, [System.StringComparison]::OrdinalIgnoreCase)) { $Found.Add($Object); break }
+                }
+            }
+        }
+        $Exact = @($Found | Where-Object { [string]::Equals($_.DistinguishedName, $Name, [System.StringComparison]::OrdinalIgnoreCase) -or ($_.PSObject.Properties['SamAccountName'] -and [string]::Equals($_.SamAccountName, $Name, [System.StringComparison]::OrdinalIgnoreCase)) })
+        if ($Exact.Count -eq 1) { return [OADUCObject[]]$Exact }
+        return $Found.ToArray()
+    }
+    hidden [void] SaveMove([object]$Item, [string]$NewDistinguishedName, [string]$Action) {
+        foreach ($List in @(if ($this.MemoryObjects) { $this.MemoryObjects.Values })) {
+            foreach ($Object in $List) {
+                if ([string]::Equals($Object.DistinguishedName, $NewDistinguishedName, [System.StringComparison]::OrdinalIgnoreCase) -and $Object -ne $Item) {
+                    throw "An object named '$([OADUCDirectory]::GetRdnValue($NewDistinguishedName))' already exists in $([OADUCDirectory]::GetParentDistinguishedName($NewDistinguishedName))."
+                }
+            }
+        }
+        if ($this.FindContainer($NewDistinguishedName)) { throw "An object named '$([OADUCDirectory]::GetRdnValue($NewDistinguishedName))' already exists in $([OADUCDirectory]::GetParentDistinguishedName($NewDistinguishedName))." }
+    }
+    hidden [void] SaveRemove([object]$Item, [bool]$Recursive) {
+        Assert-OADUCMemoryRemovable -Directory $this -Item $Item -Recursive $Recursive
+    }
+    hidden [void] SaveProtection([object]$Item, [bool]$Protected) {}
+    hidden [bool] LoadProtection([object]$Item) { return [bool]$Item.IsProtected }
 
     hidden [string] LoadDistinguishedNameBySid([string]$Sid) {
         if ($null -eq $this.MemoryObjects) { return $null }
@@ -689,6 +802,21 @@ class OADUCLdapDirectory : OADUCDirectory {
     }
     hidden [void] SaveNewOrganizationalUnit([string]$DistinguishedName, [string]$Name, [string]$Description, [bool]$Protected) {
         New-OADUCLdapOrganizationalUnit -Directory $this -DistinguishedName $DistinguishedName -Name $Name -Description $Description -Protected $Protected
+    }
+    hidden [OADUCObject[]] LoadObjectsByIdentity([string]$Identity) {
+        return [OADUCObject[]]@(Find-OADUCLdapObjectByIdentity -Directory $this -Identity $Identity)
+    }
+    hidden [void] SaveMove([object]$Item, [string]$NewDistinguishedName, [string]$Action) {
+        Move-OADUCLdapObject -Directory $this -Item $Item -NewDistinguishedName $NewDistinguishedName -Action $Action
+    }
+    hidden [void] SaveRemove([object]$Item, [bool]$Recursive) {
+        Remove-OADUCLdapObject -Directory $this -Item $Item -Recursive $Recursive
+    }
+    hidden [void] SaveProtection([object]$Item, [bool]$Protected) {
+        Set-OADUCLdapDeletionProtection -Directory $this -Item $Item -Protected $Protected
+    }
+    hidden [bool] LoadProtection([object]$Item) {
+        return Test-OADUCLdapDeletionProtection -Directory $this -DistinguishedName $Item.DistinguishedName
     }
 
     hidden [byte[]] LoadConfigurationFile() {

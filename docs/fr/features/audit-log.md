@@ -338,6 +338,10 @@ OADUC audit: InitializeAuditShare by HARDENBOX\Administrator from ADMIN01 on har
 | 1113 | NewComputer |
 | 1114 | NewContact |
 | 1115 | NewOrganizationalUnit |
+| 1121 | RenameObject |
+| 1122 | MoveObject |
+| 1123 | RemoveObject |
+| 1124 | SetDeletionProtection |
 | 2000, 3000 | un avertissement, une erreur |
 
 ```powershell

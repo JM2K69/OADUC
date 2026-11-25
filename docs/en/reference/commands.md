@@ -47,6 +47,26 @@ New-OADUCUser -Directory $Directory -Path $users -Name 'Zoe Martin' -GivenName Z
 New-OADUCGroup -Directory $Directory -Path $users -Name 'GL-Paris-Print' -GroupScope DomainLocal
 ```
 
+## Rename, move, delete
+
+Rename, Move and Delete of Active Directory Users and Computers, for an object or a container
+(`-Identity`: a distinguished name, an account name or a name, or the objects piped), written to the
+domain controller the domain is read from, then to the audit log; an add-on may refuse them. The
+domain controller keeps the links: the groups follow an object renamed or moved.
+
+| Command | Does |
+|---|---|
+| [`Rename-OADUCObject`](commands/rename-oaducobject.md) `-Identity -NewName [-PassThru]` `[-Directory] [-Server] [-Credential] [-UseSsl] [-WhatIf] [-Confirm]` | renames an object or a container (its CN or OU) |
+| [`Move-OADUCObject`](commands/move-oaducobject.md) `-Identity -TargetPath [-PassThru]` `[-Directory] [-Server] [-Credential] [-UseSsl] [-WhatIf] [-Confirm]` | moves an object or a container to a container of the tree, not a container below itself |
+| [`Remove-OADUCObject`](commands/remove-oaducobject.md) `-Identity [-Recursive]` `[-Directory] [-Server] [-Credential] [-UseSsl] [-WhatIf] [-Confirm]` | deletes an object or a container (with what it holds: `-Recursive`); one protected from accidental deletion is refused; asks to confirm |
+| [`Set-OADUCObject`](commands/set-oaducobject.md) `-Identity -ProtectedFromAccidentalDeletion [-PassThru]` `[-Directory] [-Server] [-Credential] [-UseSsl] [-WhatIf] [-Confirm]` | protects an object from accidental deletion, or no longer |
+
+```powershell
+Move-OADUCObject -Directory $Directory -Identity amartin -TargetPath "OU=Disabled Objects,$($Directory.Domain.DistinguishedName)"
+Set-OADUCObject -Directory $Directory -Identity "OU=Staging,$($Directory.Domain.DistinguishedName)" -ProtectedFromAccidentalDeletion $false
+Remove-OADUCObject -Directory $Directory -Identity "OU=Staging,$($Directory.Domain.DistinguishedName)" -Recursive
+```
+
 ## The accounts
 
 The actions of Active Directory Users and Computers on an account, written to the domain controller

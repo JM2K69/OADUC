@@ -169,6 +169,10 @@
     'Computer created' = 'Ordinateur créé'
     'Contact created' = 'Contact créé'
     'Organizational unit created' = 'Unité d''organisation créée'
+    'Object renamed' = 'Objet renommé'
+    'Object moved' = 'Objet déplacé'
+    'Object deleted' = 'Objet supprimé'
+    'Protection from accidental deletion changed' = 'Protection contre la suppression accidentelle modifiée'
 
     # --- New: the objects made in a container ----------------------------------------------------
     'New' = 'Nouveau'

@@ -28,6 +28,7 @@ $script:OADUCAuditActionText = [ordered]@{
     SaveConfiguration = 'Configuration saved'; InitializeAuditShare = 'Share of the audit log prepared'; PurgeAuditLog = 'Old months of the audit log archived'
     EnableAccount = 'Account enabled'; DisableAccount = 'Account disabled'; UnlockAccount = 'Account unlocked'; ResetPassword = 'Password reset'
     NewUser = 'User created'; NewGroup = 'Group created'; NewComputer = 'Computer created'; NewContact = 'Contact created'; NewOrganizationalUnit = 'Organizational unit created'
+    RenameObject = 'Object renamed'; MoveObject = 'Object moved'; RemoveObject = 'Object deleted'; SetDeletionProtection = 'Protection from accidental deletion changed'
 }
 
 # What an action is, in the language of the interface; the action itself when unknown.

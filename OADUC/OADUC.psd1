@@ -77,12 +77,14 @@ FunctionsToExport = 'Disable-OADUCAccount', 'Enable-OADUCAccount', 'Find-OADUCOb
                'Get-OADUCObjectProperty', 'Get-OADUCResultantPasswordPolicy', 
                'Import-OADUCAuditLog', 'Import-OADUCDirectory', 
                'Initialize-OADUCAuditShare', 'Invoke-OADUCAuditRetention', 
-               'New-OADUCComputer', 'New-OADUCContact', 'New-OADUCGroup', 
-               'New-OADUCOrganizationalUnit', 'New-OADUCPassword', 'New-OADUCUser', 
-               'Register-OADUCAddOn', 'Register-OADUCEventSource', 
+               'Move-OADUCObject', 'New-OADUCComputer', 'New-OADUCContact', 
+               'New-OADUCGroup', 'New-OADUCOrganizationalUnit', 'New-OADUCPassword', 
+               'New-OADUCUser', 'Register-OADUCAddOn', 'Register-OADUCEventSource', 
+               'Remove-OADUCObject', 'Rename-OADUCObject', 
                'Save-OADUCAddOnConfiguration', 'Set-OADUCAccountPassword', 
-               'Show-OADUCAuditLog', 'Show-OADUCUsersAndComputers', 'Start-OADUC', 
-               'Test-OADUCUpdate', 'Unlock-OADUCAccount'
+               'Set-OADUCObject', 'Show-OADUCAuditLog', 
+               'Show-OADUCUsersAndComputers', 'Start-OADUC', 'Test-OADUCUpdate', 
+               'Unlock-OADUCAccount'
 
 # Cmdlets to export from this module, for best performance, do not use wildcards and do not delete the entry, use an empty array if there are no cmdlets to export.
 CmdletsToExport = @()

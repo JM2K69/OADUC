@@ -500,6 +500,54 @@ InModuleScope -ModuleName OADUC {
             }
         }
 
+        It 'Renames, moves, protects and deletes in the test OU: a protected unit refused, then deleted with what it holds' {
+            $Tests = "OU=OADUC Tests,$($Directory.Domain.DistinguishedName)"
+            $Connection = New-OADUCDirectoryConnection -Directory $Directory
+            try {
+                if (-not (Invoke-OADUCLdapSearch -Connection $Connection -SearchBase $Tests -Scope Base -Attribute 'ou' -AllowMissing)) {
+                    [void]$Connection.SendRequest([System.DirectoryServices.Protocols.AddRequest]::new($Tests, 'organizationalUnit'))
+                }
+            } finally {
+                $Connection.Dispose()
+            }
+            $Read = Get-OADUCDirectory -Server $env:OADUC_TEST_LDAP_SERVER
+            $Moving = "OU=oaduc-test-moving,$Tests"
+            $Kept = "OU=oaduc-test-kept,$Tests"
+            try {
+                $null = New-OADUCOrganizationalUnit -Directory $Read -Path $Tests -Name 'oaduc-test-moving' -ProtectedFromAccidentalDeletion $false
+                $null = New-OADUCOrganizationalUnit -Directory $Read -Path $Tests -Name 'oaduc-test-kept'
+                $null = New-OADUCContact -Directory $Read -Path $Moving -Name 'OADUC Test Contact'
+                (Rename-OADUCObject -Directory $Read -Identity "CN=OADUC Test Contact,$Moving" -NewName 'OADUC Contact Renamed' -PassThru).DistinguishedName | Should -Be "CN=OADUC Contact Renamed,$Moving"
+                (Move-OADUCObject -Directory $Read -Identity "CN=OADUC Contact Renamed,$Moving" -TargetPath $Kept -PassThru).DistinguishedName | Should -Be "CN=OADUC Contact Renamed,$Kept"
+                @(Get-OADUCObject -Directory $Read -Container $Kept).Name | Should -Be @('OADUC Contact Renamed')
+                $Read.TestDeletionProtection($Read.FindContainer($Kept)) | Should -BeTrue
+                Remove-OADUCObject -Directory $Read -Identity $Kept -Recursive -Confirm:$false -ErrorVariable Protected -ErrorAction SilentlyContinue
+                "$Protected" | Should -BeLike '*oaduc-test-kept is protected from accidental deletion*'
+                Remove-OADUCObject -Directory $Read -Identity $Moving -Confirm:$false
+                $Read.FindContainer($Moving) | Should -BeNullOrEmpty
+                Set-OADUCObject -Directory $Read -Identity $Kept -ProtectedFromAccidentalDeletion $false
+                $Read.TestDeletionProtection($Read.FindContainer($Kept)) | Should -BeFalse
+                Remove-OADUCObject -Directory $Read -Identity $Kept -Confirm:$false -ErrorVariable Holds -ErrorAction SilentlyContinue
+                "$Holds" | Should -BeLike '*contains other objects*'
+                Remove-OADUCObject -Directory $Read -Identity $Kept -Recursive -Confirm:$false
+                { $Read.ReadAttributes($Kept) } | Should -Throw '*not in the directory*' -Because 'deleted with what it holds'
+            } finally {
+                $Connection = New-OADUCDirectoryConnection -Directory $Read
+                try {
+                    foreach ($Unit in $Moving, $Kept) {
+                        if (Invoke-OADUCLdapSearch -Connection $Connection -SearchBase $Unit -Scope Base -Attribute 'ou' -AllowMissing) {
+                            Set-OADUCDomainDeletionProtection -Connection $Connection -DistinguishedName $Unit -Protected $false
+                            $Request = [System.DirectoryServices.Protocols.DeleteRequest]::new($Unit)
+                            [void]$Request.Controls.Add([System.DirectoryServices.Protocols.TreeDeleteControl]::new())
+                            [void]$Connection.SendRequest($Request)
+                        }
+                    }
+                } finally {
+                    $Connection.Dispose()
+                }
+            }
+        }
+
         It 'Changes an account of the test OU: its password reset as its policy asks, enabled, disabled, unlocked' {
             # An account of its own in OU=OADUC Tests (never Tier 0), made by LDAP and deleted after.
             $Unit = "OU=OADUC Tests,$($Directory.Domain.DistinguishedName)"

@@ -47,6 +47,27 @@ New-OADUCUser -Directory $Directory -Path $users -Name 'Zoe Martin' -GivenName Z
 New-OADUCGroup -Directory $Directory -Path $users -Name 'GL-Paris-Print' -GroupScope DomainLocal
 ```
 
+## Renommer, déplacer, supprimer
+
+Renommer, Déplacer et Supprimer d'Utilisateurs et ordinateurs Active Directory, pour un objet ou un
+conteneur (`-Identity` : un nom unique, un nom de compte ou un nom, ou les objets du pipeline),
+écrits sur le contrôleur de domaine d'où le domaine est lu, puis dans le journal d'audit ; un add-on
+peut les refuser. Le contrôleur de domaine garde les liens : les groupes suivent un objet renommé ou
+déplacé.
+
+| Commande | Fait |
+|---|---|
+| [`Rename-OADUCObject`](commands/rename-oaducobject.md) `-Identity -NewName [-PassThru]` `[-Directory] [-Server] [-Credential] [-UseSsl] [-WhatIf] [-Confirm]` | renomme un objet ou un conteneur (son CN ou son OU) |
+| [`Move-OADUCObject`](commands/move-oaducobject.md) `-Identity -TargetPath [-PassThru]` `[-Directory] [-Server] [-Credential] [-UseSsl] [-WhatIf] [-Confirm]` | déplace un objet ou un conteneur vers un conteneur de l'arborescence, pas un conteneur sous lui-même |
+| [`Remove-OADUCObject`](commands/remove-oaducobject.md) `-Identity [-Recursive]` `[-Directory] [-Server] [-Credential] [-UseSsl] [-WhatIf] [-Confirm]` | supprime un objet ou un conteneur (avec ce qu'il contient : `-Recursive`) ; un objet protégé contre la suppression accidentelle est refusé ; demande confirmation |
+| [`Set-OADUCObject`](commands/set-oaducobject.md) `-Identity -ProtectedFromAccidentalDeletion [-PassThru]` `[-Directory] [-Server] [-Credential] [-UseSsl] [-WhatIf] [-Confirm]` | protège un objet contre la suppression accidentelle, ou plus |
+
+```powershell
+Move-OADUCObject -Directory $Directory -Identity amartin -TargetPath "OU=Disabled Objects,$($Directory.Domain.DistinguishedName)"
+Set-OADUCObject -Directory $Directory -Identity "OU=Staging,$($Directory.Domain.DistinguishedName)" -ProtectedFromAccidentalDeletion $false
+Remove-OADUCObject -Directory $Directory -Identity "OU=Staging,$($Directory.Domain.DistinguishedName)" -Recursive
+```
+
 ## Les comptes
 
 Les actions d'Utilisateurs et ordinateurs Active Directory sur un compte, écrites sur le contrôleur
