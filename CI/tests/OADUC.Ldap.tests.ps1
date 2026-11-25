@@ -548,6 +548,47 @@ InModuleScope -ModuleName OADUC {
             }
         }
 
+        It 'Changes the members of the groups of the test OU: added, refused by the scope, read by the properties, removed' {
+            $Tests = "OU=OADUC Tests,$($Directory.Domain.DistinguishedName)"
+            $Connection = New-OADUCDirectoryConnection -Directory $Directory
+            try {
+                if (-not (Invoke-OADUCLdapSearch -Connection $Connection -SearchBase $Tests -Scope Base -Attribute 'ou' -AllowMissing)) {
+                    [void]$Connection.SendRequest([System.DirectoryServices.Protocols.AddRequest]::new($Tests, 'organizationalUnit'))
+                }
+            } finally {
+                $Connection.Dispose()
+            }
+            $Read = Get-OADUCDirectory -Server $env:OADUC_TEST_LDAP_SERVER
+            $Unit = "OU=oaduc-test-groups,$Tests"
+            try {
+                $null = New-OADUCOrganizationalUnit -Directory $Read -Path $Tests -Name 'oaduc-test-groups' -ProtectedFromAccidentalDeletion $false
+                $Global = New-OADUCGroup -Directory $Read -Path $Unit -Name 'oaduc-test-gg'
+                $Local = New-OADUCGroup -Directory $Read -Path $Unit -Name 'oaduc-test-dl' -GroupScope DomainLocal
+                $User = New-OADUCUser -Directory $Read -Path $Unit -Name 'OADUC Test Member' -SamAccountName 'oaduc-test-mbr'
+                @(Add-OADUCGroupMember -Directory $Read -Identity $Local.DistinguishedName -Members $User.DistinguishedName, $Global.DistinguishedName -PassThru).Count | Should -Be 2
+                @(Add-OADUCGroupMember -Directory $Read -Identity $Local.DistinguishedName -Members $User.DistinguishedName -PassThru) | Should -BeNullOrEmpty -Because 'a member already'
+                @((Get-OADUCObjectProperty -Directory $Read -DistinguishedName $Local.DistinguishedName).GetPage('Members').Items.Name) | Should -Be @('OADUC Test Member', 'oaduc-test-gg')
+                $Read.ReadAttributes($User.DistinguishedName)['memberOf'] | Should -Contain $Local.DistinguishedName -Because 'the domain controller keeps memberOf'
+                Add-OADUCGroupMember -Directory $Read -Identity $Global.DistinguishedName -Members $Local.DistinguishedName -ErrorVariable Refused -ErrorAction SilentlyContinue
+                "$Refused" | Should -BeLike '*a global group holds users, computers and global groups*'
+                @(Remove-OADUCGroupMember -Directory $Read -Identity $Local.DistinguishedName -Members $User.DistinguishedName -Confirm:$false -PassThru).Count | Should -Be 1
+                @((Get-OADUCObjectProperty -Directory $Read -DistinguishedName $Local.DistinguishedName).GetPage('Members').Items.Name) | Should -Be @('oaduc-test-gg')
+                Remove-OADUCGroupMember -Directory $Read -Identity "CN=Domain Users,CN=Users,$($Read.Domain.DistinguishedName)" -Members $User.DistinguishedName -Confirm:$false -ErrorVariable Primary -ErrorAction SilentlyContinue
+                "$Primary" | Should -BeLike '*is the primary group of OADUC Test Member*'
+            } finally {
+                $Connection = New-OADUCDirectoryConnection -Directory $Read
+                try {
+                    if (Invoke-OADUCLdapSearch -Connection $Connection -SearchBase $Unit -Scope Base -Attribute 'ou' -AllowMissing) {
+                        $Request = [System.DirectoryServices.Protocols.DeleteRequest]::new($Unit)
+                        [void]$Request.Controls.Add([System.DirectoryServices.Protocols.TreeDeleteControl]::new())
+                        [void]$Connection.SendRequest($Request)
+                    }
+                } finally {
+                    $Connection.Dispose()
+                }
+            }
+        }
+
         It 'Changes an account of the test OU: its password reset as its policy asks, enabled, disabled, unlocked' {
             # An account of its own in OU=OADUC Tests (never Tier 0), made by LDAP and deleted after.
             $Unit = "OU=OADUC Tests,$($Directory.Domain.DistinguishedName)"

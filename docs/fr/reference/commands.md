@@ -68,6 +68,25 @@ Set-OADUCObject -Directory $Directory -Identity "OU=Staging,$($Directory.Domain.
 Remove-OADUCObject -Directory $Directory -Identity "OU=Staging,$($Directory.Domain.DistinguishedName)" -Recursive
 ```
 
+## Les membres des groupes
+
+Les membres d'un groupe, comme Ajouter à un groupe et les pages Membres et Membre de d'Utilisateurs
+et ordinateurs Active Directory les modifient ; les membres (`-Members`) par nom unique, nom de
+compte ou nom. Un groupe contient ce que son étendue lui permet : un groupe global des utilisateurs,
+des ordinateurs et des groupes globaux ; un groupe universel aussi des groupes globaux et universels ;
+un groupe de domaine local tous. Ceux déjà membres, ou plus membres, sont laissés ; un compte n'est
+pas retiré de son groupe principal.
+
+| Commande | Fait |
+|---|---|
+| [`Add-OADUCGroupMember`](commands/add-oaducgroupmember.md) `-Identity -Members [-PassThru]` `[-Directory] [-Server] [-Credential] [-UseSsl] [-WhatIf] [-Confirm]` | ajoute des utilisateurs, groupes, ordinateurs ou contacts à un groupe |
+| [`Remove-OADUCGroupMember`](commands/remove-oaducgroupmember.md) `-Identity -Members [-PassThru]` `[-Directory] [-Server] [-Credential] [-UseSsl] [-WhatIf] [-Confirm]` | retire des membres d'un groupe ; demande confirmation |
+
+```powershell
+Add-OADUCGroupMember -Directory $Directory -Identity 'GL-Paris-Share-RW' -Members amartin, bdurand
+Remove-OADUCGroupMember -Directory $Directory -Identity 'GL-Paris-Share-RW' -Members bdurand -Confirm:$false
+```
+
 ## Les comptes
 
 Les actions d'Utilisateurs et ordinateurs Active Directory sur un compte, écrites sur le contrôleur

@@ -42,6 +42,7 @@ nav = [
     "reference/commands.md",
     # The pages of the commands, written by CI/Update-CommandReference.ps1.
     { "Commandes" = [
+      "reference/commands/add-oaducgroupmember.md",
       "reference/commands/disable-oaducaccount.md",
       "reference/commands/enable-oaducaccount.md",
       "reference/commands/find-oaducobject.md",
@@ -68,6 +69,7 @@ nav = [
       "reference/commands/new-oaducuser.md",
       "reference/commands/register-oaducaddon.md",
       "reference/commands/register-oaduceventsource.md",
+      "reference/commands/remove-oaducgroupmember.md",
       "reference/commands/remove-oaducobject.md",
       "reference/commands/rename-oaducobject.md",
       "reference/commands/save-oaducaddonconfiguration.md",

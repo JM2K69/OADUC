@@ -544,6 +544,29 @@ class OADUCDirectory {
         return $this.LoadProtection($Item)
     }
 
+    # Adds objects to a group, as Add to a group and the page Members of Active Directory Users and
+    # Computers: those the scope of the group can hold, those already members left. The members
+    # added.
+    [OADUCObject[]] AddGroupMember([OADUCObject]$Group, [object[]]$Member) {
+        $Problems = @(foreach ($Item in @($Member)) { Test-OADUCGroupMember -Group $Group -Member $Item })
+        if ($Problems.Count) { throw ($Problems -join ' ') }
+        if (-not @($Member).Count) { return [OADUCObject[]]@() }
+        $this.AssertWritable()
+        return [OADUCObject[]]@($this.SaveGroupMember([OADUCGroup]$Group, [object[]]@($Member), 'Add'))
+    }
+
+    # Removes objects from a group; not from their primary group (set another one first). Those no
+    # longer members left. The members removed.
+    [OADUCObject[]] RemoveGroupMember([OADUCObject]$Group, [object[]]$Member) {
+        if ($Group -isnot [OADUCGroup]) { throw "$($Group.Name) is not a group." }
+        foreach ($Item in @($Member)) {
+            if (Test-OADUCPrimaryGroup -Group $Group -Member $Item) { throw "$($Group.Name) is the primary group of $($Item.Name): it is not removed from it (set another primary group first)." }
+        }
+        if (-not @($Member).Count) { return [OADUCObject[]]@() }
+        $this.AssertWritable()
+        return [OADUCObject[]]@($this.SaveGroupMember([OADUCGroup]$Group, [object[]]@($Member), 'Remove'))
+    }
+
     # A change of the directory: refused when it is read only, then asked to the add-ons.
     hidden [void] AssertWritable() {
         if ($this.IsReadOnly) { throw "The directory of $($this.DomainName) is read only ($($this.Source)): nothing is changed." }
@@ -674,6 +697,9 @@ class OADUCDirectory {
         Assert-OADUCMemoryRemovable -Directory $this -Item $Item -Recursive $Recursive
     }
     hidden [void] SaveProtection([object]$Item, [bool]$Protected) {}
+    hidden [object[]] SaveGroupMember([OADUCGroup]$Group, [object[]]$Member, [string]$Change) {
+        return @(Set-OADUCMemoryGroupMember -Directory $this -Group $Group -Member $Member -Change $Change)
+    }
     hidden [bool] LoadProtection([object]$Item) { return [bool]$Item.IsProtected }
 
     hidden [string] LoadDistinguishedNameBySid([string]$Sid) {
@@ -814,6 +840,9 @@ class OADUCLdapDirectory : OADUCDirectory {
     }
     hidden [void] SaveProtection([object]$Item, [bool]$Protected) {
         Set-OADUCLdapDeletionProtection -Directory $this -Item $Item -Protected $Protected
+    }
+    hidden [object[]] SaveGroupMember([OADUCGroup]$Group, [object[]]$Member, [string]$Change) {
+        return @(Set-OADUCLdapGroupMember -Directory $this -Group $Group -Member $Member -Change $Change)
     }
     hidden [bool] LoadProtection([object]$Item) {
         return Test-OADUCLdapDeletionProtection -Directory $this -DistinguishedName $Item.DistinguishedName

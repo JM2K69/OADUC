@@ -173,6 +173,8 @@
     'Object moved' = 'Objet déplacé'
     'Object deleted' = 'Objet supprimé'
     'Protection from accidental deletion changed' = 'Protection contre la suppression accidentelle modifiée'
+    'Members added to a group' = 'Membres ajoutés à un groupe'
+    'Members removed from a group' = 'Membres retirés d''un groupe'
 
     # --- New: the objects made in a container ----------------------------------------------------
     'New' = 'Nouveau'

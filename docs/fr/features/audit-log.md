@@ -342,6 +342,8 @@ OADUC audit: InitializeAuditShare by HARDENBOX\Administrator from ADMIN01 on har
 | 1122 | MoveObject |
 | 1123 | RemoveObject |
 | 1124 | SetDeletionProtection |
+| 1131 | AddGroupMember |
+| 1132 | RemoveGroupMember |
 | 2000, 3000 | un avertissement, une erreur |
 
 ```powershell
