@@ -40,10 +40,11 @@ function Initialize-OADUCUsersPropertiesView {
     $objectOpenFolderMenuItem.Add_Click({
             if ($objectGrid.SelectedItem -is [AvaloniaObjectRow]) { Open-ConsoleFolder -Row $objectGrid.SelectedItem }
         })
-    # The menu of the list: nothing without a row; Open the folder for the objects of a search.
-    $objectContextMenu.add_Opening({
-            param($menu, $e)
-            if ($objectGrid.SelectedItem -isnot [AvaloniaObjectRow]) { $e.Cancel = $true; return }
-            $objectOpenFolderMenuItem.IsVisible = $console.Mode -eq 'Search'
-        })
+    # Properties for a row of the list; Open the folder for an object found by a search (the menu
+    # of the list is set when it opens: the changes view).
+    function Update-ConsolePropertiesMenu {
+        $row = $objectGrid.SelectedItem -is [AvaloniaObjectRow]
+        $objectPropertiesMenuItem.IsVisible = $row
+        $objectOpenFolderMenuItem.IsVisible = $row -and $console.Mode -eq 'Search'
+    }
 }

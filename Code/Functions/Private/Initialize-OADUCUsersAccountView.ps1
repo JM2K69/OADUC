@@ -69,5 +69,4 @@ function Initialize-OADUCUsersAccountView {
         $objectDisableMenuItem.IsVisible = $account -and $writable -and -not $item.IsDisabled
         $objectResetPasswordMenuItem.IsVisible = $writable -and $item -is [OADUCUser]
     }
-    $objectContextMenu.add_Opening({ Update-ConsoleAccountMenu })
 }

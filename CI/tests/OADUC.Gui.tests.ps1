@@ -719,14 +719,15 @@ InModuleScope -ModuleName OADUC {
             }
         }
 
-        It 'Makes a user from New: its names filled as dsa.msc does, a password generated, the user selected in its container' {
+        It 'Makes a user from New of the menu of the list: its names filled as dsa.msc does, a password generated, the user selected in its container' {
             $Directory = Import-OADUCDirectory -Path $SamplePath
             Start-OADUCUsersWindow -Directory $Directory -OnShown {
                 param($Ui)
-                $Ui.newButton.IsEnabled | Should -BeTrue
                 & $Ui.OpenContainer $Paris
                 Wait-ObjectList $Ui
-                Invoke-Click $Ui.newUserMenuItem
+                & $Ui.UpdateObjectMenu | Should -BeTrue
+                $Ui.objectNewMenuItem.IsVisible | Should -BeTrue -Because 'New makes objects in the container listed'
+                Invoke-Click $Ui.objectNewUserMenuItem
                 $New = $Ui.Console.NewObjectWindow
                 $New.Title | Should -Be 'New Object - User'
                 $New.Owner | Should -Be $Ui.Window
@@ -766,7 +767,7 @@ InModuleScope -ModuleName OADUC {
             }
         }
 
-        It 'Makes a group, a computer, a contact and an organizational unit from New, and says a refusal in the window' {
+        It 'Makes a group, a computer, a contact and an organizational unit from New of the menu of the list, and says a refusal in the window' {
             $Directory = Import-OADUCDirectory -Path $SamplePath
             Start-OADUCUsersWindow -Directory $Directory -OnShown {
                 param($Ui)
@@ -780,7 +781,7 @@ InModuleScope -ModuleName OADUC {
                     foreach ($Name in $Check) { $Dialog[$Name].IsChecked = $true }
                     $Dialog
                 }
-                $Dialog = & $Make 'OU=Groups,OU=Paris,OU=Sites,DC=corp,DC=contoso,DC=com' $Ui.newGroupMenuItem @{ newGroupNameTextBox = 'GU-Paris-Print' } @('newScopeUniversalRadio', 'newTypeDistributionRadio')
+                $Dialog = & $Make 'OU=Groups,OU=Paris,OU=Sites,DC=corp,DC=contoso,DC=com' $Ui.objectNewGroupMenuItem @{ newGroupNameTextBox = 'GU-Paris-Print' } @('newScopeUniversalRadio', 'newTypeDistributionRadio')
                 $Dialog.newGroupSamTextBox.Text | Should -Be 'GU-Paris-Print'
                 Invoke-Click $Dialog.newOkButton
                 Wait-ObjectList $Ui
@@ -789,20 +790,20 @@ InModuleScope -ModuleName OADUC {
                 $Group.IsSecurity | Should -BeFalse
                 $Ui.objectGrid.SelectedItem.Type | Should -Be 'Distribution Group - Universal'
 
-                $Dialog = & $Make 'OU=Workstations,OU=Paris,OU=Sites,DC=corp,DC=contoso,DC=com' $Ui.newComputerMenuItem @{ newComputerNameTextBox = 'par-ws-003' }
+                $Dialog = & $Make 'OU=Workstations,OU=Paris,OU=Sites,DC=corp,DC=contoso,DC=com' $Ui.objectNewComputerMenuItem @{ newComputerNameTextBox = 'par-ws-003' }
                 $Dialog.newComputerSamTextBox.Text | Should -Be 'PAR-WS-003'
                 Invoke-Click $Dialog.newOkButton
                 Wait-ObjectList $Ui
                 $Directory.FindAccount('PAR-WS-003$').Name | Should -Be 'par-ws-003'
 
-                $Dialog = & $Make $Paris $Ui.newContactMenuItem @{ newContactFirstTextBox = 'Ann'; newContactLastTextBox = 'Lee' }
+                $Dialog = & $Make $Paris $Ui.objectNewContactMenuItem @{ newContactFirstTextBox = 'Ann'; newContactLastTextBox = 'Lee' }
                 $Dialog.newContactFullTextBox.Text | Should -Be 'Ann Lee'
                 $Dialog.newContactDisplayTextBox.Text | Should -Be 'Ann Lee'
                 Invoke-Click $Dialog.newOkButton
                 Wait-ObjectList $Ui
                 $Ui.objectGrid.SelectedItem.Type | Should -Be 'Contact'
 
-                $Dialog = & $Make 'OU=Sites,DC=corp,DC=contoso,DC=com' $Ui.newUnitMenuItem @{ newUnitNameTextBox = 'Lyon' }
+                $Dialog = & $Make 'OU=Sites,DC=corp,DC=contoso,DC=com' $Ui.objectNewUnitMenuItem @{ newUnitNameTextBox = 'Lyon' }
                 $Dialog.newUnitProtectCheckBox.IsChecked | Should -BeTrue
                 Invoke-Click $Dialog.newOkButton
                 $Dialog.newErrorTextBlock.Text | Should -BeLike "*An object named 'Lyon' already exists*"
@@ -825,17 +826,132 @@ InModuleScope -ModuleName OADUC {
                 $Ui.searchTextBox.Text = 'martin'
                 & $Ui.Search
                 Invoke-UiLoop -Until { $Ui.Console.Search -and $Ui.Console.Search.Done }
-                & $Ui.ShowNewObject User
+                & $Ui.UpdateObjectMenu | Should -BeFalse -Because 'without a row, nothing to show: the menu does not open'
+                $Ui.objectNewMenuItem.IsVisible | Should -BeFalse -Because 'the objects found are in several containers'
+                & $Ui.ShowNewObject -Kind User -Container $null
                 $Ui.Console.NewObjectWindow | Should -BeNullOrEmpty
                 $Ui.objectStatusTextBlock.Text | Should -Be 'Select the container to create the object in, in the tree.'
             }
             $Directory.IsReadOnly = $true
             Start-OADUCUsersWindow -Directory $Directory -OnShown {
                 param($Ui)
-                $Ui.newButton.IsEnabled | Should -BeFalse
                 Wait-ObjectList $Ui
-                & $Ui.ShowNewObject Group
+                & $Ui.UpdateTreeMenu | Should -BeTrue -Because 'Properties'
+                $Ui.treeNewMenuItem.IsVisible | Should -BeFalse
+                $Ui.treeDeleteMenuItem.IsVisible | Should -BeFalse
+                & $Ui.ShowNewObject -Kind Group -Container $Directory.Domain
                 $Ui.Console.NewObjectWindow | Should -BeNullOrEmpty
+            }
+        }
+
+        It 'Shows in the menu of the tree New for the container right-clicked (the classes it may hold), Move, Delete and Rename but for the domain' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            Start-OADUCUsersWindow -Directory $Directory -OnShown {
+                param($Ui)
+                Wait-ObjectList $Ui
+                & $Ui.UpdateTreeMenu | Should -BeTrue
+                $Ui.treeNewMenuItem.IsVisible | Should -BeTrue
+                $Ui.treeMoveMenuItem.IsVisible | Should -BeFalse -Because 'the domain is not moved'
+                $Ui.treeDeleteMenuItem.IsVisible | Should -BeFalse
+                $Ui.treeChangeSeparator.IsVisible | Should -BeFalse -Because 'nothing between New and Properties'
+                $Ui.treePropertiesSeparator.IsVisible | Should -BeTrue
+                $Groups = "OU=Groups,OU=Paris,OU=Sites,DC=corp,DC=contoso,DC=com"
+                $Ui.domainTreeView.SelectedItem = Find-OADUCTreeNode -Root $Ui.Console.Tree -DistinguishedName $Groups
+                Wait-ObjectList $Ui
+                $Directory.FindContainer($Groups).CreatableClasses = @('group', 'contact')
+                & $Ui.UpdateTreeMenu | Should -BeTrue
+                @(foreach ($Name in 'User', 'Group', 'Computer', 'Contact', 'Unit') { if ($Ui["treeNew$($Name)MenuItem"].IsVisible) { $Name } }) | Should -Be @('Group', 'Contact') -Because 'what the account may create there'
+                $Ui.treeMoveMenuItem.IsVisible | Should -BeTrue
+                $Ui.treeChangeSeparator.IsVisible | Should -BeTrue
+                Invoke-Click $Ui.treeNewContactMenuItem
+                $Ui.Console.NewObjectWindow.Tag.Container | Should -Be $Groups -Because 'made in the container right-clicked'
+                $Ui.Console.NewObjectWindow.Close()
+                $Directory.FindContainer('CN=Builtin,DC=corp,DC=contoso,DC=com').CreatableClasses = @()
+                $Ui.domainTreeView.SelectedItem = Find-OADUCTreeNode -Root $Ui.Console.Tree -DistinguishedName 'CN=Builtin,DC=corp,DC=contoso,DC=com'
+                Wait-ObjectList $Ui
+                & $Ui.UpdateTreeMenu | Should -BeTrue
+                $Ui.treeNewMenuItem.IsVisible | Should -BeFalse
+                $Ui.treeDeleteMenuItem.IsVisible | Should -BeFalse -Because 'the builtin domain is not deleted'
+                $Ui.treePropertiesMenuItem.IsVisible | Should -BeTrue
+            }
+        }
+
+        It 'Deletes from the menu of the list: to confirm, again for a container that holds objects, the protection cleared first when asked' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            $null = $Directory.NewOrganizationalUnit('OU=Paris,OU=Sites,DC=corp,DC=contoso,DC=com', 'Kept', '', $true)
+            Start-OADUCUsersWindow -Directory $Directory -OnShown {
+                param($Ui)
+                $Select = { param([string]$Name) $Ui.objectGrid.SelectedItem = @($Ui.objectGrid.ItemsSource | Where-Object Name -EQ $Name)[0] }
+                & $Ui.OpenContainer $Paris
+                Wait-ObjectList $Ui
+                & $Select 'Bob Durand'
+                & $Ui.UpdateObjectMenu | Should -BeTrue
+                $Ui.objectDeleteMenuItem.IsVisible | Should -BeTrue
+                Invoke-Click $Ui.objectDeleteMenuItem
+                $Dialog = $Ui.Console.ActionWindow.Tag.Ui
+                $Dialog.actionMessageTextBlock.Text | Should -Be "Are you sure you want to delete the object 'Bob Durand' (User)?"
+                $Dialog.actionOkButton.Content | Should -Be 'Yes'
+                $Dialog.actionCancelButton.Content | Should -Be 'No'
+                Invoke-Click $Dialog.actionOkButton
+                Wait-ObjectList $Ui
+                @($Ui.objectGrid.ItemsSource.Name) | Should -Not -Contain 'Bob Durand'
+                $Ui.objectStatusTextBlock.Text | Should -Be 'Object Bob Durand has been deleted.'
+
+                & $Ui.OpenContainer 'OU=Paris,OU=Sites,DC=corp,DC=contoso,DC=com'
+                Wait-ObjectList $Ui
+                & $Select 'Groups'
+                Invoke-Click $Ui.objectDeleteMenuItem
+                Invoke-Click $Ui.Console.ActionWindow.Tag.Ui.actionOkButton
+                $Ui.Console.ActionWindow.Tag.Ui.actionMessageTextBlock.Text | Should -Be 'Object Groups contains other objects. Are you sure you want to delete object Groups and all of the objects it contains?'
+                Invoke-Click $Ui.Console.ActionWindow.Tag.Ui.actionOkButton
+                Wait-ObjectList $Ui
+                @($Ui.objectGrid.ItemsSource.Name) | Should -Not -Contain 'Groups'
+                $Directory.FindContainer('OU=Groups,OU=Paris,OU=Sites,DC=corp,DC=contoso,DC=com') | Should -BeNullOrEmpty
+
+                & $Select 'Kept'
+                Invoke-Click $Ui.objectDeleteMenuItem
+                $Ui.Console.ActionWindow.Tag.Ui.actionMessageTextBlock.Text | Should -Be 'Kept is protected from accidental deletion. Clear its protection and delete it?'
+                Invoke-Click $Ui.Console.ActionWindow.Tag.Ui.actionOkButton
+                $Ui.Console.ActionWindow.Tag.Ui.actionMessageTextBlock.Text | Should -Be "Are you sure you want to delete the object 'Kept' (Organizational unit)?"
+                Invoke-Click $Ui.Console.ActionWindow.Tag.Ui.actionOkButton
+                Wait-ObjectList $Ui
+                @($Ui.objectGrid.ItemsSource.Name) | Should -Not -Contain 'Kept'
+            }
+        }
+
+        It 'Renames and moves from the menus: the name typed, a refusal said, the container chosen in the tree, the container listed following' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            Start-OADUCUsersWindow -Directory $Directory -OnShown {
+                param($Ui)
+                & $Ui.OpenContainer $Paris
+                Wait-ObjectList $Ui
+                $Ui.objectGrid.SelectedItem = @($Ui.objectGrid.ItemsSource | Where-Object Name -EQ 'Alice Martin')[0]
+                Invoke-Click $Ui.objectRenameMenuItem
+                $Dialog = $Ui.Console.ActionWindow.Tag.Ui
+                $Ui.Console.ActionWindow.Title | Should -Be 'Rename'
+                $Dialog.actionNameTextBox.Text | Should -Be 'Alice Martin'
+                $Dialog.actionNameTextBox.Text = 'Bob Durand'
+                Invoke-Click $Dialog.actionOkButton
+                $Dialog.actionErrorTextBlock.Text | Should -BeLike "*An object named 'Bob Durand' already exists*"
+                $Dialog.actionNameTextBox.Text = 'Alice Dupont'
+                Invoke-Click $Dialog.actionOkButton
+                Wait-ObjectList $Ui
+                $Ui.objectGrid.SelectedItem.Name | Should -Be 'Alice Dupont'
+                $Ui.objectStatusTextBlock.Text | Should -Be 'Object Alice Dupont has been renamed.'
+
+                $Workstations = 'OU=Workstations,OU=Paris,OU=Sites,DC=corp,DC=contoso,DC=com'
+                $Ui.domainTreeView.SelectedItem = Find-OADUCTreeNode -Root $Ui.Console.Tree -DistinguishedName $Workstations
+                Wait-ObjectList $Ui
+                Invoke-Click $Ui.treeMoveMenuItem
+                $Dialog = $Ui.Console.ActionWindow.Tag.Ui
+                $Dialog.actionTreeView.SelectedItem = $null
+                Invoke-Click $Dialog.actionOkButton
+                $Dialog.actionErrorTextBlock.Text | Should -Be 'Select the container to move it to.'
+                $Dialog.actionTreeView.SelectedItem = Find-OADUCTreeNode -Root @($Dialog.actionTreeView.ItemsSource)[0] -DistinguishedName 'OU=Servers,DC=corp,DC=contoso,DC=com'
+                Invoke-Click $Dialog.actionOkButton
+                Wait-ObjectList $Ui
+                $Ui.containerPathTextBlock.Text | Should -Be 'OU=Workstations,OU=Servers,DC=corp,DC=contoso,DC=com' -Because 'the container moved is followed'
+                $Ui.objectStatusTextBlock.Text | Should -Be 'Object Workstations has been moved.'
             }
         }
 

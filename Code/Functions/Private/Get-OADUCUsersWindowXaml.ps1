@@ -25,10 +25,10 @@ $(Get-OADUCWindowResourceXaml)
 
     <Grid RowDefinitions='Auto,*,Auto'>
 
-        <!-- Header: logo, title, the domain and the account, New, Advanced Features, Refresh, theme -->
+        <!-- Header: logo, title, the domain and the account, Advanced Features, Refresh, theme -->
         <Border Grid.Row='0' Background='{DynamicResource BackgroundBrush}' BorderThickness='0,0,0,1'
                 BorderBrush='{DynamicResource BorderBrush}' Padding='20,16'>
-            <Grid ColumnDefinitions='Auto,*,Auto,Auto,Auto,Auto'>
+            <Grid ColumnDefinitions='Auto,*,Auto,Auto,Auto'>
                 <Image Grid.Column='0' Name='logoImage' Width='44' Height='44' VerticalAlignment='Center' Margin='0,0,12,0'
                        RenderOptions.BitmapInterpolationMode='HighQuality'/>
                 <StackPanel Grid.Column='1' VerticalAlignment='Center' Margin='0,0,16,0'>
@@ -37,47 +37,21 @@ $(Get-OADUCWindowResourceXaml)
                                ToolTip.Tip='{Binding Text, RelativeSource={RelativeSource Self}}'
                                Foreground='{DynamicResource SecondaryTextBrush}' Margin='0,2,0,0'/>
                 </StackPanel>
-                <Button Grid.Column='2' Name='newButton' Height='36' VerticalAlignment='Center' Margin='0,0,8,0'
-                        ToolTip.Tip='Create an object in the container selected in the tree'>
-                    <StackPanel Orientation='Horizontal' Spacing='8'>
-                        <PathIcon Data='{StaticResource Icon.add}'/>
-                        <TextBlock Text='New' VerticalAlignment='Center'/>
-                    </StackPanel>
-                    <Button.Flyout>
-                        <MenuFlyout Placement='BottomEdgeAlignedLeft'>
-                            <MenuItem Name='newUserMenuItem' Header='User'>
-                                <MenuItem.Icon><PathIcon Data='{StaticResource Icon.person}'/></MenuItem.Icon>
-                            </MenuItem>
-                            <MenuItem Name='newGroupMenuItem' Header='Group'>
-                                <MenuItem.Icon><PathIcon Data='{StaticResource Icon.people}'/></MenuItem.Icon>
-                            </MenuItem>
-                            <MenuItem Name='newComputerMenuItem' Header='Computer'>
-                                <MenuItem.Icon><PathIcon Data='{StaticResource Icon.desktop}'/></MenuItem.Icon>
-                            </MenuItem>
-                            <MenuItem Name='newContactMenuItem' Header='Contact'>
-                                <MenuItem.Icon><PathIcon Data='{StaticResource Icon.book}'/></MenuItem.Icon>
-                            </MenuItem>
-                            <MenuItem Name='newUnitMenuItem' Header='Organizational unit'>
-                                <MenuItem.Icon><PathIcon Data='{StaticResource Icon.organization}'/></MenuItem.Icon>
-                            </MenuItem>
-                        </MenuFlyout>
-                    </Button.Flyout>
-                </Button>
-                <ToggleButton Grid.Column='3' Name='advancedToggleButton' Height='36' VerticalAlignment='Center' Margin='0,0,8,0'
+                <ToggleButton Grid.Column='2' Name='advancedToggleButton' Height='36' VerticalAlignment='Center' Margin='0,0,8,0'
                               ToolTip.Tip='Show the containers and objects kept for the advanced view'>
                     <StackPanel Orientation='Horizontal' Spacing='8'>
                         <PathIcon Data='{StaticResource Icon.settings}'/>
                         <TextBlock Text='Advanced Features' VerticalAlignment='Center'/>
                     </StackPanel>
                 </ToggleButton>
-                <Button Grid.Column='4' Name='refreshButton' Height='36' VerticalAlignment='Center' Margin='0,0,8,0'
+                <Button Grid.Column='3' Name='refreshButton' Height='36' VerticalAlignment='Center' Margin='0,0,8,0'
                         ToolTip.Tip='Read the domain again (F5)'>
                     <StackPanel Orientation='Horizontal' Spacing='8'>
                         <PathIcon Data='{StaticResource Icon.arrow-sync}'/>
                         <TextBlock Text='Refresh' VerticalAlignment='Center'/>
                     </StackPanel>
                 </Button>
-                <Button Grid.Column='5' Name='themeToggleButton' Height='36' Width='140' VerticalAlignment='Center'>
+                <Button Grid.Column='4' Name='themeToggleButton' Height='36' Width='140' VerticalAlignment='Center'>
                     <StackPanel Orientation='Horizontal' Spacing='8'>
                         <PathIcon Name='themeToggleIcon' Data='{StaticResource Icon.weather-moon}'/>
                         <TextBlock Name='themeToggleText' Text='Dark mode' VerticalAlignment='Center'/>
@@ -107,6 +81,43 @@ $(Get-OADUCWindowResourceXaml)
                                 <Setter Property='IsExpanded' Value='{Binding IsExpanded, Mode=TwoWay}'/>
                             </Style>
                         </TreeView.Styles>
+                        <!-- The container right-clicked (it is selected): New, Move, Delete, Rename, Properties -->
+                        <TreeView.ContextMenu>
+                            <ContextMenu Name='treeContextMenu'>
+                                <MenuItem Name='treeNewMenuItem' Header='New'>
+                                    <MenuItem.Icon><PathIcon Data='{StaticResource Icon.add}'/></MenuItem.Icon>
+                                    <MenuItem Name='treeNewUserMenuItem' Header='User'>
+                                        <MenuItem.Icon><PathIcon Data='{StaticResource Icon.person}'/></MenuItem.Icon>
+                                    </MenuItem>
+                                    <MenuItem Name='treeNewGroupMenuItem' Header='Group'>
+                                        <MenuItem.Icon><PathIcon Data='{StaticResource Icon.people}'/></MenuItem.Icon>
+                                    </MenuItem>
+                                    <MenuItem Name='treeNewComputerMenuItem' Header='Computer'>
+                                        <MenuItem.Icon><PathIcon Data='{StaticResource Icon.desktop}'/></MenuItem.Icon>
+                                    </MenuItem>
+                                    <MenuItem Name='treeNewContactMenuItem' Header='Contact'>
+                                        <MenuItem.Icon><PathIcon Data='{StaticResource Icon.book}'/></MenuItem.Icon>
+                                    </MenuItem>
+                                    <MenuItem Name='treeNewUnitMenuItem' Header='Organizational unit'>
+                                        <MenuItem.Icon><PathIcon Data='{StaticResource Icon.organization}'/></MenuItem.Icon>
+                                    </MenuItem>
+                                </MenuItem>
+                                <Separator Name='treeChangeSeparator'/>
+                                <MenuItem Name='treeMoveMenuItem' Header='Move...'>
+                                    <MenuItem.Icon><PathIcon Data='{StaticResource Icon.folder}'/></MenuItem.Icon>
+                                </MenuItem>
+                                <MenuItem Name='treeDeleteMenuItem' Header='Delete'>
+                                    <MenuItem.Icon><PathIcon Data='{StaticResource Icon.delete}'/></MenuItem.Icon>
+                                </MenuItem>
+                                <MenuItem Name='treeRenameMenuItem' Header='Rename'>
+                                    <MenuItem.Icon><PathIcon Data='{StaticResource Icon.rename}'/></MenuItem.Icon>
+                                </MenuItem>
+                                <Separator Name='treePropertiesSeparator'/>
+                                <MenuItem Name='treePropertiesMenuItem' Header='Properties'>
+                                    <MenuItem.Icon><PathIcon Data='{StaticResource Icon.info}'/></MenuItem.Icon>
+                                </MenuItem>
+                            </ContextMenu>
+                        </TreeView.ContextMenu>
                         <TreeView.ItemTemplate>
                             <TreeDataTemplate ItemsSource='{Binding Children}'>
                                 <Grid ColumnDefinitions='Auto,*' ToolTip.Tip='{Binding ToolTip}'>
@@ -169,9 +180,28 @@ $(Get-OADUCWindowResourceXaml)
                         <TextBlock Name='objectEmptyTextBlock' Margin='16' TextWrapping='Wrap' Foreground='{DynamicResource SecondaryTextBrush}'/>
                         <DataGrid Name='objectGrid' IsReadOnly='True' CanUserSortColumns='True' CanUserResizeColumns='True'
                                   GridLinesVisibility='Horizontal' HeadersVisibility='Column' SelectionMode='Extended' RowHeight='28' FontSize='12'>
-                            <!-- The properties of the object selected; the folder of an object found by a search; the actions on an account -->
+                            <!-- New in the container listed or the one of the row; the properties of the object selected; the folder of an object found by a search; the actions on an account; Move, Delete, Rename -->
                             <DataGrid.ContextMenu>
                                 <ContextMenu Name='objectContextMenu'>
+                                    <MenuItem Name='objectNewMenuItem' Header='New'>
+                                        <MenuItem.Icon><PathIcon Data='{StaticResource Icon.add}'/></MenuItem.Icon>
+                                        <MenuItem Name='objectNewUserMenuItem' Header='User'>
+                                            <MenuItem.Icon><PathIcon Data='{StaticResource Icon.person}'/></MenuItem.Icon>
+                                        </MenuItem>
+                                        <MenuItem Name='objectNewGroupMenuItem' Header='Group'>
+                                            <MenuItem.Icon><PathIcon Data='{StaticResource Icon.people}'/></MenuItem.Icon>
+                                        </MenuItem>
+                                        <MenuItem Name='objectNewComputerMenuItem' Header='Computer'>
+                                            <MenuItem.Icon><PathIcon Data='{StaticResource Icon.desktop}'/></MenuItem.Icon>
+                                        </MenuItem>
+                                        <MenuItem Name='objectNewContactMenuItem' Header='Contact'>
+                                            <MenuItem.Icon><PathIcon Data='{StaticResource Icon.book}'/></MenuItem.Icon>
+                                        </MenuItem>
+                                        <MenuItem Name='objectNewUnitMenuItem' Header='Organizational unit'>
+                                            <MenuItem.Icon><PathIcon Data='{StaticResource Icon.organization}'/></MenuItem.Icon>
+                                        </MenuItem>
+                                    </MenuItem>
+                                    <Separator Name='objectNewSeparator'/>
                                     <MenuItem Name='objectPropertiesMenuItem' Header='Properties'>
                                         <MenuItem.Icon><PathIcon Data='{StaticResource Icon.info}'/></MenuItem.Icon>
                                     </MenuItem>
@@ -187,6 +217,16 @@ $(Get-OADUCWindowResourceXaml)
                                     </MenuItem>
                                     <MenuItem Name='objectResetPasswordMenuItem' Header='Reset Password...'>
                                         <MenuItem.Icon><PathIcon Data='{StaticResource Icon.key}'/></MenuItem.Icon>
+                                    </MenuItem>
+                                    <Separator Name='objectChangeSeparator'/>
+                                    <MenuItem Name='objectMoveMenuItem' Header='Move...'>
+                                        <MenuItem.Icon><PathIcon Data='{StaticResource Icon.folder}'/></MenuItem.Icon>
+                                    </MenuItem>
+                                    <MenuItem Name='objectDeleteMenuItem' Header='Delete'>
+                                        <MenuItem.Icon><PathIcon Data='{StaticResource Icon.delete}'/></MenuItem.Icon>
+                                    </MenuItem>
+                                    <MenuItem Name='objectRenameMenuItem' Header='Rename'>
+                                        <MenuItem.Icon><PathIcon Data='{StaticResource Icon.rename}'/></MenuItem.Icon>
                                     </MenuItem>
                                 </ContextMenu>
                             </DataGrid.ContextMenu>

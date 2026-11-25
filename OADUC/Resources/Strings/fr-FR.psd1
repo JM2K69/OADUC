@@ -196,6 +196,25 @@
     'Computer name (pre-Windows 2000):' = 'Nom de l''ordinateur (antérieur à Windows 2000) :'
     'Protect container from accidental deletion' = 'Protéger le conteneur contre une suppression accidentelle'
 
+    # --- Move, Delete, Rename ----------------------------------------------------------------------
+    'Active Directory Users and Computers' = 'Utilisateurs et ordinateurs Active Directory'
+    'Move...' = 'Déplacer...'
+    'Move' = 'Déplacer'
+    'Delete' = 'Supprimer'
+    'Rename' = 'Renommer'
+    'Yes' = 'Oui'
+    'No' = 'Non'
+    'Are you sure you want to delete the object ''{1}'' ({0})?' = 'Voulez-vous vraiment supprimer l''objet « {1} » ({0}) ?'
+    'Object {0} contains other objects. Are you sure you want to delete object {0} and all of the objects it contains?' = 'L''objet {0} contient d''autres objets. Voulez-vous vraiment supprimer l''objet {0} et tous les objets qu''il contient ?'
+    '{0} is protected from accidental deletion. Clear its protection and delete it?' = '{0} est protégé contre la suppression accidentelle. Retirer sa protection et le supprimer ?'
+    'Object {0} has been deleted.' = 'L''objet {0} a été supprimé.'
+    'Object {0} has been renamed.' = 'L''objet {0} a été renommé.'
+    'Object {0} has been moved.' = 'L''objet {0} a été déplacé.'
+    'The new name of {0}:' = 'Le nouveau nom de {0} :'
+    'Move {0} to:' = 'Déplacer {0} vers :'
+    'Select the container to move it to.' = 'Sélectionnez le conteneur où le déplacer.'
+    'Type the new name.' = 'Tapez le nouveau nom.'
+
     # --- Launcher (Start-OADUC) ---------------------------------------------------------------------
     'OADUC' = 'OADUC'
     'Choose a console' = 'Choisissez une console'

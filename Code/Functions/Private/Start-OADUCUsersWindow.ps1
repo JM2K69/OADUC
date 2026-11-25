@@ -4,7 +4,8 @@
     containers and objects of the selected container on the right, read when it is selected;
     the search of the objects of the container and below it; the properties of an object in a
     window of their own; Advanced Features shows those kept for the advanced view; Refresh (F5)
-    reads the domain again; the actions on an account: Enable, Disable, Reset Password; New.
+    reads the domain again; the actions on an account: Enable, Disable, Reset Password; New, Move,
+    Delete, Rename in the menus of the tree and of the list.
 
     The views of the window are dot-sourced (Initialize-OADUCUsers*View): their functions and
     handlers live in the scope of this function, where each named control of the XAML is a
@@ -60,8 +61,10 @@ function Start-OADUCUsersWindow {
         PropertyWindows = [System.Collections.Generic.List[object]]::new()
         # The window Reset Password open
         ResetPasswordWindow = $null
-        # The window New Object open
-        NewObjectWindow = $null
+        # The window New Object open, and the container it makes the object in
+        NewObjectWindow = $null; NewObjectContainer = $null
+        # The window of Delete, Rename or Move open, and its object
+        ActionWindow = $null; ActionItem = $null
     }
 
     . Initialize-OADUCUsersTreeView
@@ -70,6 +73,7 @@ function Start-OADUCUsersWindow {
     . Initialize-OADUCUsersPropertiesView
     . Initialize-OADUCUsersAccountView
     . Initialize-OADUCUsersNewView
+    . Initialize-OADUCUsersChangeView
     . Initialize-OADUCUsersToolbarView
 
     Update-ConsoleHeader
@@ -80,7 +84,9 @@ function Start-OADUCUsersWindow {
     if ($OnShown) {
         $controls = @{ Window = $window; Console = $console; OpenContainer = ${function:Open-ConsoleContainer}; Refresh = ${function:Invoke-ConsoleRefresh}; Search = ${function:Start-ConsoleSearch}; ShowProperties = ${function:Show-ConsolePropertySheet}
             SetAccountEnabled = ${function:Set-ConsoleAccountEnabled}; ShowResetPassword = ${function:Show-ConsoleResetPassword}
-            UpdateAccountMenu = ${function:Update-ConsoleAccountMenu}; ShowNewObject = ${function:Show-ConsoleNewObject} }
+            UpdateAccountMenu = ${function:Update-ConsoleAccountMenu}; ShowNewObject = ${function:Show-ConsoleNewObject}
+            UpdateObjectMenu = ${function:Update-ConsoleObjectMenu}; UpdateTreeMenu = ${function:Update-ConsoleTreeMenu}
+            ShowDelete = ${function:Show-ConsoleDelete}; ShowRename = ${function:Show-ConsoleRename}; ShowMove = ${function:Show-ConsoleMove} }
         foreach ($controlName in $ui.Keys) { $controls[$controlName] = $ui[$controlName] }
         [Avalonia.Threading.Dispatcher]::UIThread.Post([System.Action] {
                 try { & $OnShown $controls } catch { $onShownState.Error = $_ } finally { $window.Close() }

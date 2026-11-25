@@ -1,39 +1,77 @@
 <#
     New of the console of the users and computers (Start-OADUCUsersWindow), as the menu New of
-    Active Directory Users and Computers: the button New of the header lists User, Group, Computer,
-    Contact and Organizational unit, made in the container selected in the tree
-    (New-OADUCNewObjectWindow). Once made, the tree and the container are read again, the object
-    selected; the list says it under it. Nothing for a directory read only, nor for the results of
-    a search (the container is the one of the tree).
+    Active Directory Users and Computers: in the menu of the tree, the container right-clicked; in
+    the menu of the list, the container of the row (an organizational unit listed), else the
+    container listed. It lists User, Group, Computer, Contact and Organizational unit, those the
+    account may create in the container (allowedChildClassesEffective: none in Builtin), none for a
+    directory read only (New-OADUCNewObjectWindow). Once made, the container is listed, the object
+    selected; the list says it under it.
 #>
 
 function Initialize-OADUCUsersNewView {
-    # The window New Object of $Kind in the container listed.
+    # The items of New, by the end of their names, and the class each one makes.
+    $newKinds = [ordered]@{ User = 'user'; Group = 'group'; Computer = 'computer'; Contact = 'contact'; Unit = 'organizationalUnit' }
+
+    # The container New of the list makes objects in: the one of the row, else the one listed.
+    function Get-ConsoleListNewContainer {
+        $row = $objectGrid.SelectedItem
+        if ($row -is [AvaloniaObjectRow] -and $row.IsContainer) { return $row.Item }
+        if ($console.Mode -eq 'Container') { return $console.Container }
+        $null
+    }
+
+    # The container New of the tree makes objects in: the one right-clicked, selected.
+    function Get-ConsoleTreeNewContainer {
+        $node = $domainTreeView.SelectedItem
+        if ($node -is [AvaloniaTreeNode]) { return $node.Tag }
+        $null
+    }
+
+    # The items of New of a menu (tree, object): those the account may create in $Container.
+    function Update-ConsoleNewMenu {
+        param([Parameter(Mandatory)] [string]$Prefix, [AllowNull()] [OADUCContainer]$Container)
+        $writable = $console.Directory -and -not $console.Directory.IsReadOnly
+        $any = $false
+        foreach ($name in $newKinds.Keys) {
+            $item = Get-Variable -Name "$($Prefix)New$($name)MenuItem" -ValueOnly
+            $item.IsVisible = [bool]($writable -and $Container -and $Container.CanCreate($newKinds[$name]))
+            if ($item.IsVisible) { $any = $true }
+        }
+        (Get-Variable -Name "$($Prefix)NewMenuItem" -ValueOnly).IsVisible = $any
+    }
+
+    # The window New Object of $Kind in $Container.
     function Show-ConsoleNewObject {
-        param([Parameter(Mandatory)] [ValidateSet('User', 'Group', 'Computer', 'Contact', 'OrganizationalUnit')] [string]$Kind)
+        param(
+            [Parameter(Mandatory)] [ValidateSet('User', 'Group', 'Computer', 'Contact', 'OrganizationalUnit')] [string]$Kind,
+            [AllowNull()] [OADUCContainer]$Container
+        )
         if (-not $console.Directory -or $console.Directory.IsReadOnly) { return }
-        if ($console.Mode -ne 'Container' -or -not $console.Container) {
+        if (-not $Container) {
             $objectStatusTextBlock.Text = Get-OADUCText 'Select the container to create the object in, in the tree.'
             return
         }
         $objectStatusTextBlock.Text = ''
+        $console.NewObjectContainer = $Container.DistinguishedName
         # Not a closure: it runs from the loop of the console, where $console and the controls are.
         $onCreated = {
             param($Made)
-            $container = $console.Container.DistinguishedName
-            if ($Made -isnot [OADUCContainer]) { $console.SelectAfterRead = $Made.DistinguishedName }
+            $console.SelectAfterRead = $Made.DistinguishedName
             $console.StatusAfterRead = Get-OADUCText 'Object {0} has been created.' $Made.Name
-            Update-ConsoleTree -Select $container
+            Update-ConsoleTree -Select $console.NewObjectContainer
         }
-        $new = New-OADUCNewObjectWindow -Directory $console.Directory -Kind $Kind -Container $console.Container.DistinguishedName -OnCreated $onCreated
+        $new = New-OADUCNewObjectWindow -Directory $console.Directory -Kind $Kind -Container $Container.DistinguishedName -OnCreated $onCreated
         $console.NewObjectWindow = $new
         $new.add_Closed({ $console.NewObjectWindow = $null })
         $new.Show($window)
     }
 
-    $newUserMenuItem.Add_Click({ Show-ConsoleNewObject -Kind User })
-    $newGroupMenuItem.Add_Click({ Show-ConsoleNewObject -Kind Group })
-    $newComputerMenuItem.Add_Click({ Show-ConsoleNewObject -Kind Computer })
-    $newContactMenuItem.Add_Click({ Show-ConsoleNewObject -Kind Contact })
-    $newUnitMenuItem.Add_Click({ Show-ConsoleNewObject -Kind OrganizationalUnit })
+    foreach ($name in $newKinds.Keys) {
+        $kind = if ($name -eq 'Unit') { 'OrganizationalUnit' } else { $name }
+        # The kind in the Tag of the item: its handler runs once this loop is done.
+        (Get-Variable -Name "objectNew$($name)MenuItem" -ValueOnly).Tag = $kind
+        (Get-Variable -Name "treeNew$($name)MenuItem" -ValueOnly).Tag = $kind
+        (Get-Variable -Name "objectNew$($name)MenuItem" -ValueOnly).Add_Click({ param($item) Show-ConsoleNewObject -Kind $item.Tag -Container (Get-ConsoleListNewContainer) })
+        (Get-Variable -Name "treeNew$($name)MenuItem" -ValueOnly).Add_Click({ param($item) Show-ConsoleNewObject -Kind $item.Tag -Container (Get-ConsoleTreeNewContainer) })
+    }
 }
