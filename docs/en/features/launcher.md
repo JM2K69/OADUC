@@ -18,10 +18,11 @@ Start-OADUC -Language fr-FR      # the launcher and the consoles in French
 
 | Console | Command | What it does |
 |---|---|---|
+| Users and Computers | `Show-OADUCUsersAndComputers` | The users, groups, computers and organizational units of the domain, as Active Directory Users and Computers (dsa.msc) |
 | [Audit Log](audit-log.md) | `Show-OADUCAuditLog` | What the consoles and the commands changed in the domain: who, when, from where, on which object |
 
-The users and computers, LAPS, the delegation by roles, DNS and DHCP come with the next versions,
-each as a tile ([the roadmap](../index.md#roadmap)).
+LAPS, the delegation by roles, DNS and DHCP come with the next versions, each as a tile
+([the roadmap](../index.md#roadmap)).
 
 A tile opens its console with its default parameters: the domain of the computer. Its tooltip
 gives its command. To give a console parameters (`-Server`, `-Credential`, `-Path`...), run its

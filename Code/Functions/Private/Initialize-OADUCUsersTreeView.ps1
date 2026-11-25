@@ -1,0 +1,81 @@
+<#
+    The tree of the console of the users and computers (Start-OADUCUsersWindow): the domain and its
+    containers (New-OADUCDirectoryTree), built again after Refresh and Advanced Features with the
+    containers open and the one selected kept. The selected container is listed
+    (Show-ContainerObject, the list view).
+#>
+
+function Initialize-OADUCUsersTreeView {
+    # The DNs of the containers open in the tree.
+    function Get-OpenContainer {
+        $open = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+        if (-not $console.Tree) { return , $open }
+        $stack = [System.Collections.Generic.Stack[AvaloniaTreeNode]]::new()
+        $stack.Push($console.Tree)
+        while ($stack.Count) {
+            $node = $stack.Pop()
+            if ($node.IsExpanded) { $null = $open.Add($node.Tag.DistinguishedName) }
+            foreach ($child in $node.Children) { $stack.Push($child) }
+        }
+        , $open
+    }
+
+    # The tree built again, the containers open kept, $Select selected (else the domain) and its
+    # parents opened.
+    function Update-ConsoleTree {
+        param([string]$Select)
+        if (-not $console.Directory) {
+            $console.Tree = $null
+            $domainTreeView.ItemsSource = $null
+            $domainTreeView.IsVisible = $false
+            $treeEmptyTextBlock.Text = Get-OADUCText 'The domain could not be read: {0}' $console.DirectoryError
+            $treeEmptyTextBlock.IsVisible = $true
+            $treeTitleTextBlock.Text = Get-OADUCText 'Active Directory'
+            Show-ContainerObject -Container $null
+            return
+        }
+        $open = Get-OpenContainer
+        $root = New-OADUCDirectoryTree -Directory $console.Directory -Advanced:$console.Advanced
+        $stack = [System.Collections.Generic.Stack[AvaloniaTreeNode]]::new()
+        $stack.Push($root)
+        while ($stack.Count) {
+            $node = $stack.Pop()
+            if ($open.Contains($node.Tag.DistinguishedName)) { $node.IsExpanded = $true }
+            foreach ($child in $node.Children) { $stack.Push($child) }
+        }
+        $target = Find-OADUCTreeNode -Root $root -DistinguishedName $Select
+        if (-not $target) { $target = $root }
+        for ($parent = $target.Parent; $parent; $parent = $parent.Parent) { $parent.IsExpanded = $true }
+        $console.Tree = $root
+        $treeEmptyTextBlock.IsVisible = $false
+        $domainTreeView.IsVisible = $true
+        $domainTreeView.ItemsSource = @($root)
+        $treeTitleTextBlock.Text = $console.Directory.DomainName
+        $domainTreeView.SelectedItem = $target
+        # The selection listed it, unless it did not change: its objects read again all the same.
+        if (-not (Test-ContainerReading -Container $target.Tag)) { Show-ContainerObject -Container $target.Tag }
+    }
+
+    # The objects of this container are being read already (posted, not done).
+    function Test-ContainerReading {
+        param([AllowNull()] [OADUCContainer]$Container)
+        [bool]($Container -and $console.Container -eq $Container -and $console.Reading -and -not $console.Reading.Done)
+    }
+
+    # A container opened from the list, or from the tests: selected in the tree, its parents open.
+    # The tree is built again: its nodes, PowerShell classes, do not tell the window they changed
+    # (a node opened once it is drawn would stay closed).
+    function Open-ConsoleContainer {
+        param([Parameter(Mandatory)] [string]$DistinguishedName)
+        if (-not (Find-OADUCTreeNode -Root $console.Tree -DistinguishedName $DistinguishedName)) { return }
+        Update-ConsoleTree -Select $DistinguishedName
+    }
+
+    $domainTreeView.add_SelectionChanged({
+            $node = $domainTreeView.SelectedItem
+            # The tree built again clears the selection first: nothing to list until the new one.
+            if ($node -isnot [AvaloniaTreeNode]) { return }
+            if (Test-ContainerReading -Container $node.Tag) { return }
+            Show-ContainerObject -Container $node.Tag
+        })
+}

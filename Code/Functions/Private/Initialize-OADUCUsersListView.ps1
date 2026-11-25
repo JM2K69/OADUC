@@ -1,0 +1,65 @@
+<#
+    The list of the console of the users and computers (Start-OADUCUsersWindow): the containers and
+    the objects of the selected container (New-OADUCObjectRow), its name and DN above them, their
+    number. The objects are read once the window drew the selection (posted): a domain controller
+    far away does not hold the click; a reading another selection made useless is left.
+    A double-click on a container opens it.
+#>
+
+function Initialize-OADUCUsersListView {
+    # $Container listed: its title and DN at once, its objects read after (Read-ContainerObject).
+    function Show-ContainerObject {
+        param([AllowNull()] [OADUCContainer]$Container)
+        $console.Container = $Container
+        $objectStatusTextBlock.Text = ''
+        $objectGrid.ItemsSource = $null
+        $objectGrid.IsVisible = $false
+        $objectCountTextBlock.Text = ''
+        if (-not $Container) {
+            $console.Reading = $null
+            $containerTitleTextBlock.Text = ''
+            $containerPathTextBlock.Text = ''
+            $objectEmptyTextBlock.Text = ''
+            $objectEmptyTextBlock.IsVisible = $false
+            return
+        }
+        $containerTitleTextBlock.Text = $Container.Name
+        $containerPathTextBlock.Text = $Container.DistinguishedName
+        $objectEmptyTextBlock.Text = Get-OADUCText 'Reading the objects of {0}...' $Container.Name
+        $objectEmptyTextBlock.IsVisible = $true
+        # In $console: the posted action runs once this function has returned.
+        $console.Reading = @{ Container = $Container; Done = $false }
+        [Avalonia.Threading.Dispatcher]::UIThread.Post([System.Action] { Read-ContainerObject }, [Avalonia.Threading.DispatcherPriority]::Background)
+    }
+
+    # The objects of the container of $console.Reading read, and listed after its containers;
+    # left when another container was selected meanwhile.
+    function Read-ContainerObject {
+        $reading = $console.Reading
+        if (-not $reading -or $reading.Done) { return }
+        $reading.Done = $true
+        $container = $reading.Container
+        $objects = @()
+        $problem = ''
+        try {
+            $objects = @($console.Directory.GetObjects($container.DistinguishedName, $console.Advanced))
+        } catch {
+            $problem = Get-OADUCText 'The objects of {0} cannot be read: {1}' $container.Name $_.Exception.GetBaseException().Message
+            Write-OADUCLogEntry -Level Error -Source 'Users and Computers' -Message "The objects of $($container.DistinguishedName) cannot be read." -ErrorRecord $_
+        }
+        if ($console.Container -ne $container) { return }
+        $rows = [object[]]@(New-OADUCObjectRow -Container @($container.Children) -Object $objects -Advanced:$console.Advanced)
+        $objectGrid.ItemsSource = $rows
+        $objectGrid.IsVisible = $rows.Count -gt 0
+        $objectEmptyTextBlock.Text = Get-OADUCText 'There are no items to show in this view.'
+        $objectEmptyTextBlock.IsVisible = $rows.Count -eq 0
+        $objectCountTextBlock.Text = Get-OADUCText '{0} object(s)' $rows.Count
+        $objectStatusTextBlock.Text = $problem
+    }
+
+    # A double-click on a container opens it in the tree.
+    $objectGrid.add_DoubleTapped({
+            $row = $objectGrid.SelectedItem
+            if ($row -is [AvaloniaObjectRow] -and $row.IsContainer) { Open-ConsoleContainer -DistinguishedName $row.Item.DistinguishedName }
+        })
+}

@@ -1,0 +1,98 @@
+# Show-OADUCUsersAndComputers
+
+Opens the console of the users and computers of a domain, as Active Directory Users and Computers (dsa.msc), on Windows and Linux.
+
+_L'aide de la commande, telle que `Get-Help Show-OADUCUsersAndComputers -Full` la donne (en anglais)._
+
+## Syntaxe
+
+```powershell
+Show-OADUCUsersAndComputers [-Server <string>] [-Credential <pscredential>] [-UseSsl] [-Language <string>] [<CommonParameters>]
+Show-OADUCUsersAndComputers -Directory <OADUCDirectory> [-Language <string>] [<CommonParameters>]
+```
+
+## Description
+
+The tree of the domain on the left: the domain, its organizational units and containers (CN=Users, CN=Computers...), the builtin domain. On the right, the containers and objects of the selected container, by name: its users, groups, computers, contacts and other objects, their type as Active Directory Users and Computers names it (Security Group - Global...) and their description; a disabled account is greyed. A double-click on a container opens it.
+
+- The objects of a container are read when it is selected, one level, never the whole
+domain at once (Get-OADUCObject): a domain of many objects opens as fast as a small one.
+- Advanced Features shows the containers and objects kept for the advanced view (CN=System
+and what is in it, LostAndFound...), read the first time.
+- Refresh (F5) reads the domain again, the container selected and the advanced view kept.
+- The status bar gives this computer, its domain, the domain controller read and the account
+it was read with, and the version of OADUC.
+
+The domain is read before the window opens (-Server, else the domain of the computer, from its PDC emulator); -Directory gives one already read. When the computer is in no domain and no -Server is given, the sample domain of OADUC is shown, as a demonstration. When the domain cannot be read, the window says why, and Refresh tries again.
+
+Hosted on Avalonia UI under PowerShell 7.4+, as Start-OADUC; the call blocks until the window is closed.
+
+## Paramètres
+
+### -Server
+
+Domain controller to read the domain from: its DNS name. By default, the domain of the computer.
+
+| Type | Obligatoire | Position | Valeur par défaut | Accepte le pipeline |
+|---|---|---|---|---|
+| `String` | Non | Nommé | Aucune | Non |
+
+### -Credential
+
+Account to read the domain with, instead of the current identity (Kerberos).
+
+| Type | Obligatoire | Position | Valeur par défaut | Accepte le pipeline |
+|---|---|---|---|---|
+| `PSCredential` | Non | Nommé | Aucune | Non |
+
+### -UseSsl
+
+LDAPS (port 636): the certificate of the server must be trusted by the system.
+
+| Type | Obligatoire | Position | Valeur par défaut | Accepte le pipeline |
+|---|---|---|---|---|
+| `SwitchParameter` | Non | Nommé | Aucune | Non |
+
+### -Directory
+
+The domain (Get-OADUCDirectory, Import-OADUCDirectory), already read.
+
+| Type | Obligatoire | Position | Valeur par défaut | Accepte le pipeline |
+|---|---|---|---|---|
+| `OADUCDirectory` | Oui | Nommé | Aucune | Non |
+
+### -Language
+
+Language of the interface: en-US, or a language of Resources/Strings (fr-FR); by default the language of the session, English when the module has no translation for it.
+
+| Type | Obligatoire | Position | Valeur par défaut | Accepte le pipeline |
+|---|---|---|---|---|
+| `String` | Non | Nommé | `[cultureinfo]::CurrentUICulture.Name` | Non |
+
+## Exemples
+
+### Exemple 1
+
+```powershell
+Show-OADUCUsersAndComputers
+```
+
+### Exemple 2
+
+```powershell
+# Linux, Samba AD: a Kerberos ticket first
+kinit administrator@HARDENBOX.LABO
+Show-OADUCUsersAndComputers -Server dc.hardenbox.labo
+```
+
+### Exemple 3
+
+```powershell
+Show-OADUCUsersAndComputers -Directory (Import-OADUCDirectory -Path ./contoso.json) -Language fr-FR
+```
+
+## Voir aussi
+
+- [Get-OADUCObject](get-oaducobject.md)
+- [Start-OADUC](start-oaduc.md)
+- [Toutes les commandes](../commands.md)

@@ -290,6 +290,8 @@ function Get-OADUCContainerKind {
     param([AllowEmptyCollection()] [string[]]$ObjectClass = @())
 
     if ($ObjectClass -contains 'organizationalUnit') { return [OADUCContainerKind]::OrganizationalUnit }
+    # LostAndFound: the objects whose container was deleted while they were created.
+    if ($ObjectClass -contains 'lostAndFound') { return [OADUCContainerKind]::Container }
     if ($ObjectClass -contains 'builtinDomain') { return [OADUCContainerKind]::Builtin }
     [OADUCContainerKind]::Container
 }
@@ -322,35 +324,66 @@ function ConvertTo-OADUCLdapDirectory {
     $domainDN = $DomainEntry.DistinguishedName
     $domainName = (@([regex]::Matches($domainDN, '(?i)(?:^|,)DC=([^,]+)') | ForEach-Object { $_.Groups[1].Value }) -join '.').ToLowerInvariant()
     $directory = [OADUCLdapDirectory]::new($domainName, $domainDN, $Server, [OADUCLdapDirectory]::GetServerType($VendorName))
-    $creatable = {
-        param($Entry)
-        if (-not $EffectiveRights) { return , [string[]]@('*') }
-        , [string[]]@($Entry.Attributes['allowedChildClassesEffective'] | Where-Object { $_ })
-    }
-    $directory.Domain.CreatableClasses = & $creatable $DomainEntry
+    $directory.Domain.CreatableClasses = if ($EffectiveRights) { [string[]]@($DomainEntry.Attributes['allowedChildClassesEffective'] | Where-Object { $_ }) } else { [string[]]@('*') }
     $directory.Domain.Description = Get-OADUCLdapValue $DomainEntry 'description'
 
-    # Parents before children: by number of RDNs.
-    $byDn = @{ $directory.Domain.DistinguishedName = $directory.Domain }
+    Add-OADUCContainerEntry -Directory $directory -Entry $ContainerEntry -EffectiveRights:$EffectiveRights
+    $directory
+}
+
+# Adds the containers of search entries to a directory, each below its parent (parents first, by
+# number of RDNs), those already there left; then sorts the containers by name. A container below
+# one the directory does not have is left out (below CN=System when the advanced view is not read).
+# A container is advanced when it is kept for the advanced view, or below one that is.
+function Add-OADUCContainerEntry {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)] [OADUCDirectory]$Directory,
+        [AllowEmptyCollection()] [object[]]$Entry = @(),
+        [switch]$EffectiveRights
+    )
+
+    $byDn = @{}
+    foreach ($known in $Directory.GetContainers()) { $byDn[$known.DistinguishedName] = $known }
     $depth = { @([regex]::Matches($_.DistinguishedName, '(?<!\\),')).Count }
-    foreach ($entry in @($ContainerEntry | Sort-Object $depth, { $_.DistinguishedName })) {
-        $parent = $byDn["$([OADUCDirectory]::GetParentDistinguishedName($entry.DistinguishedName))"]
-        # Below a container the view does not show (CN=System and what is in it): left out.
+    foreach ($item in @($Entry | Sort-Object $depth, { $_.DistinguishedName })) {
+        if ($byDn.ContainsKey($item.DistinguishedName)) { continue }
+        $parent = $byDn["$([OADUCDirectory]::GetParentDistinguishedName($item.DistinguishedName))"]
         if (-not $parent) {
-            Write-Verbose "Container left out, its parent is not read: $($entry.DistinguishedName)"
+            Write-Verbose "Container left out, its parent is not read: $($item.DistinguishedName)"
             continue
         }
-        $name = Get-OADUCLdapValue $entry 'name'
-        if (-not $name) { $name = [OADUCDirectory]::GetRdnValue($entry.DistinguishedName) }
-        $container = $directory.AddContainer($parent, $name, $entry.DistinguishedName, (Get-OADUCContainerKind -ObjectClass @($entry.Attributes['objectClass'])))
-        $container.Description = Get-OADUCLdapValue $entry 'description'
-        $container.IsAdvanced = "$(Get-OADUCLdapValue $entry 'showInAdvancedViewOnly')" -eq 'TRUE'
-        $container.CreatableClasses = & $creatable $entry
+        $name = Get-OADUCLdapValue $item 'name'
+        if (-not $name) { $name = [OADUCDirectory]::GetRdnValue($item.DistinguishedName) }
+        $container = $Directory.AddContainer($parent, $name, $item.DistinguishedName, (Get-OADUCContainerKind -ObjectClass @($item.Attributes['objectClass'])))
+        $container.Description = Get-OADUCLdapValue $item 'description'
+        $container.IsAdvanced = $parent.IsAdvanced -or "$(Get-OADUCLdapValue $item 'showInAdvancedViewOnly')" -eq 'TRUE'
+        $container.CreatableClasses = if ($EffectiveRights) { [string[]]@($item.Attributes['allowedChildClassesEffective'] | Where-Object { $_ }) } else { [string[]]@('*') }
         $byDn[$container.DistinguishedName] = $container
     }
     # By name below each parent, as Active Directory Users and Computers shows them.
-    $directory.SortContainers()
-    $directory
+    $Directory.SortContainers()
+}
+
+# The containers of the advanced view of Active Directory Users and Computers (CN=System and what is
+# in it, LostAndFound, Program Data...), read the first time the view is asked for and added to the
+# directory, flagged advanced.
+function Read-OADUCAdvancedContainer {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)] [OADUCLdapDirectory]$Directory)
+
+    $connection = New-OADUCDirectoryConnection -Directory $Directory
+    try {
+        $entries = @(Invoke-OADUCLdapSearch -Connection $connection -SearchBase $Directory.Domain.DistinguishedName -Scope Subtree `
+                -Filter '(|(objectClass=organizationalUnit)(objectClass=builtinDomain)(objectClass=container)(objectClass=lostAndFound))' `
+                -Attribute 'name', 'objectClass', 'description', 'showInAdvancedViewOnly', 'allowedChildClassesEffective')
+    } catch {
+        Write-OADUCLogEntry -Level Error -Source 'LDAP' -Message "The containers of the advanced view cannot be read from $($Directory.Server)." -ErrorRecord $_
+        throw
+    } finally {
+        $connection.Dispose()
+    }
+    Add-OADUCContainerEntry -Directory $Directory -Entry $entries -EffectiveRights
 }
 
 # A value in an LDAP filter (RFC 4515).

@@ -11,6 +11,7 @@ journal d'audit, la source d'événements) acceptent `-WhatIf` et `-Confirm`.
 |---|---|
 | [`Get-OADUCDirectory`](commands/get-oaducdirectory.md) `[-Server] [-Credential] [-UseSsl] [-Port]` | lit le domaine en LDAP, comme le montre Utilisateurs et ordinateurs Active Directory : ses unités d'organisation, ses conteneurs et son domaine intégré (Builtin), les droits du compte, et la configuration du domaine |
 | [`Import-OADUCDirectory`](commands/import-oaducdirectory.md) `-Path` | lit un domaine depuis une description JSON (hors ligne, démonstrations, tests) |
+| [`Show-OADUCUsersAndComputers`](commands/show-oaducusersandcomputers.md) `[-Server] [-Credential] [-UseSsl] [-Directory] [-Language]` | ouvre la console des utilisateurs et des ordinateurs, comme Utilisateurs et ordinateurs Active Directory : l'arborescence du domaine, les conteneurs et les objets du conteneur sélectionné, les fonctionnalités avancées, Actualiser |
 | [`Get-OADUCObject`](commands/get-oaducobject.md) `[-Container] [-Type] [-Advanced] [-Directory] [-Server] [-Credential] [-UseSsl]` | donne les objets d'un conteneur, comme la liste d'Utilisateurs et ordinateurs Active Directory : ses utilisateurs, groupes, ordinateurs, contacts et autres objets, sur un niveau, lus quand la commande s'exécute |
 
 Sans `-Server`, le domaine est lu sur son émulateur PDC, là où la configuration du domaine est

@@ -206,6 +206,18 @@ class OADUCDirectory {
         return $Objects.ToArray()
     }
 
+    # The containers of the advanced view (CN=System and what is in it, LostAndFound...), added
+    # to the tree, flagged advanced: read once, the first time the advanced view is shown. In
+    # memory, the directory has them already.
+    [void] ReadAdvancedContainers() {
+        if ($this.AdvancedRead) { return }
+        $this.LoadAdvancedContainers()
+        $this.AdvancedRead = $true
+    }
+
+    hidden [bool]$AdvancedRead
+    hidden [void] LoadAdvancedContainers() {}
+
     # Adds an object in memory, in its container (a sample, the tests).
     [OADUCObject] AddObject([OADUCObject]$Object) {
         $Parent = $Object.GetParentDistinguishedName()
@@ -359,6 +371,11 @@ class OADUCLdapDirectory : OADUCDirectory {
     # The configuration of the domain in the SYSVOL share of the domain controller.
     [string] GetConfigurationPath() {
         return "\\$($this.Server)\SYSVOL\$($this.DomainName)\OADUC\Configuration.psd1"
+    }
+
+    # The containers of the advanced view, read from the domain controller.
+    hidden [void] LoadAdvancedContainers() {
+        Read-OADUCAdvancedContainer -Directory $this
     }
 
     # The objects of a container, read from the domain controller (one level, paged).

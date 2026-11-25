@@ -1,0 +1,170 @@
+<#
+    XAML of the console of the users and computers (Start-OADUCUsersWindow), as Active Directory
+    Users and Computers: its header (logo, title, the domain and the account, Advanced Features,
+    Refresh, theme), the tree of the domain on the left, the list of the selected container on the
+    right (its containers and objects: name, type, description), the status bar at the bottom.
+#>
+
+function Get-OADUCUsersWindowXaml {
+    [CmdletBinding()]
+    [OutputType([string])]
+    param()
+
+    @"
+<Window xmlns='https://github.com/avaloniaui'
+        xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'
+        Title='Users and Computers'
+        Width='1280' Height='800'
+        MinWidth='900' MinHeight='560'
+        WindowStartupLocation='CenterScreen'
+        Background='{DynamicResource BackgroundBrush}'
+        Name='UsersWindow'>
+
+$(Get-OADUCWindowResourceXaml)
+
+    <Grid RowDefinitions='Auto,*,Auto'>
+
+        <!-- Header: logo, title, the domain and the account, Advanced Features, Refresh, theme -->
+        <Border Grid.Row='0' Background='{DynamicResource BackgroundBrush}' BorderThickness='0,0,0,1'
+                BorderBrush='{DynamicResource BorderBrush}' Padding='20,16'>
+            <Grid ColumnDefinitions='Auto,*,Auto,Auto,Auto'>
+                <Image Grid.Column='0' Name='logoImage' Width='44' Height='44' VerticalAlignment='Center' Margin='0,0,12,0'
+                       RenderOptions.BitmapInterpolationMode='HighQuality'/>
+                <StackPanel Grid.Column='1' VerticalAlignment='Center' Margin='0,0,16,0'>
+                    <TextBlock Text='Users and Computers' FontSize='22' FontWeight='Bold' TextTrimming='CharacterEllipsis' Foreground='{DynamicResource TextBrush}'/>
+                    <TextBlock Name='subtitleTextBlock' FontSize='12' TextTrimming='CharacterEllipsis'
+                               ToolTip.Tip='{Binding Text, RelativeSource={RelativeSource Self}}'
+                               Foreground='{DynamicResource SecondaryTextBrush}' Margin='0,2,0,0'/>
+                </StackPanel>
+                <ToggleButton Grid.Column='2' Name='advancedToggleButton' Height='36' VerticalAlignment='Center' Margin='0,0,8,0'
+                              ToolTip.Tip='Show the containers and objects kept for the advanced view'>
+                    <StackPanel Orientation='Horizontal' Spacing='8'>
+                        <PathIcon Data='{StaticResource Icon.settings}'/>
+                        <TextBlock Text='Advanced Features' VerticalAlignment='Center'/>
+                    </StackPanel>
+                </ToggleButton>
+                <Button Grid.Column='3' Name='refreshButton' Height='36' VerticalAlignment='Center' Margin='0,0,8,0'
+                        ToolTip.Tip='Read the domain again (F5)'>
+                    <StackPanel Orientation='Horizontal' Spacing='8'>
+                        <PathIcon Data='{StaticResource Icon.arrow-sync}'/>
+                        <TextBlock Text='Refresh' VerticalAlignment='Center'/>
+                    </StackPanel>
+                </Button>
+                <Button Grid.Column='4' Name='themeToggleButton' Height='36' Width='140' VerticalAlignment='Center'>
+                    <StackPanel Orientation='Horizontal' Spacing='8'>
+                        <PathIcon Name='themeToggleIcon' Data='{StaticResource Icon.weather-moon}'/>
+                        <TextBlock Name='themeToggleText' Text='Dark mode' VerticalAlignment='Center'/>
+                    </StackPanel>
+                </Button>
+            </Grid>
+        </Border>
+
+        <Grid Grid.Row='1' ColumnDefinitions='340,Auto,*'>
+            <!-- The tree of the domain -->
+            <Border Grid.Column='0' Name='domainTreeBorder' Background='{DynamicResource BackgroundBrush}'
+                    Margin='16,16,8,16' CornerRadius='8' BorderThickness='1' BorderBrush='{DynamicResource BorderBrush}'
+                    BoxShadow='0 2 10 0 #1A000000'>
+                <Grid RowDefinitions='Auto,*'>
+                    <Border Grid.Row='0' Background='{DynamicResource HeaderBackgroundBrush}' Padding='16,12' CornerRadius='8,8,0,0'>
+                        <StackPanel Orientation='Horizontal' Spacing='8'>
+                            <PathIcon Data='{StaticResource Icon.tree}' Foreground='{DynamicResource HeaderTextBrush}'/>
+                            <TextBlock Name='treeTitleTextBlock' Text='Active Directory' FontSize='15' FontWeight='SemiBold'
+                                       TextTrimming='CharacterEllipsis' Foreground='{DynamicResource HeaderTextBrush}'/>
+                        </StackPanel>
+                    </Border>
+                    <TextBlock Grid.Row='1' Name='treeEmptyTextBlock' Margin='16' TextWrapping='Wrap' IsVisible='False'
+                               Foreground='{DynamicResource SecondaryTextBrush}'/>
+                    <TreeView Grid.Row='1' Name='domainTreeView' Margin='8' ScrollViewer.HorizontalScrollBarVisibility='Disabled'>
+                        <TreeView.Styles>
+                            <Style Selector='TreeViewItem'>
+                                <Setter Property='IsExpanded' Value='{Binding IsExpanded, Mode=TwoWay}'/>
+                            </Style>
+                        </TreeView.Styles>
+                        <TreeView.ItemTemplate>
+                            <TreeDataTemplate ItemsSource='{Binding Children}'>
+                                <Grid ColumnDefinitions='Auto,*' ToolTip.Tip='{Binding ToolTip}'>
+                                    <PathIcon Grid.Column='0' Data='{Binding IconData}' Foreground='{Binding IconBrush}' VerticalAlignment='Center' Margin='0,0,6,0'/>
+                                    <TextBlock Grid.Column='1' Text='{Binding Header}' TextTrimming='CharacterEllipsis'/>
+                                </Grid>
+                            </TreeDataTemplate>
+                        </TreeView.ItemTemplate>
+                    </TreeView>
+                </Grid>
+            </Border>
+
+            <GridSplitter Grid.Column='1' Width='4' Background='Transparent' ResizeDirection='Columns'/>
+
+            <!-- The containers and objects of the selected container -->
+            <Border Grid.Column='2' Name='objectListBorder' Background='{DynamicResource BackgroundBrush}'
+                    Margin='8,16,16,16' CornerRadius='8' BorderThickness='1' BorderBrush='{DynamicResource BorderBrush}'
+                    BoxShadow='0 2 10 0 #1A000000'>
+                <Grid RowDefinitions='Auto,Auto,*,Auto'>
+                    <Border Grid.Row='0' Background='{DynamicResource HeaderBackgroundBrush}' Padding='16,12' CornerRadius='8,8,0,0'>
+                        <Grid ColumnDefinitions='*,Auto'>
+                            <StackPanel Grid.Column='0'>
+                                <TextBlock Name='containerTitleTextBlock' FontSize='15' FontWeight='SemiBold' TextTrimming='CharacterEllipsis'
+                                           Foreground='{DynamicResource HeaderTextBrush}'/>
+                                <TextBlock Name='containerPathTextBlock' FontSize='11' TextTrimming='CharacterEllipsis' Margin='0,2,0,0'
+                                           ToolTip.Tip='{Binding Text, RelativeSource={RelativeSource Self}}'
+                                           Foreground='{DynamicResource SecondaryTextBrush}'/>
+                            </StackPanel>
+                            <TextBlock Grid.Column='1' Name='objectCountTextBlock' FontSize='12' VerticalAlignment='Center'
+                                       Foreground='{DynamicResource SecondaryTextBrush}'/>
+                        </Grid>
+                    </Border>
+                    <!-- No domain read: the sample of OADUC is shown -->
+                    <Border Grid.Row='1' Name='demoBanner' IsVisible='False' Background='#FFF4CE' Padding='12,8'>
+                        <TextBlock Name='demoBannerTextBlock' TextWrapping='Wrap' Foreground='#1F1F1F' FontSize='12'
+                                   Text='No domain was found: the directory shown is the sample of OADUC.'/>
+                    </Border>
+                    <Grid Grid.Row='2'>
+                        <TextBlock Name='objectEmptyTextBlock' Margin='16' TextWrapping='Wrap' Foreground='{DynamicResource SecondaryTextBrush}'/>
+                        <DataGrid Name='objectGrid' IsReadOnly='True' CanUserSortColumns='True' CanUserResizeColumns='True'
+                                  GridLinesVisibility='Horizontal' HeadersVisibility='Column' SelectionMode='Extended' RowHeight='28' FontSize='12'>
+                            <DataGrid.Columns>
+                                <DataGridTemplateColumn Header='Name' Width='2*' SortMemberPath='Name'>
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Orientation='Horizontal' Spacing='8' Margin='8,0' VerticalAlignment='Center'>
+                                                <PathIcon Data='{Binding IconData}' Foreground='{Binding IconBrush}'/>
+                                                <TextBlock Text='{Binding Name}' VerticalAlignment='Center'/>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTextColumn Header='Type' Binding='{Binding Type}' Width='1.7*'/>
+                                <DataGridTextColumn Header='Description' Binding='{Binding Description}' Width='2*'/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Grid>
+                    <!-- Why the objects of the container cannot be read -->
+                    <TextBlock Grid.Row='3' Name='objectStatusTextBlock' Margin='16,0,16,10' FontSize='12' TextWrapping='Wrap' Foreground='#D13438'
+                               IsVisible='{Binding `$self.Text, Converter={x:Static StringConverters.IsNotNullOrEmpty}}'/>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- Status bar: this computer, its addresses, the domain, the domain controller read, the account, the version -->
+        <Border Grid.Row='2' Name='statusBar' Background='{DynamicResource HeaderBackgroundBrush}'
+                BorderThickness='0,1,0,0' BorderBrush='{DynamicResource BorderBrush}' Padding='16,6'>
+            <ItemsControl Name='statusBarList'>
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <WrapPanel Orientation='Horizontal'/>
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <StackPanel Orientation='Horizontal' Spacing='6' Margin='0,0,24,0' ToolTip.Tip='{Binding ToolTip}'>
+                            <PathIcon Data='{Binding IconData}' Width='14' Height='14' Foreground='{DynamicResource SecondaryTextBrush}'/>
+                            <TextBlock Text='{Binding Text}' FontSize='12' VerticalAlignment='Center' Foreground='{DynamicResource TextBrush}'/>
+                            <Ellipse Width='9' Height='9' VerticalAlignment='Center' Fill='{Binding BadgeBrush}' IsVisible='{Binding HasBadge}'/>
+                        </StackPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </Border>
+    </Grid>
+</Window>
+"@
+}

@@ -14,7 +14,7 @@ function Get-OADUCLauncherWindowXaml {
 <Window xmlns='https://github.com/avaloniaui'
         xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'
         Title='OADUC'
-        Width='760' Height='340'
+        Width='760' Height='370'
         MinWidth='420' MinHeight='300'
         WindowStartupLocation='CenterScreen'
         Background='{DynamicResource BackgroundBrush}'

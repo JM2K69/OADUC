@@ -51,7 +51,7 @@ InModuleScope -ModuleName OADUC {
 
         It 'Parses the windows once translated in <Language>' -ForEach $Languages {
             $null = Set-OADUCLanguage -Language $Language
-            foreach ($Xaml in (Get-OADUCLauncherWindowXaml), (Get-OADUCAuditLogWindowXaml)) {
+            foreach ($Xaml in (Get-OADUCLauncherWindowXaml), (Get-OADUCAuditLogWindowXaml), (Get-OADUCUsersWindowXaml)) {
                 { [xml](ConvertTo-OADUCLocalizedXaml -Xaml $Xaml) } | Should -Not -Throw
             }
         }

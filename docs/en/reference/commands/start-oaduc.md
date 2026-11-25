@@ -12,7 +12,7 @@ Start-OADUC [[-Language] <string>] [<CommonParameters>]
 
 ## Description
 
-A window with a tile for each console of OADUC: for now the audit log (Show-OADUCAuditLog); the users and computers, LAPS, the delegation by roles, DNS and DHCP come with the next versions. A click on a tile opens the console with its default parameters, in the language of the launcher, chosen in its list of languages and kept for the next time. Each console runs in a PowerShell process of its own (the same pwsh and OADUC, without the profile): several consoles can be open at once, one that fails does not close the others, and they stay open once the launcher is closed; the tile of an open console is disabled until its window is closed. The theme (Dark mode / Light mode) is kept in the settings of the user, and the open consoles follow it. To give a console parameters (-Server, -Credential, -Path...), run its command instead. About gives the version of OADUC installed and the folder it runs from, and links to its documentation and its source code.
+A window with a tile for each console of OADUC: the users and computers (Show-OADUCUsersAndComputers) and the audit log (Show-OADUCAuditLog); LAPS, the delegation by roles, DNS and DHCP come with the next versions. A click on a tile opens the console with its default parameters, in the language of the launcher, chosen in its list of languages and kept for the next time. Each console runs in a PowerShell process of its own (the same pwsh and OADUC, without the profile): several consoles can be open at once, one that fails does not close the others, and they stay open once the launcher is closed; the tile of an open console is disabled until its window is closed. The theme (Dark mode / Light mode) is kept in the settings of the user, and the open consoles follow it. To give a console parameters (-Server, -Credential, -Path...), run its command instead. About gives the version of OADUC installed and the folder it runs from, and links to its documentation and its source code.
 
 Hosted on Avalonia UI under PowerShell 7.4+; the runtime is downloaded from nuget.org at the first start. The call blocks until the launcher is closed.
 
@@ -42,5 +42,6 @@ Start-OADUC -Language fr-FR
 
 ## Related
 
+- [Show-OADUCUsersAndComputers](show-oaducusersandcomputers.md)
 - [Show-OADUCAuditLog](show-oaducauditlog.md)
 - [All the commands](../commands.md)

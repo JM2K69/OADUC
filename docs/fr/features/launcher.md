@@ -18,10 +18,11 @@ Start-OADUC -Language en-US      # le lanceur et les consoles en anglais
 
 | Console | Commande | Ce qu'elle fait |
 |---|---|---|
+| Utilisateurs et ordinateurs | `Show-OADUCUsersAndComputers` | Les utilisateurs, groupes, ordinateurs et unités d'organisation du domaine, comme Utilisateurs et ordinateurs Active Directory |
 | [Journal d'audit](audit-log.md) | `Show-OADUCAuditLog` | Ce que les consoles et les commandes ont modifié dans le domaine : qui, quand, d'où, sur quel objet |
 
-Les utilisateurs et ordinateurs, LAPS, la délégation par rôles, le DNS et le DHCP arrivent avec
-les versions suivantes, chacun comme une tuile ([la feuille de route](../index.md#feuille-de-route)).
+LAPS, la délégation par rôles, le DNS et le DHCP arrivent avec les versions suivantes, chacun comme
+une tuile ([la feuille de route](../index.md#feuille-de-route)).
 
 Une tuile ouvre sa console avec ses paramètres par défaut : le domaine de l'ordinateur. Son
 info-bulle donne sa commande. Pour donner des paramètres à une console (`-Server`, `-Credential`,

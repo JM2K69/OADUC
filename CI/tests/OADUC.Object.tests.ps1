@@ -169,6 +169,36 @@ InModuleScope -ModuleName OADUC {
             Should -Invoke Write-OADUCLogEntry -Times 1 -Exactly -ParameterFilter { $Level -eq 'Error' -and $Message -like 'The objects of OU=Paris,DC=corp,DC=contoso,DC=com cannot be read from dc1.corp.contoso.com.' }
         }
 
+        It 'Builds the tree of the console without a window: the domain open, the containers by name, those of the advanced view on demand' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            $Root = New-OADUCDirectoryTree -Directory $Directory
+            $Root.Header | Should -Be 'corp.contoso.com'
+            $Root.IsExpanded | Should -BeTrue
+            $Root.IconData | Should -Be (Get-OADUCIconData -Name 'globe')
+            @($Root.Children.Header) | Should -Not -Contain 'System'
+            ($Root.Children | Where-Object Header -EQ 'Builtin').Icon | Should -Be 'library'
+            ($Root.Children | Where-Object Header -EQ 'Sites').Icon | Should -Be 'organization'
+            ($Root.Children | Where-Object Header -EQ 'Users').Icon | Should -Be 'folder'
+            (Find-OADUCTreeNode -Root $Root -DistinguishedName 'ou=users,ou=paris,ou=sites,dc=corp,dc=contoso,dc=com').Parent.Header | Should -Be 'Paris' -Because 'a DN is found whatever its case'
+            Find-OADUCTreeNode -Root $Root -DistinguishedName 'CN=System,DC=corp,DC=contoso,DC=com' | Should -BeNullOrEmpty
+            @((New-OADUCDirectoryTree -Directory $Directory -Advanced).Children.Header) | Should -Contain 'System'
+        }
+
+        It 'Gives the rows of the list without a window: the containers first, the type of each as Active Directory Users and Computers names it' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            $Paris = $Directory.FindContainer('OU=Paris,OU=Sites,DC=corp,DC=contoso,DC=com')
+            $Groups = $Directory.GetObjects('OU=Groups,OU=Paris,OU=Sites,DC=corp,DC=contoso,DC=com', $false)
+            $Rows = @(New-OADUCObjectRow -Container @($Paris.Children) -Object $Groups)
+            @($Rows.Name) | Should -Be @('Groups', 'Users', 'Workstations', 'GL-Paris-Share-RW', 'Paris - All')
+            @($Rows.IsContainer) | Should -Be @($true, $true, $true, $false, $false)
+            @($Rows.Type) | Should -Be @('Organizational unit', 'Organizational unit', 'Organizational unit', 'Security Group - Domain Local', 'Distribution Group - Universal')
+            $Rows[3].Item | Should -BeOfType ([OADUCGroup])
+            $System = $Directory.FindContainer('CN=System,DC=corp,DC=contoso,DC=com')
+            @(New-OADUCObjectRow -Container @($System)) | Should -BeNullOrEmpty -Because 'kept for the advanced view'
+            @(New-OADUCObjectRow -Container @($System) -Advanced).Type | Should -Be @('Container')
+            Get-OADUCObjectTypeText -Item $Directory.FindContainer('CN=Builtin,DC=corp,DC=contoso,DC=com') | Should -Be 'Builtin domain'
+        }
+
         It 'Shows an object as its name, class and description' {
             $Text = [OADUCUser]@{ Name = 'Alice Martin'; ObjectClass = 'user'; Description = 'Accounting'; SamAccountName = 'amartin' } | Format-Table | Out-String
             $Text | Should -BeLike '*Name*ObjectClass*Description*Alice Martin*user*Accounting*'

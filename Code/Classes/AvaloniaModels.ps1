@@ -63,3 +63,19 @@ class AvaloniaAuditRow {
     # What the search reads, in lower case
     [string]$SearchText
 }
+
+# One row of the list of the console of the users and computers: a container of the container, or
+# one of its objects, its texts in the language of the interface
+class AvaloniaObjectRow {
+    [string]$IconData
+    [string]$IconBrush
+    [string]$Name
+    # User, Security Group - Global, Computer, Organizational unit... as Active Directory Users and
+    # Computers names them
+    [string]$Type
+    [string]$Description
+    # An organizational unit, a container: a double-click opens it
+    [bool]$IsContainer
+    # The OADUCContainer, or the OADUCObject
+    [object]$Item
+}

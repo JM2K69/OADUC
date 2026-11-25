@@ -53,15 +53,16 @@ InModuleScope -ModuleName OADUC {
 
     Describe 'Launcher window' -Skip:$AvaloniaMissing {
         It 'Shows a tile for each console, and a click opens it in a process of its own, in the language of the launcher' {
-            @(Get-OADUCLauncherTool).Command | Should -Be @('Show-OADUCAuditLog') -Because 'the users and computers come with lot 1'
+            @(Get-OADUCLauncherTool).Command | Should -Be @('Show-OADUCUsersAndComputers', 'Show-OADUCAuditLog') -Because 'the console of the users and computers first'
             $script:LauncherProcess = [pscustomobject]@{ HasExited = $false; ExitCode = 0 }
             Mock Start-OADUCToolProcess { [pscustomobject]@{ Process = $script:LauncherProcess; ProblemPath = $null } }
             Start-OADUCLauncherWindow -Tools (Get-TestLauncherTool) -OnShown {
                 param($Ui)
                 $Ui.Window.Icon | Should -Not -BeNullOrEmpty -Because 'the logo is the icon of the window'
                 $Ui.logoImage.Source.PixelSize.Width | Should -Be 256
-                @($Ui.Tiles.Tag.Command) | Should -Be @('Show-OADUCAuditLog', 'Show-OADUCTestConsole')
-                $Ui.Tiles[0].Content.Children[1].Text | Should -Be 'Audit Log'
+                @($Ui.Tiles.Tag.Command) | Should -Be @('Show-OADUCUsersAndComputers', 'Show-OADUCAuditLog', 'Show-OADUCTestConsole')
+                $Ui.Tiles[0].Content.Children[1].Text | Should -Be 'Users and Computers'
+                $Ui.Tiles[1].Content.Children[1].Text | Should -Be 'Audit Log'
                 Invoke-Click $Ui.Tiles[0]
                 $Ui.Tiles[0].IsEnabled | Should -BeFalse -Because 'its console runs'
                 $Ui.Tiles[1].IsEnabled | Should -BeTrue -Because 'the other consoles open beside it'
@@ -72,7 +73,7 @@ InModuleScope -ModuleName OADUC {
                 $Ui.Tiles[0].IsEnabled | Should -BeTrue -Because 'the tile comes back once the console is closed'
                 $Ui.statusTextBlock.IsVisible | Should -BeFalse
             }
-            Should -Invoke Start-OADUCToolProcess -Times 1 -Exactly -ParameterFilter { $Command -eq 'Show-OADUCAuditLog' -and $Language -eq 'en-US' }
+            Should -Invoke Start-OADUCToolProcess -Times 1 -Exactly -ParameterFilter { $Command -eq 'Show-OADUCUsersAndComputers' -and $Language -eq 'en-US' }
         }
 
         It 'Says in About the version of OADUC installed and where, and links to its documentation and its source code' {
@@ -190,7 +191,7 @@ InModuleScope -ModuleName OADUC {
                 Invoke-Click $Ui.Tiles[0]
                 Invoke-UiLoop -Until { $Ui.statusTextBlock.IsVisible }
                 $Ui.statusTextBlock.IsVisible | Should -BeTrue
-                $Ui.statusTextBlock.Text | Should -Be 'Show-OADUCAuditLog did not open: no display'
+                $Ui.statusTextBlock.Text | Should -Be 'Show-OADUCUsersAndComputers did not open: no display'
                 $Ui.Tiles[0].IsEnabled | Should -BeTrue
             }
             Test-Path -LiteralPath $script:LauncherProblem | Should -BeFalse
@@ -240,7 +241,7 @@ InModuleScope -ModuleName OADUC {
                 param($Ui)
                 Invoke-Click $Ui.Tiles[0]
                 $Ui.statusTextBlock.IsVisible | Should -BeTrue
-                $Ui.statusTextBlock.Text | Should -Be 'Show-OADUCAuditLog did not open: pwsh is not found: /opt/pwsh'
+                $Ui.statusTextBlock.Text | Should -Be 'Show-OADUCUsersAndComputers did not open: pwsh is not found: /opt/pwsh'
                 $Ui.Tiles[0].IsEnabled | Should -BeTrue
             }
         }
@@ -250,7 +251,8 @@ InModuleScope -ModuleName OADUC {
                 $null = Set-OADUCLanguage -Language 'fr-FR'
                 Start-OADUCLauncherWindow -Tools (Get-OADUCLauncherTool) -Language 'fr-FR' -OnShown {
                     param($Ui)
-                    $Ui.Tiles[0].Content.Children[1].Text | Should -Be "Journal d'audit"
+                    $Ui.Tiles[0].Content.Children[1].Text | Should -Be 'Utilisateurs et ordinateurs'
+                    $Ui.Tiles[1].Content.Children[1].Text | Should -Be "Journal d'audit"
                     $Ui.themeToggleText.Text | Should -BeIn 'Mode sombre', 'Mode clair'
                 }
             } finally { $null = Set-OADUCLanguage -Language 'en-US' }
@@ -269,11 +271,11 @@ InModuleScope -ModuleName OADUC {
                     $Ui.languageComboBox.SelectedIndex = 1
                     $Ui.subtitleTextBlock.Text | Should -Be 'Choisissez une console'
                     $Ui.themeToggleText.Text | Should -BeIn 'Mode sombre', 'Mode clair'
-                    $Ui.toolsPanel.Children[0].Content.Children[1].Text | Should -Be "Journal d'audit"
+                    $Ui.toolsPanel.Children[0].Content.Children[1].Text | Should -Be 'Utilisateurs et ordinateurs'
                     Invoke-Click $Ui.toolsPanel.Children[0]
                     Invoke-UiLoop -Until { $Ui.toolsPanel.Children[0].IsEnabled }
                 }
-                Should -Invoke Start-OADUCToolProcess -Times 1 -Exactly -ParameterFilter { $Command -eq 'Show-OADUCAuditLog' -and $Language -eq 'fr-FR' }
+                Should -Invoke Start-OADUCToolProcess -Times 1 -Exactly -ParameterFilter { $Command -eq 'Show-OADUCUsersAndComputers' -and $Language -eq 'fr-FR' }
                 (Get-OADUCUserSetting).Language | Should -Be 'fr-FR'
                 Mock Start-OADUCLauncherWindow { }
                 Start-OADUC
@@ -284,6 +286,227 @@ InModuleScope -ModuleName OADUC {
                 $env:OADUC_SETTINGS_PATH = $SettingsBefore
                 $null = Set-OADUCLanguage -Language 'en-US'
             }
+        }
+    }
+
+    Describe 'Users and Computers window' -Skip:$AvaloniaMissing {
+        BeforeAll {
+            $Paris = 'OU=Users,OU=Paris,OU=Sites,DC=corp,DC=contoso,DC=com'
+            # Until the objects of the container listed are read (posted after the selection).
+            function Wait-ObjectList {
+                param($Ui)
+                Invoke-UiLoop -Until { $Ui.Console.Reading -and $Ui.Console.Reading.Done }
+            }
+        }
+
+        It 'Shows the tree of the domain, the domain selected and open, the containers of the advanced view hidden' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            Start-OADUCUsersWindow -Directory $Directory -OnShown {
+                param($Ui)
+                $Ui.Window.Title | Should -Be 'Users and Computers'
+                $Ui.Window.Icon | Should -Not -BeNullOrEmpty
+                $Root = @($Ui.domainTreeView.ItemsSource)[0]
+                $Root.Header | Should -Be 'corp.contoso.com'
+                $Root.IsExpanded | Should -BeTrue
+                @($Root.Children.Header) | Should -Be @('Builtin', 'Computers', 'Disabled Objects', 'Domain Controllers', 'ForeignSecurityPrincipals', 'Managed Service Accounts', 'Servers', 'Sites', 'Staging', 'Tier 0', 'Users')
+                @($Root.Children.Header) | Should -Not -Contain 'System' -Because 'kept for the advanced view'
+                $Ui.domainTreeView.SelectedItem | Should -Be $Root
+                $Ui.treeTitleTextBlock.Text | Should -Be 'corp.contoso.com'
+                $Ui.subtitleTextBlock.Text | Should -Be 'corp.contoso.com - read from a file'
+                $Ui.demoBanner.IsVisible | Should -BeFalse
+                Wait-ObjectList $Ui
+                $Ui.containerTitleTextBlock.Text | Should -Be 'corp.contoso.com'
+                @($Ui.objectGrid.ItemsSource | Where-Object IsContainer).Count | Should -Be 11 -Because 'the containers of the domain are in its list too'
+            }
+        }
+
+        It 'Lists the containers and objects of the selected container, their type and icon, a disabled account greyed' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            Start-OADUCUsersWindow -Directory $Directory -OnShown {
+                param($Ui)
+                Wait-ObjectList $Ui
+                & $Ui.OpenContainer $Paris
+                Wait-ObjectList $Ui
+                $Ui.domainTreeView.SelectedItem.Tag.DistinguishedName | Should -Be $Paris
+                $Ui.containerTitleTextBlock.Text | Should -Be 'Users'
+                $Ui.containerPathTextBlock.Text | Should -Be $Paris
+                $Rows = @($Ui.objectGrid.ItemsSource)
+                @($Rows.Name) | Should -Be @('Alice Martin', 'Bob Durand', 'Claire Petit', 'Paul Lambert (supplier)')
+                @($Rows.Type) | Should -Be @('User', 'User', 'User', 'Contact')
+                ($Rows | Where-Object Name -EQ 'Claire Petit').IconBrush | Should -Be '#8A8886' -Because 'a disabled account is greyed'
+                ($Rows | Where-Object Name -EQ 'Alice Martin').IconData | Should -Be (Get-OADUCIconData -Name 'person')
+                $Ui.objectCountTextBlock.Text | Should -Be '4 object(s)'
+                $Ui.objectGrid.IsVisible | Should -BeTrue
+                # The tree drawn open down to it.
+                $Sites = @(@($Ui.domainTreeView.ItemsSource)[0].Children | Where-Object Header -EQ 'Sites')[0]
+                $Sites.IsExpanded | Should -BeTrue
+
+                & $Ui.OpenContainer 'CN=Users,DC=corp,DC=contoso,DC=com'
+                Wait-ObjectList $Ui
+                $Rows = @($Ui.objectGrid.ItemsSource)
+                ($Rows | Where-Object Name -EQ 'Domain Admins').Type | Should -Be 'Security Group - Global'
+                ($Rows | Where-Object Name -EQ 'Enterprise Admins').Type | Should -Be 'Security Group - Universal'
+                ($Rows | Where-Object Name -EQ 'Domain Admins').IconData | Should -Be (Get-OADUCIconData -Name 'people')
+                & $Ui.OpenContainer 'OU=Groups,OU=Paris,OU=Sites,DC=corp,DC=contoso,DC=com'
+                Wait-ObjectList $Ui
+                @($Ui.objectGrid.ItemsSource | ForEach-Object Type) | Should -Be @('Security Group - Domain Local', 'Distribution Group - Universal')
+                & $Ui.OpenContainer 'OU=Domain Controllers,DC=corp,DC=contoso,DC=com'
+                Wait-ObjectList $Ui
+                @($Ui.objectGrid.ItemsSource)[0].IconData | Should -Be (Get-OADUCIconData -Name 'server') -Because 'a domain controller'
+            }
+        }
+
+        It 'Lists the containers of a container first, and a double-click on one opens it' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            Start-OADUCUsersWindow -Directory $Directory -OnShown {
+                param($Ui)
+                & $Ui.OpenContainer 'OU=Paris,OU=Sites,DC=corp,DC=contoso,DC=com'
+                Wait-ObjectList $Ui
+                $Rows = @($Ui.objectGrid.ItemsSource)
+                @($Rows.Name) | Should -Be @('Groups', 'Users', 'Workstations')
+                @($Rows.Type) | Should -Be @('Organizational unit', 'Organizational unit', 'Organizational unit')
+                $Ui.objectGrid.SelectedItem = $Rows[1]
+                $Ui.objectGrid.RaiseEvent([Avalonia.Input.TappedEventArgs]::new([Avalonia.Input.Gestures]::DoubleTappedEvent, $null))
+                Wait-ObjectList $Ui
+                $Ui.containerPathTextBlock.Text | Should -Be $Paris
+                @($Ui.objectGrid.ItemsSource).Count | Should -Be 4
+            }
+        }
+
+        It 'Shows the containers and objects of the advanced view with Advanced Features' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            $null = $Directory.AddObject([OADUCObject]@{ Name = 'Hall Printer'; DistinguishedName = "CN=Hall Printer,$Paris"; ObjectClass = 'printQueue'; IsAdvanced = $true })
+            Start-OADUCUsersWindow -Directory $Directory -OnShown {
+                param($Ui)
+                & $Ui.OpenContainer $Paris
+                Wait-ObjectList $Ui
+                @($Ui.objectGrid.ItemsSource).Count | Should -Be 4
+                $Ui.advancedToggleButton.IsChecked = $true
+                Wait-ObjectList $Ui
+                $Ui.Console.Advanced | Should -BeTrue
+                @(@($Ui.domainTreeView.ItemsSource)[0].Children.Header) | Should -Contain 'System'
+                $Ui.containerPathTextBlock.Text | Should -Be $Paris -Because 'the container selected stays'
+                @($Ui.objectGrid.ItemsSource).Name | Should -Contain 'Hall Printer'
+                (@($Ui.objectGrid.ItemsSource) | Where-Object Name -EQ 'Hall Printer').Type | Should -Be 'Printer'
+                $Ui.advancedToggleButton.IsChecked = $false
+                Wait-ObjectList $Ui
+                @(@($Ui.domainTreeView.ItemsSource)[0].Children.Header) | Should -Not -Contain 'System'
+                @($Ui.objectGrid.ItemsSource).Count | Should -Be 4
+            }
+        }
+
+        It 'Reads the containers of the advanced view from the domain controller the first time' {
+            $Directory = [OADUCLdapDirectory]::new('corp.contoso.com', 'DC=corp,DC=contoso,DC=com', 'dc1.corp.contoso.com', 'Samba AD')
+            # In the scope of the module: the mock runs from a method of the class, which does not see the test.
+            $script:AdvancedDirectory = $Directory
+            Mock Read-OADUCContainerObject { }
+            Mock Read-OADUCAdvancedContainer {
+                $System = $script:AdvancedDirectory.AddContainer($script:AdvancedDirectory.Domain, 'System', 'CN=System,DC=corp,DC=contoso,DC=com', 'Container')
+                $System.IsAdvanced = $true
+            }
+            Mock Get-OADUCStatusBarItem { }
+            Start-OADUCUsersWindow -Directory $Directory -OnShown {
+                param($Ui)
+                $Ui.advancedToggleButton.IsChecked = $true
+                Wait-ObjectList $Ui
+                $Ui.advancedToggleButton.IsChecked = $false
+                $Ui.advancedToggleButton.IsChecked = $true
+                Wait-ObjectList $Ui
+                @(@($Ui.domainTreeView.ItemsSource)[0].Children.Header) | Should -Be @('System')
+            }
+            Should -Invoke Read-OADUCAdvancedContainer -Times 1 -Exactly -Because 'read once'
+        }
+
+        It 'Says why the objects of a container cannot be read, in the list and the technical log' {
+            $Directory = [OADUCLdapDirectory]::new('corp.contoso.com', 'DC=corp,DC=contoso,DC=com', 'dc1.corp.contoso.com', 'Samba AD')
+            $Directory.Account = 'CORP\admin'
+            Mock Read-OADUCContainerObject { throw 'The server is not operational.' }
+            Mock Write-OADUCLogEntry { }
+            Start-OADUCUsersWindow -Directory $Directory -OnShown {
+                param($Ui)
+                Wait-ObjectList $Ui
+                $Ui.objectStatusTextBlock.Text | Should -Be 'The objects of corp.contoso.com cannot be read: The server is not operational.'
+                $Ui.subtitleTextBlock.Text | Should -Be 'corp.contoso.com - dc1.corp.contoso.com (Samba AD) - Connected as CORP\admin'
+                @($Ui.statusBarList.ItemsSource).Text | Should -Contain 'DC dc1.corp.contoso.com (Samba AD)'
+            }
+            Should -Invoke Write-OADUCLogEntry -ParameterFilter { $Level -eq 'Error' -and $Source -eq 'Users and Computers' }
+        }
+
+        It 'Reads the domain again with Refresh, the container selected kept' {
+            $Directory = [OADUCLdapDirectory]::new('corp.contoso.com', 'DC=corp,DC=contoso,DC=com', 'dc1.corp.contoso.com', 'Samba AD')
+            $null = $Directory.AddContainer($Directory.Domain, 'Users', 'CN=Users,DC=corp,DC=contoso,DC=com', 'Container')
+            $script:Again = [OADUCLdapDirectory]::new('corp.contoso.com', 'DC=corp,DC=contoso,DC=com', 'dc2.corp.contoso.com', 'Samba AD')
+            $null = $script:Again.AddContainer($script:Again.Domain, 'Users', 'CN=Users,DC=corp,DC=contoso,DC=com', 'Container')
+            $null = $script:Again.AddContainer($script:Again.Domain, 'New OU', 'OU=New OU,DC=corp,DC=contoso,DC=com', 'OrganizationalUnit')
+            # By name, as Get-OADUCDirectory gives them.
+            $script:Again.SortContainers()
+            Mock Read-OADUCContainerObject { }
+            Mock Get-OADUCDirectory { $script:Again }
+            Mock Use-OADUCDomainConfiguration { }
+            Start-OADUCUsersWindow -Directory $Directory -OnShown {
+                param($Ui)
+                & $Ui.OpenContainer 'CN=Users,DC=corp,DC=contoso,DC=com'
+                Wait-ObjectList $Ui
+                Invoke-Click $Ui.refreshButton
+                Wait-ObjectList $Ui
+                $Ui.Console.Directory | Should -Be $script:Again
+                @(@($Ui.domainTreeView.ItemsSource)[0].Children.Header) | Should -Be @('New OU', 'Users')
+                $Ui.containerPathTextBlock.Text | Should -Be 'CN=Users,DC=corp,DC=contoso,DC=com'
+                $Ui.subtitleTextBlock.Text | Should -BeLike 'corp.contoso.com - dc2.corp.contoso.com*'
+            }
+            Should -Invoke Get-OADUCDirectory -Times 1 -Exactly -ParameterFilter { $Server -eq 'dc1.corp.contoso.com' }
+        }
+
+        It 'Says why the domain could not be read, and Refresh tries again' {
+            Mock Get-OADUCDirectory { throw 'LDAP connection failed' }
+            Mock Write-OADUCLogEntry { }
+            Start-OADUCUsersWindow -Directory $null -DirectoryError 'The server is not operational.' -DomainParameters @{ Server = 'dc1.corp.contoso.com' } -OnShown {
+                param($Ui)
+                $Ui.treeEmptyTextBlock.IsVisible | Should -BeTrue
+                $Ui.treeEmptyTextBlock.Text | Should -Be 'The domain could not be read: The server is not operational.'
+                $Ui.domainTreeView.IsVisible | Should -BeFalse
+                @($Ui.statusBarList.ItemsSource).Text | Should -Contain 'Domain controller not reached'
+                $Ui.refreshButton.IsEnabled | Should -BeTrue
+                Invoke-Click $Ui.refreshButton
+                $Ui.treeEmptyTextBlock.Text | Should -Be 'The domain could not be read: LDAP connection failed'
+            }
+            Should -Invoke Get-OADUCDirectory -Times 1 -Exactly -ParameterFilter { $Server -eq 'dc1.corp.contoso.com' }
+        }
+
+        It 'Shows the sample as a demonstration, and speaks French' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            $Directory.IsDemonstration = $true
+            try {
+                Start-OADUCUsersWindow -Directory $Directory -Language 'fr-FR' -OnShown {
+                    param($Ui)
+                    $Ui.Window.Title | Should -Be 'Utilisateurs et ordinateurs'
+                    $Ui.demoBanner.IsVisible | Should -BeTrue
+                    $Ui.subtitleTextBlock.Text | Should -Be ("D$([char]0xE9)monstration : le domaine d'exemple corp.contoso.com")
+                    @($Ui.objectGrid.Columns | ForEach-Object Header) | Should -Be @('Nom', 'Type', 'Description')
+                    & $Ui.OpenContainer 'CN=Users,DC=corp,DC=contoso,DC=com'
+                    Wait-ObjectList $Ui
+                    ($Ui.objectGrid.ItemsSource | Where-Object Name -EQ 'Domain Admins').Type | Should -Be ("Groupe de s$([char]0xE9)curit$([char]0xE9) - Global")
+                    ($Ui.objectGrid.ItemsSource | Where-Object Name -EQ 'Administrator').Type | Should -Be 'Utilisateur'
+                    $Ui.objectCountTextBlock.Text | Should -Be '7 objet(s)'
+                    @($Ui.statusBarList.ItemsSource).Text | Should -Contain ("Aucun contr$([char]0xF4)leur de domaine : annuaire de d$([char]0xE9)monstration")
+                }
+            } finally { $null = Set-OADUCLanguage -Language 'en-US' }
+        }
+
+        It 'Opens from Show-OADUCUsersAndComputers: the domain read, else the sample when the computer is in no domain' {
+            Mock Start-OADUCUsersWindow { $script:Opened = @{ Directory = $Directory; DirectoryError = $DirectoryError; DomainParameters = $DomainParameters; Language = $Language } }
+            Mock Get-OADUCPlatform { [OADUCPlatform]@{ ComputerName = 'pc'; OperatingSystem = 'Windows' } }
+            try {
+                Show-OADUCUsersAndComputers -Language 'fr-FR'
+                $script:Opened.Directory.IsDemonstration | Should -BeTrue
+                $script:Opened.Directory.DomainName | Should -Be 'corp.contoso.com'
+                $script:Opened.Language | Should -Be 'fr-FR'
+                Mock Get-OADUCDirectory { throw 'LDAP connection failed' }
+                Show-OADUCUsersAndComputers -Server 'dc1.corp.contoso.com' -Language 'en-US'
+                $script:Opened.Directory | Should -BeNullOrEmpty
+                $script:Opened.DirectoryError | Should -Be 'LDAP connection failed'
+                $script:Opened.DomainParameters.Server | Should -Be 'dc1.corp.contoso.com'
+            } finally { $null = Set-OADUCLanguage -Language 'en-US' }
         }
     }
 

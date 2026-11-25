@@ -10,8 +10,11 @@
 
 # Colour of the tree icons, close to the Windows ones and readable on the light and dark themes.
 $script:OADUCIconBrush = @{
-    # Containers and organizational units
+    # Containers and organizational units, the builtin domain, the other objects
     'folder'            = '#E8A93A'
+    'organization'      = '#E8A93A'
+    'library'           = '#8764B8'
+    'document'          = '#3A96DD'
     'folder-prohibited' = '#E8A93A'
     # The domain
     'globe'             = '#0F6CBD'

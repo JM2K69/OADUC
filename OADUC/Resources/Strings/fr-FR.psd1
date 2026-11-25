@@ -4,6 +4,32 @@
 @{
     # --- Consoles ---------------------------------------------------------------------------------
     'Users and Computers' = 'Utilisateurs et ordinateurs'
+    'The users, groups, computers and organizational units of the domain' = 'Les utilisateurs, groupes, ordinateurs et unités d''organisation du domaine'
+
+    # --- Users and Computers (Show-OADUCUsersAndComputers) ------------------------------------------
+    'Active Directory' = 'Active Directory'
+    'Advanced Features' = 'Fonctionnalités avancées'
+    'Show the containers and objects kept for the advanced view' = 'Afficher les conteneurs et les objets réservés à l''affichage avancé'
+    'Read the domain again (F5)' = 'Relire le domaine (F5)'
+    '{0} - {1} ({2})' = '{0} - {1} ({2})'
+    '{0} - read from a file' = '{0} - lu depuis un fichier'
+    'Demonstration: the sample domain {0}' = 'Démonstration : le domaine d''exemple {0}'
+    'No domain was found: the directory shown is the sample of OADUC.' = 'Aucun domaine n''a été trouvé : l''annuaire affiché est l''exemple d''OADUC.'
+    'The domain could not be read: {0}' = 'Le domaine n''a pas pu être lu : {0}'
+    'The domain could not be read again: {0}' = 'Le domaine n''a pas pu être relu : {0}'
+    'The containers of the advanced view cannot be read: {0}' = 'Les conteneurs de l''affichage avancé ne peuvent pas être lus : {0}'
+    'Reading the objects of {0}...' = 'Lecture des objets de {0}...'
+    'The objects of {0} cannot be read: {1}' = 'Les objets de {0} ne peuvent pas être lus : {1}'
+    'There are no items to show in this view.' = 'Aucun élément à afficher dans cette vue.'
+    '{0} object(s)' = '{0} objet(s)'
+    'Name' = 'Nom'
+    'Description' = 'Description'
+    'Builtin domain' = 'Domaine intégré'
+    'Security Group - {0}' = 'Groupe de sécurité - {0}'
+    'Distribution Group - {0}' = 'Groupe de distribution - {0}'
+    'Global' = 'Global'
+    'Domain Local' = 'Domaine local'
+    'Universal' = 'Universel'
 
     # --- Launcher (Start-OADUC) ---------------------------------------------------------------------
     'OADUC' = 'OADUC'

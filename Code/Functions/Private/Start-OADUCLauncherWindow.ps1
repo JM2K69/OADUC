@@ -59,6 +59,10 @@ function Start-OADUCLauncherWindow {
             $title.FontWeight = [Avalonia.Media.FontWeight]::SemiBold
             $title.TextAlignment = [Avalonia.Media.TextAlignment]::Center
             $title.TextWrapping = [Avalonia.Media.TextWrapping]::Wrap
+            # Two lines at most, then an ellipsis: the fonts of Linux are wider than those of
+            # Windows, a text that does not fit would run out of the tile.
+            $title.MaxLines = 2
+            $title.TextTrimming = [Avalonia.Media.TextTrimming]::CharacterEllipsis
             # Its own brush, as the description: the foreground the tile gives it on pointer over made it
             # lay out its lines again, on the left, once the pointer left.
             $null = $title.Bind([Avalonia.Controls.TextBlock]::ForegroundProperty, [Avalonia.Controls.ResourceNodeExtensions]::GetResourceObservable($window, 'TextBrush', $null))
@@ -68,6 +72,8 @@ function Start-OADUCLauncherWindow {
             $description.FontSize = 11
             $description.TextAlignment = [Avalonia.Media.TextAlignment]::Center
             $description.TextWrapping = [Avalonia.Media.TextWrapping]::Wrap
+            $description.MaxLines = 4
+            $description.TextTrimming = [Avalonia.Media.TextTrimming]::CharacterEllipsis
             $null = $description.Bind([Avalonia.Controls.TextBlock]::ForegroundProperty, [Avalonia.Controls.ResourceNodeExtensions]::GetResourceObservable($window, 'SecondaryTextBrush', $null))
 
             # The texts as wide as the inside of the tile, centered by their TextAlignment: measured on
@@ -83,7 +89,7 @@ function Start-OADUCLauncherWindow {
 
             $tile = [Avalonia.Controls.Button]::new()
             $tile.Width = 220
-            $tile.Height = 160
+            $tile.Height = 184
             $tile.Margin = [Avalonia.Thickness]::new(6)
             $tile.Padding = [Avalonia.Thickness]::new(12)
             $tile.HorizontalContentAlignment = [Avalonia.Layout.HorizontalAlignment]::Stretch
@@ -290,12 +296,18 @@ function Read-OADUCToolProblem {
 }
 
 # The consoles of the launcher, their texts in the language of the interface. A new console is one
-# more entry here: the users and computers come with lot 1.
+# more entry here.
 function Get-OADUCLauncherTool {
     [CmdletBinding()]
     [OutputType([hashtable])]
     param()
 
+    @{
+        Command     = 'Show-OADUCUsersAndComputers'
+        Title       = Get-OADUCText 'Users and Computers'
+        Description = Get-OADUCText 'The users, groups, computers and organizational units of the domain'
+        Icon        = 'people'
+    }
     @{
         Command     = 'Show-OADUCAuditLog'
         Title       = Get-OADUCText 'Audit Log'

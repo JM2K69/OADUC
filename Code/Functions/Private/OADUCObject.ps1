@@ -22,7 +22,7 @@ function Get-OADUCObjectFilter {
     [OutputType([string])]
     param([switch]$Advanced)
 
-    $notTree = '(!(objectClass=organizationalUnit))(!(objectClass=container))(!(objectClass=builtinDomain))'
+    $notTree = '(!(objectClass=organizationalUnit))(!(objectClass=container))(!(objectClass=builtinDomain))(!(objectClass=lostAndFound))'
     if ($Advanced) { return "(&$notTree)" }
     "(&$notTree(!(showInAdvancedViewOnly=TRUE)))"
 }
