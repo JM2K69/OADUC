@@ -158,9 +158,11 @@ says in `Problem` why a configuration is left out (a wrong value: the defaults a
 
 ### 3. The folders and their permissions
 
-`Initialize-OADUCAuditShare` makes the folders of the tiers and writes their permissions from the
-roles (protected: nothing is inherited from the share). Run it as an account that can change the
-permissions of the share, and again each time the groups of the roles change: the files are kept. A
+`Initialize-OADUCAuditShare` makes the folders of the tiers and adds their permissions from the
+roles to those already there (protected: nothing is inherited from the share; the same entry is not
+doubled). Run it as an account that can change the permissions of the share, and again each time
+the groups of the roles change: the files are kept, the new groups added; the permissions of a
+group taken out of the configuration stay, to remove by hand. A
 group of the configuration that is not found in the domain stops it: the permissions would miss a
 role. On Linux it needs the Samba Python bindings and a Kerberos ticket.
 
@@ -197,13 +199,16 @@ can be the one of OADUC: its folders are the same (`Tier0`, `Tier1`, `Tier2`, `U
 - OADUC writes **files of its own** beside those of HGPM (`...-oaduc.jsonl`), and its lines have a
   format of their own (`"Format":"OADUC.Audit/1"`; `PSGPOTools.Audit/1` for HGPM). Each reads its
   own lines and leaves those of the other.
-- The **retention** of either archives the old files of both, in the same
-  `Archive\audit-<yyyy-MM>.zip`: one retention is enough.
+- Each **retention** archives its own files only: `Invoke-OADUCAuditRetention` the files of
+  OADUC (their first line is an entry of OADUC, else their name ends with `-oaduc`), in
+  `Archive\audit-oaduc-<yyyy-MM>.zip`; the retention of HGPM its files, in
+  `Archive\audit-<yyyy-MM>.zip`. Each follows the `Audit.RetentionMonths` of its own
+  configuration: plan both.
 - The **permissions** come from the configuration of each: OADUC has its own
-  (`SYSVOL\<domain>\OADUC\Configuration.psd1`). Give the same groups of the roles in both.
-  `Initialize-OADUCAuditShare` writes the permissions in place of those there, and its Tier 0 is
-  the administrators of the domain only, without the approvers of the workflow of HGPM: on a share
-  both use, prepare it with `Initialize-PSGPOAuditShare` of HGPM.
+  (`SYSVOL\<domain>\OADUC\Configuration.psd1`). `Initialize-OADUCAuditShare` adds its permissions
+  to those of the folders already there, and `Initialize-PSGPOAuditShare` does the same: the
+  approvers of the workflow of HGPM keep writing in `Tier0`, whichever runs last, and the same entry
+  is not doubled.
 - In the log of the system, the actions of both have the same event IDs, under their own source
   (**OADUC**, **HGPM**).
 
@@ -240,9 +245,9 @@ reach of the technicians.
 ## Retention and archives { #retention }
 
 The log keeps `Audit.RetentionMonths` months (13 by default; `0` keeps everything): this month and
-the ones before it. `Invoke-OADUCAuditRetention` puts the files of an older month, from every
-tier, in `Archive\audit-<yyyy-MM>.zip` (their folder in it), checks the archive holds them, then
-deletes them; a month already archived gets the files written since. The archives are kept: delete
+the ones before it. `Invoke-OADUCAuditRetention` puts the files of OADUC of an older month,
+from every tier, in `Archive\audit-oaduc-<yyyy-MM>.zip` (their folder in it), checks the archive
+holds them, then deletes them (the files of HGPM are left to its own retention); a month already archived gets the files written since. The archives are kept: delete
 them, or copy them away, as the policy of your company says. The folder `Archive` is read by
 Tier 0 and the readers. The retention is written to the log itself (*Old months of the audit log
 archived*).

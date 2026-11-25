@@ -6,8 +6,10 @@ function Invoke-OADUCAuditRetention {
         The audit log keeps Audit.RetentionMonths months (13 by default; 0 keeps everything): this
         month and the ones before it. The files of an older month, in every folder of the log (the
         tiers of the central log), go to a .zip of the folder Archive of the log,
-        Archive\audit-<yyyy-MM>.zip, with their folder in it; once the archive holds them, they are
-        deleted. A month already archived gets the files written since added to its archive. The
+        Archive\audit-oaduc-<yyyy-MM>.zip, with their folder in it; once the archive holds them, they
+        are deleted. Only the files of OADUC: on a log shared with HGPM, the files of HGPM (their
+        lines of its format) are left to its own retention, and its archives (audit-<yyyy-MM>.zip)
+        too. A month already archived gets the files written since added to its archive. The
         archives are kept: delete them, or copy them away, as the policy of the company says.
 
         Run it as an account that deletes files of the log: a member of Audit.Purgers (the group
@@ -83,7 +85,8 @@ function Invoke-OADUCAuditRetention {
     try {
         if (-not (Test-Path -LiteralPath $local -PathType Container)) { return }
         $archiveFolder = Join-Path $local 'Archive'
-        $files = @(Get-ChildItem -LiteralPath $local -File -Recurse -Filter '*.jsonl' -ErrorAction SilentlyContinue | Where-Object { -not $_.FullName.StartsWith($archiveFolder, [System.StringComparison]::OrdinalIgnoreCase) })
+        # The files of OADUC only: on a log shared with HGPM, its files are left to its own retention.
+        $files = @(Get-ChildItem -LiteralPath $local -File -Recurse -Filter '*.jsonl' -ErrorAction SilentlyContinue | Where-Object { -not $_.FullName.StartsWith($archiveFolder, [System.StringComparison]::OrdinalIgnoreCase) } | Where-Object { Test-OADUCAuditFile -File $_ })
         $old = [ordered]@{}
         foreach ($file in $files) {
             $match = [regex]::Match($file.Name, '-(\d{4}-\d{2})(?:-[^\\/]*)?\.jsonl$')
@@ -95,7 +98,7 @@ function Invoke-OADUCAuditRetention {
         $done = [System.Collections.Generic.List[object]]::new()
         foreach ($month in @($old.Keys | Sort-Object)) {
             $monthFiles = $old[$month]
-            $zipName = "audit-$month.zip"
+            $zipName = "audit-oaduc-$month.zip"
             if (-not $PSCmdlet.ShouldProcess((Join-Path $Path $monthFiles[0].Name), "Archive $($monthFiles.Count) file(s) of $month in Archive\$zipName, then delete them")) { continue }
             $null = New-Item -ItemType Directory -Path $archiveFolder -Force
             $zip = Join-Path $archiveFolder $zipName

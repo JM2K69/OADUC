@@ -159,9 +159,11 @@ un administrateur du domaine écrit le fichier, qui est lu comme des données.
 
 ### 3. Les dossiers et leurs droits
 
-`Initialize-OADUCAuditShare` crée les dossiers des tiers et écrit leurs droits à partir des rôles
-(protégés : rien n'est hérité du partage). Lancez-la avec un compte qui peut changer les droits du
-partage, et de nouveau chaque fois que les groupes des rôles changent : les fichiers sont gardés.
+`Initialize-OADUCAuditShare` crée les dossiers des tiers et ajoute leurs droits, à partir des
+rôles, à ceux déjà en place (protégés : rien n'est hérité du partage ; une même entrée n'est pas
+doublée). Lancez-la avec un compte qui peut changer les droits du partage, et de nouveau chaque fois
+que les groupes des rôles changent : les fichiers sont gardés, les nouveaux groupes ajoutés ; les
+droits d'un groupe retiré de la configuration restent, à retirer à la main.
 Un groupe de la configuration introuvable dans le domaine l'arrête : les droits manqueraient un
 rôle. Sous Linux, elle demande les bindings Python de Samba et un ticket Kerberos.
 
@@ -200,13 +202,16 @@ peut être celui d'OADUC : ses dossiers sont les mêmes (`Tier0`, `Tier1`, `Tier
 - OADUC écrit **ses propres fichiers** à côté de ceux de HGPM (`...-oaduc.jsonl`), et ses lignes ont
   leur propre format (`"Format":"OADUC.Audit/1"` ; `PSGPOTools.Audit/1` pour HGPM). Chacun lit ses
   lignes et laisse celles de l'autre.
-- La **rétention** de l'un ou de l'autre archive les anciens fichiers des deux, dans les mêmes
-  `Archive\audit-<aaaa-MM>.zip` : une seule rétention suffit.
+- Chaque **rétention** n'archive que ses propres fichiers : `Invoke-OADUCAuditRetention` ceux
+  d'OADUC (leur première ligne est une entrée d'OADUC, sinon leur nom finit par `-oaduc`), dans
+  `Archive\audit-oaduc-<aaaa-MM>.zip` ; la rétention de HGPM les siens, dans
+  `Archive\audit-<aaaa-MM>.zip`. Chacune suit le `Audit.RetentionMonths` de sa propre
+  configuration : planifiez les deux.
 - Les **droits** viennent de la configuration de chacun : OADUC a la sienne
-  (`SYSVOL\<domaine>\OADUC\Configuration.psd1`). Donnez les mêmes groupes des rôles dans les deux.
-  `Initialize-OADUCAuditShare` écrit les droits à la place de ceux en place, et son Tier 0 est les
-  seuls administrateurs du domaine, sans les approbateurs du workflow de HGPM : sur un partage que
-  les deux utilisent, préparez-le avec `Initialize-PSGPOAuditShare` de HGPM.
+  (`SYSVOL\<domaine>\OADUC\Configuration.psd1`). `Initialize-OADUCAuditShare` ajoute ses droits
+  à ceux des dossiers déjà en place, et `Initialize-PSGPOAuditShare` fait de même : les
+  approbateurs du workflow de HGPM gardent l'écriture dans `Tier0`, quel que soit le dernier lancé,
+  et une même entrée n'est pas doublée.
 - Dans le journal du système, les actions des deux ont les mêmes ID d'événement, sous leur propre
   source (**OADUC**, **HGPM**).
 
@@ -246,9 +251,9 @@ une copie de chaque modification hors de portée des techniciens.
 ## Rétention et archives { #retention }
 
 Le journal garde `Audit.RetentionMonths` mois (13 par défaut ; `0` garde tout) : ce mois-ci et ceux
-d'avant. `Invoke-OADUCAuditRetention` met les fichiers d'un mois plus ancien, de tous les tiers,
-dans `Archive\audit-<aaaa-MM>.zip` (avec leur dossier), vérifie que l'archive les contient, puis les
-supprime ; un mois déjà archivé reçoit les fichiers écrits depuis. Les archives sont gardées :
+d'avant. `Invoke-OADUCAuditRetention` met les fichiers d'OADUC d'un mois plus ancien, de tous les
+tiers, dans `Archive\audit-oaduc-<aaaa-MM>.zip` (avec leur dossier), vérifie que l'archive les
+contient, puis les supprime (les fichiers de HGPM sont laissés à sa propre rétention) ; un mois déjà archivé reçoit les fichiers écrits depuis. Les archives sont gardées :
 supprimez-les, ou copiez-les ailleurs, comme le dit la politique de votre entreprise. Le dossier
 `Archive` est lu par le Tier 0 et les lecteurs. La rétention est écrite dans le journal lui-même
 (*Anciens mois du journal d'audit archivés*).

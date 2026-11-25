@@ -602,6 +602,29 @@ function Read-OADUCAuditEntry {
     }
 }
 
+# Whether a file of the log is one of OADUC: its first line is an entry of OADUC (its Format), else
+# its name says it (-oaduc). The audit log of HGPM can share the folder: its files are left to it.
+function Test-OADUCAuditFile {
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter(Mandatory)] [System.IO.FileInfo]$File)
+
+    $first = $null
+    try {
+        # Read while another account appends to it, and closed at once: the retention deletes it.
+        $reader = [System.IO.StreamReader]::new([System.IO.FileStream]::new($File.FullName, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite))
+        try {
+            while ($null -ne ($line = $reader.ReadLine())) { if ($line.Trim()) { $first = $line; break } }
+        } finally {
+            $reader.Dispose()
+        }
+    } catch {
+        Write-Verbose "The first line of $($File.FullName) is not read: $($_.Exception.GetBaseException().Message)"
+    }
+    if ($first -match '"Format"\s*:\s*"([^"]+)"') { return $Matches[1] -eq $script:OADUCAuditFormat }
+    $File.Name -match '-oaduc(?:-[^\\/]*)?\.jsonl$'
+}
+
 # Linux: the owner (SID) of each file of the log on its share, by path in the share folder.
 $script:OADUCAuditOwnerPython = @'
 import sys

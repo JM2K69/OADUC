@@ -151,7 +151,7 @@ colonnes `Time` (UTC, ISO 8601), `Domain`, `Server`, `Account`, `Computer`, `Act
 `Tier`, `ObjectClass`, `ObjectName`, `Check`, `ImportedBy` et `Details` (JSON).
 
 La rétention (`Invoke-OADUCAuditRetention`) met les fichiers d'un mois ancien dans
-`Archive\audit-<yyyy-MM>.zip`, avec leur dossier.
+`Archive\audit-oaduc-<yyyy-MM>.zip`, avec leur dossier.
 
 ## Le journal technique
 

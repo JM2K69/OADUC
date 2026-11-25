@@ -146,7 +146,7 @@ ISO 8601), `Domain`, `Server`, `Account`, `Computer`, `Action`, `Target`, `Tier`
 `ObjectName`, `Check`, `ImportedBy` and `Details` (JSON).
 
 The retention (`Invoke-OADUCAuditRetention`) puts the files of an old month in
-`Archive\audit-<yyyy-MM>.zip`, their folder in it.
+`Archive\audit-oaduc-<yyyy-MM>.zip`, their folder in it.
 
 ## The technical log
 

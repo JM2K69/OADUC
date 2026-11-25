@@ -114,41 +114,65 @@ InModuleScope -ModuleName OADUC {
     }
 
     Describe 'Retention of the audit log' {
-        It 'Archives the months older than the retention in Archive, their folders in it, then deletes their files' {
+        It 'Archives the files of OADUC older than the retention in its own archives, and leaves those of HGPM' {
             $Log = Join-Path $TestDrive "audit-$([guid]::NewGuid())"
             $Now = [datetime]::UtcNow
             $Month = { param([int]$Ago) $Now.AddMonths(-$Ago).ToString('yyyy-MM') }
+            $Oaduc = '{"Seq":1,"PrevHash":"","Format":"OADUC.Audit/1","Action":"SaveConfiguration"}'
+            $Hgpm = '{"Seq":1,"PrevHash":"","Format":"PSGPOTools.Audit/1","Action":"NewGpo"}'
             $Files = [ordered]@{
-                "Tier1\contoso.com-$(& $Month 0)-CONTOSO_tiers1-PC1.jsonl" = 'kept: this month'
-                "Tier1\contoso.com-$(& $Month 12)-CONTOSO_tiers1-PC1.jsonl" = 'kept: the 13th month'
-                "Tier1\contoso.com-$(& $Month 13)-CONTOSO_tiers1-PC1.jsonl" = 'archived'
-                "Tier0\contoso.com-$(& $Month 13)-CONTOSO_admin-PC2-imported.jsonl" = 'archived'
-                "contoso.com-$(& $Month 20).jsonl" = 'archived: the log of an account'
+                "Tier1\contoso.com-$(& $Month 0)-CONTOSO_tiers1-PC1-oaduc.jsonl" = $Oaduc     # kept: this month
+                "Tier1\contoso.com-$(& $Month 12)-CONTOSO_tiers1-PC1-oaduc.jsonl" = $Oaduc    # kept: the 13th month
+                "Tier1\contoso.com-$(& $Month 13)-CONTOSO_tiers1-PC1-oaduc.jsonl" = $Oaduc    # archived
+                "Tier0\contoso.com-$(& $Month 13)-CONTOSO_admin-PC2-oaduc-imported.jsonl" = '' # archived: an empty file of OADUC, by its name
+                "contoso.com-$(& $Month 20).jsonl" = $Oaduc                                     # archived: the log of an account
+                "Tier1\contoso.com-$(& $Month 13)-CONTOSO_tiers1-PC1.jsonl" = $Hgpm           # HGPM: left to its own retention
+                "Tier0\contoso.com-$(& $Month 13)-CONTOSO_admin-PC2-imported.jsonl" = ''      # HGPM by its name
             }
             foreach ($Name in $Files.Keys) {
                 $Full = [System.IO.Path]::Combine([string[]](@($Log) + @($Name -split '\\')))
                 $null = New-Item -ItemType Directory -Path ([System.IO.Path]::GetDirectoryName($Full)) -Force
                 Set-Content -LiteralPath $Full -Value $Files[$Name]
             }
+            # The archive of HGPM of the same month: never opened by OADUC.
+            $null = New-Item -ItemType Directory -Path (Join-Path $Log 'Archive') -Force
+            Set-Content -LiteralPath (Join-Path $Log 'Archive' "audit-$(& $Month 13).zip") -Value 'the archive of HGPM'
             $Directory = Import-OADUCDirectory -Path $SamplePath
             Mock Write-OADUCAuditEntry { }
 
             $Result = @(Invoke-OADUCAuditRetention -Path $Log -RetentionMonths 13 -Directory $Directory -Confirm:$false)
             @($Result.Month) | Should -Be @((& $Month 20), (& $Month 13))
             ($Result | Where-Object Month -EQ (& $Month 13)).Files | Should -Be 2
-            $Zip = Join-Path $Log 'Archive' "audit-$(& $Month 13).zip"
+            $Zip = Join-Path $Log 'Archive' "audit-oaduc-$(& $Month 13).zip"
             $Archive = [System.IO.Compression.ZipFile]::OpenRead($Zip)
-            try { @($Archive.Entries.FullName | Sort-Object) | Should -Be @("Tier0/contoso.com-$(& $Month 13)-CONTOSO_admin-PC2-imported.jsonl", "Tier1/contoso.com-$(& $Month 13)-CONTOSO_tiers1-PC1.jsonl") } finally { $Archive.Dispose() }
+            try { @($Archive.Entries.FullName | Sort-Object) | Should -Be @("Tier0/contoso.com-$(& $Month 13)-CONTOSO_admin-PC2-oaduc-imported.jsonl", "Tier1/contoso.com-$(& $Month 13)-CONTOSO_tiers1-PC1-oaduc.jsonl") } finally { $Archive.Dispose() }
             @(Get-ChildItem -LiteralPath $Log -Recurse -File -Filter '*.jsonl' | ForEach-Object Name | Sort-Object) |
-                Should -Be @("contoso.com-$(& $Month 12)-CONTOSO_tiers1-PC1.jsonl", "contoso.com-$(& $Month 0)-CONTOSO_tiers1-PC1.jsonl")
+                Should -Be @("contoso.com-$(& $Month 13)-CONTOSO_admin-PC2-imported.jsonl", "contoso.com-$(& $Month 13)-CONTOSO_tiers1-PC1.jsonl", "contoso.com-$(& $Month 12)-CONTOSO_tiers1-PC1-oaduc.jsonl", "contoso.com-$(& $Month 0)-CONTOSO_tiers1-PC1-oaduc.jsonl")
+            Get-Content -Raw -LiteralPath (Join-Path $Log 'Archive' "audit-$(& $Month 13).zip") | Should -BeLike 'the archive of HGPM*' -Because 'the archives of HGPM are its own'
             Should -Invoke Write-OADUCAuditEntry -Times 1 -Exactly -ParameterFilter { $Action -eq 'PurgeAuditLog' -and $Details.Files -eq 3 }
 
             # Written since in a month archived: added to its archive.
-            Set-Content -LiteralPath (Join-Path $Log 'Tier1' "contoso.com-$(& $Month 13)-CONTOSO_tiers2-PC3.jsonl") -Value 'late'
+            Set-Content -LiteralPath (Join-Path $Log 'Tier1' "contoso.com-$(& $Month 13)-CONTOSO_tiers2-PC3-oaduc.jsonl") -Value $Oaduc
             $Again = @(Invoke-OADUCAuditRetention -Path $Log -RetentionMonths 13 -Directory $Directory -Confirm:$false)
             $Again.Files | Should -Be 1
             $Archive = [System.IO.Compression.ZipFile]::OpenRead($Zip)
             try { @($Archive.Entries).Count | Should -Be 3 } finally { $Archive.Dispose() }
+        }
+
+        It 'Knows the files of OADUC by their first line, else by their name' {
+            $Folder = Join-Path $TestDrive "own-$([guid]::NewGuid())"
+            $null = New-Item -ItemType Directory -Path $Folder
+            $Case = {
+                param([string]$Name, [string]$Content)
+                $Path = Join-Path $Folder $Name
+                [System.IO.File]::WriteAllText($Path, $Content)
+                Test-OADUCAuditFile -File (Get-Item -LiteralPath $Path)
+            }
+            & $Case 'a.jsonl' "`n{`"Seq`":1,`"Format`":`"OADUC.Audit/1`"}`n" | Should -BeTrue -Because 'its first line is an entry of OADUC'
+            & $Case 'b-oaduc.jsonl' '{"Seq":1,"Format":"PSGPOTools.Audit/1"}' | Should -BeFalse -Because 'the first line wins over the name'
+            & $Case 'c-2026-10-oaduc.jsonl' 'not an entry' | Should -BeTrue -Because 'without a format, the name says it'
+            & $Case 'd-2026-10-oaduc-imported-0123abcd.jsonl' '' | Should -BeTrue
+            & $Case 'e-2026-10-CONTOSO_x-PC1.jsonl' '' | Should -BeFalse
         }
 
         It 'Keeps everything with a retention of 0' {
