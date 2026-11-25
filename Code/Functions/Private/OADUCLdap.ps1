@@ -184,7 +184,10 @@ function Invoke-OADUCLdapSearch {
         [int]$PageSize = 500,
 
         # Nothing, instead of an error, when the search base is not in the directory.
-        [switch]$AllowMissing
+        [switch]$AllowMissing,
+
+        # Attributes read as bytes (objectGUID, objectSid): each value a byte[].
+        [string[]]$BinaryAttribute = @()
     )
 
     $request = [System.DirectoryServices.Protocols.SearchRequest]::new()
@@ -209,7 +212,9 @@ function Invoke-OADUCLdapSearch {
         foreach ($entry in $response.Entries) {
             $attributes = @{}
             foreach ($name in $entry.Attributes.AttributeNames) {
-                $attributes[$name] = [string[]]$entry.Attributes[$name].GetValues([string])
+                # Assigned in each branch: an if that returns an array of one value unrolls it.
+                if ($BinaryAttribute -contains $name) { $attributes[$name] = [object[]]$entry.Attributes[$name].GetValues([byte[]]) }
+                else { $attributes[$name] = [string[]]$entry.Attributes[$name].GetValues([string]) }
             }
             [pscustomobject]@{ DistinguishedName = $entry.DistinguishedName; Attributes = $attributes }
         }

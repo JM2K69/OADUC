@@ -76,8 +76,29 @@ Kerberos demande le nom, pas l'adresse IP.
   n'est jamais envoyé en LDAP en clair.
 - Les conteneurs montrés seulement dans l'affichage avancé (`CN=System` et ce qu'il contient) ne
   sont pas lus.
-- Les objets (utilisateurs, groupes, ordinateurs) arrivent avec la console des utilisateurs et des
-  ordinateurs.
+- Les objets d'un conteneur sont lus quand on les demande, conteneur par conteneur, jamais tout le
+  domaine d'un coup : `Get-OADUCObject` (plus bas).
+
+## Les objets d'un conteneur { #les-objets-dun-conteneur }
+
+`Get-OADUCObject` donne les objets d'un conteneur, comme la liste d'Utilisateurs et ordinateurs
+Active Directory les montre, par nom : ses utilisateurs, groupes, ordinateurs (les comptes de
+service administrés aussi), contacts et autres objets, sur un niveau. Les conteneurs du conteneur
+ne sont pas des objets : l'arborescence du domaine les a, et ils peuvent être passés à la commande
+dans le pipeline.
+
+```powershell
+Get-OADUCObject -Directory $domain -Container "CN=Users,$($domain.Domain.DistinguishedName)"
+Get-OADUCObject -Directory $domain -Container "OU=Domain Controllers,$($domain.Domain.DistinguishedName)" -Type Computer |
+    Format-Table Name, DnsHostName, OperatingSystem, IsDomainController
+$domain.GetContainers() | Get-OADUCObject -Directory $domain -Type User | Where-Object IsDisabled
+```
+
+Chaque objet dit ce qu'il est (`ObjectClass`) et ce dont la liste a besoin : un utilisateur son
+compte (`SamAccountName`, `UserPrincipalName`), s'il est désactivé ou verrouillé (`IsDisabled`,
+`LockoutTime`), sa dernière connexion (`LastLogon`, jusqu'à deux semaines de retard) ; un groupe son
+étendue et son type (`Scope`, `IsSecurity`) ; un ordinateur son système et s'il est contrôleur de
+domaine. Les objets gardés pour l'affichage avancé viennent avec `-Advanced`.
 
 Sans domaine, `Import-OADUCDirectory` en lit un dans un fichier JSON, ses modifications gardées en
 mémoire : un exemple est livré avec le module.

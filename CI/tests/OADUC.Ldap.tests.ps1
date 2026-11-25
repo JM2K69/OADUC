@@ -372,5 +372,27 @@ InModuleScope -ModuleName OADUC {
             $Directory.Domain.CanCreate('organizationalUnit') | Should -BeTrue
             $Directory.FindContainer("CN=Users,$($Directory.Domain.DistinguishedName)").CanCreate('user') | Should -BeTrue
         }
+
+        It 'Reads the objects of a container: the users and groups of CN=Users, the domain controllers, one level' {
+            $DomainDn = $Directory.Domain.DistinguishedName
+            $Users = @(Get-OADUCObject -Directory $Directory -Container "CN=Users,$DomainDn")
+            $Administrator = @($Users | Where-Object { $_ -is [OADUCUser] -and $_.ObjectSid -like '*-500' })[0]
+            $Administrator | Should -Not -BeNullOrEmpty -Because 'the account of the administrator of the domain (RID 500)'
+            $Administrator.ObjectClass | Should -Be 'user'
+            $Administrator.ObjectGuid | Should -Match '^[0-9a-f]{8}-' -Because 'objectGUID is read as bytes'
+            $Administrator.SamAccountName | Should -Not -BeNullOrEmpty
+            $Administrator.WhenCreated | Should -Not -BeNullOrEmpty
+            $Admins = @($Users | Where-Object { $_ -is [OADUCGroup] -and $_.ObjectSid -like '*-512' })[0]
+            $Admins | Should -Not -BeNullOrEmpty -Because 'Domain Admins (RID 512)'
+            $Admins.Scope | Should -Be ([OADUCGroupScope]::Global)
+            $Admins.IsSecurity | Should -BeTrue
+            @($Users | Where-Object { $_ -is [OADUCGroup] -and $_.Scope -eq 'Universal' -and $_.ObjectSid -like '*-519' }).Count | Should -Be 1 -Because 'Enterprise Admins is universal'
+            @($Users.Name) | Should -Be @($Users.Name | Sort-Object) -Because 'by name'
+            $Controllers = @(Get-OADUCObject -Directory $Directory -Container "OU=Domain Controllers,$DomainDn" -Type Computer)
+            $Controllers.Count | Should -BeGreaterThan 0
+            @($Controllers | Where-Object IsDomainController).Count | Should -Be $Controllers.Count
+            @($Controllers | Where-Object { $_.DnsHostName -eq $Directory.Server }).Count | Should -Be 1 -Because 'the domain controller read from is one of them'
+            @(Get-OADUCObject -Directory $Directory -Container $DomainDn) | Where-Object { $_.ObjectClass -in 'organizationalUnit', 'container', 'builtinDomain' } | Should -BeNullOrEmpty -Because 'the containers are those of the tree'
+        }
     }
 }

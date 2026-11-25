@@ -1,6 +1,6 @@
 # Import-OADUCDirectory
 
-Reads a domain, its organizational units and containers from a JSON description.
+Reads a domain, its organizational units, containers and objects from a JSON description.
 
 _The help of the command, as `Get-Help Import-OADUCDirectory -Full` gives it._
 
@@ -17,10 +17,22 @@ The directory is described in a JSON file instead of being read from Active Dire
 JSON format:
 domain               DNS name of the domain (required)
 netBiosName          NetBIOS name of the domain (CORP)
+domainSid            SID of the domain: the SIDs of the objects given by their rid
 description          description of the domain
 containers           containers below the domain: [ { name (required), kind
-(Container, the default, or Builtin), description, advanced } ]
-organizationalUnits  [ { name (required), description, organizationalUnits } ]
+(Container, the default, or Builtin), description, advanced,
+objects } ]
+organizationalUnits  [ { name (required), description, organizationalUnits, objects } ]
+objects              the objects of a container: [ { class (required: user, group,
+computer or contact), name (required), description, rid or sid,
+advanced, and by class:
+user: samAccountName, userPrincipalName, displayName, givenName,
+surname, mail, disabled, locked, passwordNeverExpires, memberOf;
+group: samAccountName, scope (Global, DomainLocal, Universal),
+security (true by default), builtin, mail, managedBy, memberOf;
+computer: samAccountName, dnsHostName, operatingSystem,
+operatingSystemVersion, disabled, domainController, memberOf;
+contact: displayName, givenName, surname, mail, memberOf } ]
 
 A sample is shipped with the module: Samples/Directory.sample.json.
 

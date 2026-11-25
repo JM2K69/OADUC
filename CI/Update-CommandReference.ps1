@@ -31,8 +31,8 @@ $text = @{
     en = @{ Syntax = 'Syntax'; Description = 'Description'; Parameters = 'Parameters'; Examples = 'Examples'; Example = 'Example'; Outputs = 'Outputs'; Related = 'Related'
         Type = 'Type'; Required = 'Required'; Position = 'Position'; Default = 'Default value'; Pipeline = 'Accepts pipeline input'; Yes = 'Yes'; No = 'No'; Named = 'Named'
         Note = 'The help of the command, as `Get-Help {0} -Full` gives it.'; All = 'All the commands'; Menu = 'Commands'; None = 'None' }
-    fr = @{ Syntax = 'Syntaxe'; Description = 'Description'; Parameters = 'Paramètres'; Examples = 'Exemples'; Example = 'Exemple'; Outputs = 'Sorties'; Related = 'Voir aussi'
-        Type = 'Type'; Required = 'Obligatoire'; Position = 'Position'; Default = 'Valeur par défaut'; Pipeline = 'Accepte le pipeline'; Yes = 'Oui'; No = 'Non'; Named = 'Nommé'
+    fr = @{ Syntax = 'Syntaxe'; Description = 'Description'; Parameters = "Param`u{E8}tres"; Examples = 'Exemples'; Example = 'Exemple'; Outputs = 'Sorties'; Related = 'Voir aussi'
+        Type = 'Type'; Required = 'Obligatoire'; Position = 'Position'; Default = "Valeur par d`u{E9}faut"; Pipeline = 'Accepte le pipeline'; Yes = 'Oui'; No = 'Non'; Named = "Nomm`u{E9}"
         Note = "L'aide de la commande, telle que ``Get-Help {0} -Full`` la donne (en anglais)."; All = 'Toutes les commandes'; Menu = 'Commandes'; None = 'Aucune' }
 }
 

@@ -74,7 +74,28 @@ the name, not the IP address.
 - `-Credential` reads it with another account; on Linux, with `-UseSsl` (LDAPS): a password is
   never sent over plain LDAP.
 - The containers shown only in the advanced view (`CN=System` and what is in it) are not read.
-- The objects (users, groups, computers) come with the console of the users and computers.
+- The objects of a container are read when they are asked for, container by container, never the
+  whole domain at once: `Get-OADUCObject` (below).
+
+## The objects of a container { #the-objects-of-a-container }
+
+`Get-OADUCObject` gives the objects of a container, as the list of Active Directory Users and
+Computers shows them, by name: its users, groups, computers (the managed service accounts too),
+contacts and other objects, one level. The containers of the container are not objects: the tree
+of the domain has them, and they can be piped to the command.
+
+```powershell
+Get-OADUCObject -Directory $domain -Container "CN=Users,$($domain.Domain.DistinguishedName)"
+Get-OADUCObject -Directory $domain -Container "OU=Domain Controllers,$($domain.Domain.DistinguishedName)" -Type Computer |
+    Format-Table Name, DnsHostName, OperatingSystem, IsDomainController
+$domain.GetContainers() | Get-OADUCObject -Directory $domain -Type User | Where-Object IsDisabled
+```
+
+Each object says what it is (`ObjectClass`) and what the list needs: a user its account
+(`SamAccountName`, `UserPrincipalName`), whether it is disabled or locked out (`IsDisabled`,
+`LockoutTime`), its last logon (`LastLogon`, up to two weeks behind); a group its scope and type
+(`Scope`, `IsSecurity`); a computer its system and whether it is a domain controller. The objects
+kept for the advanced view come with `-Advanced`.
 
 Without a domain, `Import-OADUCDirectory` reads one from a JSON file, its changes kept in memory: a
 sample is shipped with the module.

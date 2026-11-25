@@ -1,7 +1,7 @@
 function Import-OADUCDirectory {
     <#
     .SYNOPSIS
-        Reads a domain, its organizational units and containers from a JSON description.
+        Reads a domain, its organizational units, containers and objects from a JSON description.
     .DESCRIPTION
         The directory is described in a JSON file instead of being read from Active Directory: for
         the tests, a demonstration of the consoles, a domain not reachable. Its changes stay in
@@ -10,10 +10,22 @@ function Import-OADUCDirectory {
         JSON format:
             domain               DNS name of the domain (required)
             netBiosName          NetBIOS name of the domain (CORP)
+            domainSid            SID of the domain: the SIDs of the objects given by their rid
             description          description of the domain
             containers           containers below the domain: [ { name (required), kind
-                                 (Container, the default, or Builtin), description, advanced } ]
-            organizationalUnits  [ { name (required), description, organizationalUnits } ]
+                                 (Container, the default, or Builtin), description, advanced,
+                                 objects } ]
+            organizationalUnits  [ { name (required), description, organizationalUnits, objects } ]
+            objects              the objects of a container: [ { class (required: user, group,
+                                 computer or contact), name (required), description, rid or sid,
+                                 advanced, and by class:
+                                 user: samAccountName, userPrincipalName, displayName, givenName,
+                                 surname, mail, disabled, locked, passwordNeverExpires, memberOf;
+                                 group: samAccountName, scope (Global, DomainLocal, Universal),
+                                 security (true by default), builtin, mail, managedBy, memberOf;
+                                 computer: samAccountName, dnsHostName, operatingSystem,
+                                 operatingSystemVersion, disabled, domainController, memberOf;
+                                 contact: displayName, givenName, surname, mail, memberOf } ]
 
         A sample is shipped with the module: Samples/Directory.sample.json.
     .PARAMETER Path
@@ -37,6 +49,69 @@ function Import-OADUCDirectory {
     $directory.NetBiosName = "$($data.netBiosName)"
     $directory.Domain.Description = "$($data.description)"
 
+    # An object of a container, as Get-OADUCDirectory reads one: its GUID from its DN (the same at
+    # each import), its SID from the SID of the domain and its rid.
+    $addObjects = {
+        param($Parent, $Entries)
+        foreach ($entry in @($Entries)) {
+            if (-not $entry) { continue }
+            if (-not $entry.name) { throw "'$Path': an object of $($Parent.DistinguishedName) has no name." }
+            $class = "$($entry.class)"
+            $object = switch ($class) {
+                'user' { [OADUCUser]::new() }
+                'group' { [OADUCGroup]::new() }
+                'computer' { [OADUCComputer]::new() }
+                'contact' { [OADUCContact]::new() }
+                default { throw "'$Path': the object '$($entry.name)' is of class '$class': user, group, computer or contact." }
+            }
+            $object.Name = $entry.name
+            $object.ObjectClass = $class
+            $object.DistinguishedName = 'CN={0},{1}' -f [OADUCDirectory]::EscapeRdnValue($entry.name), $Parent.DistinguishedName
+            $object.Description = "$($entry.description)"
+            $object.IsAdvanced = [bool]$entry.advanced
+            $object.ObjectGuid = [guid]::new([System.Security.Cryptography.MD5]::HashData([System.Text.Encoding]::UTF8.GetBytes($object.DistinguishedName.ToLowerInvariant()))).ToString()
+            if ($entry.sid) { $object.ObjectSid = "$($entry.sid)" } elseif ($entry.rid -and $data.domainSid) { $object.ObjectSid = "$($data.domainSid)-$($entry.rid)" }
+            # The keys of the file are those of the properties, in camel case (displayName): the
+            # table of ConvertFrom-Json -AsHashtable tells the case apart.
+            if ($object -is [OADUCContact]) {
+                foreach ($name in 'DisplayName', 'GivenName', 'Surname', 'Mail') { $object.$name = "$($entry[$name.Substring(0, 1).ToLowerInvariant() + $name.Substring(1)])" }
+            } else {
+                $object.SamAccountName = if ($entry.samAccountName) { "$($entry.samAccountName)" } else { $entry.name }
+            }
+            $object.MemberOf = [string[]]@($entry.memberOf | Where-Object { $_ })
+            if ($object -is [OADUCUser]) {
+                foreach ($name in 'UserPrincipalName', 'DisplayName', 'GivenName', 'Surname', 'Mail') { $object.$name = "$($entry[$name.Substring(0, 1).ToLowerInvariant() + $name.Substring(1)])" }
+                # NORMAL_ACCOUNT, ACCOUNTDISABLE, DONT_EXPIRE_PASSWORD
+                $object.UserAccountControl = 0x200 -bor $(if ($entry.disabled) { 0x2 } else { 0 }) -bor $(if ($entry.passwordNeverExpires) { 0x10000 } else { 0 })
+                $object.IsDisabled = [bool]$entry.disabled
+                $object.PasswordNeverExpires = [bool]$entry.passwordNeverExpires
+                if ($entry.locked) { $object.LockoutTime = [datetime]::UtcNow.AddMinutes(-5) }
+                $object.PrimaryGroupId = 513
+            } elseif ($object -is [OADUCComputer]) {
+                foreach ($name in 'DnsHostName', 'OperatingSystem', 'OperatingSystemVersion') { $object.$name = "$($entry[$name.Substring(0, 1).ToLowerInvariant() + $name.Substring(1)])" }
+                # WORKSTATION_TRUST_ACCOUNT, or SERVER_TRUST_ACCOUNT and TRUSTED_FOR_DELEGATION for a domain controller
+                $object.UserAccountControl = $(if ($entry.domainController) { 0x82000 } else { 0x1000 }) -bor $(if ($entry.disabled) { 0x2 } else { 0 })
+                $object.IsDisabled = [bool]$entry.disabled
+                $object.IsDomainController = [bool]$entry.domainController
+                $object.PrimaryGroupId = if ($entry.domainController) { 516 } else { 515 }
+            } elseif ($object -is [OADUCGroup]) {
+                $scope = if ($entry.scope) { "$($entry.scope)" } else { 'Global' }
+                $type = switch ($scope) {
+                    'Global' { 0x2 }
+                    'DomainLocal' { 0x4 }
+                    'Universal' { 0x8 }
+                    default { throw "'$Path': the group '$($entry.name)' has the scope '$scope': Global, DomainLocal or Universal." }
+                }
+                if ($entry.security -ne $false) { $type = $type -bor 0x80000000 }
+                if ($entry.builtin) { $type = $type -bor 0x1 }
+                $object.SetGroupType([int]$type)
+                $object.Mail = "$($entry.mail)"
+                $object.ManagedBy = "$($entry.managedBy)"
+            }
+            $null = $directory.AddObject($object)
+        }
+    }
+
     foreach ($entry in @($data.containers)) {
         if (-not $entry) { continue }
         if (-not $entry.name) { throw "'$Path': a container has no name." }
@@ -45,6 +120,7 @@ function Import-OADUCDirectory {
         $container = $directory.AddContainer($directory.Domain, $entry.name, ('CN={0},{1}' -f [OADUCDirectory]::EscapeRdnValue($entry.name), $directory.Domain.DistinguishedName), $kind)
         $container.Description = "$($entry.description)"
         $container.IsAdvanced = [bool]$entry.advanced
+        & $addObjects $container $entry.objects
     }
     # The OUs and the OUs below them.
     $add = {
@@ -54,6 +130,7 @@ function Import-OADUCDirectory {
             if (-not $entry.name) { throw "'$Path': an organizational unit below $($Parent.DistinguishedName) has no name." }
             $unit = $directory.AddOrganizationalUnit($Parent, $entry.name)
             $unit.Description = "$($entry.description)"
+            & $addObjects $unit $entry.objects
             & $add $unit $entry.organizationalUnits
         }
     }

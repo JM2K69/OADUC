@@ -1,35 +1,209 @@
 {
     "domain": "corp.contoso.com",
     "netBiosName": "CORP",
+    "domainSid": "S-1-5-21-1004336348-1177238915-682003330",
     "description": "The sample domain of OADUC: the tiers of HardenAD, two sites.",
     "containers": [
-        { "name": "Builtin", "kind": "Builtin", "description": "Built-in domain" },
-        { "name": "Computers", "description": "Default container for upgraded computer accounts" },
-        { "name": "ForeignSecurityPrincipals", "description": "Default container for security identifiers (SIDs) associated with objects from external, trusted domains" },
-        { "name": "Managed Service Accounts", "description": "Default container for managed service accounts" },
-        { "name": "Users", "description": "Default container for upgraded user accounts" },
-        { "name": "System", "description": "Builtin system settings", "advanced": true }
+        {
+            "name": "Builtin",
+            "kind": "Builtin",
+            "description": "Built-in domain",
+            "objects": [
+                {
+                    "class": "group",
+                    "name": "Administrators",
+                    "samAccountName": "Administrators",
+                    "sid": "S-1-5-32-544",
+                    "scope": "DomainLocal",
+                    "builtin": true,
+                    "description": "Administrators have complete and unrestricted access to the computer/domain"
+                },
+                {
+                    "class": "group",
+                    "name": "Users",
+                    "samAccountName": "Users",
+                    "sid": "S-1-5-32-545",
+                    "scope": "DomainLocal",
+                    "builtin": true,
+                    "description": "Users are prevented from making accidental or intentional system-wide changes"
+                }
+            ]
+        },
+        {
+            "name": "Computers",
+            "description": "Default container for upgraded computer accounts"
+        },
+        {
+            "name": "ForeignSecurityPrincipals",
+            "description": "Default container for security identifiers (SIDs) associated with objects from external, trusted domains"
+        },
+        {
+            "name": "Managed Service Accounts",
+            "description": "Default container for managed service accounts"
+        },
+        {
+            "name": "Users",
+            "description": "Default container for upgraded user accounts",
+            "objects": [
+                {
+                    "class": "user",
+                    "name": "Administrator",
+                    "samAccountName": "Administrator",
+                    "rid": 500,
+                    "description": "Built-in account for administering the computer/domain",
+                    "passwordNeverExpires": true
+                },
+                {
+                    "class": "user",
+                    "name": "Guest",
+                    "samAccountName": "Guest",
+                    "rid": 501,
+                    "description": "Built-in account for guest access to the computer/domain",
+                    "disabled": true
+                },
+                {
+                    "class": "user",
+                    "name": "krbtgt",
+                    "samAccountName": "krbtgt",
+                    "rid": 502,
+                    "description": "Key Distribution Center Service Account",
+                    "disabled": true
+                },
+                {
+                    "class": "group",
+                    "name": "Domain Admins",
+                    "samAccountName": "Domain Admins",
+                    "rid": 512,
+                    "scope": "Global",
+                    "description": "Designated administrators of the domain"
+                },
+                {
+                    "class": "group",
+                    "name": "Domain Users",
+                    "samAccountName": "Domain Users",
+                    "rid": 513,
+                    "scope": "Global",
+                    "description": "All domain users"
+                },
+                {
+                    "class": "group",
+                    "name": "Domain Computers",
+                    "samAccountName": "Domain Computers",
+                    "rid": 515,
+                    "scope": "Global",
+                    "description": "All workstations and servers joined to the domain"
+                },
+                {
+                    "class": "group",
+                    "name": "Enterprise Admins",
+                    "samAccountName": "Enterprise Admins",
+                    "rid": 519,
+                    "scope": "Universal",
+                    "description": "Designated administrators of the enterprise"
+                }
+            ]
+        },
+        {
+            "name": "System",
+            "description": "Builtin system settings",
+            "advanced": true
+        }
     ],
     "organizationalUnits": [
-        { "name": "Domain Controllers", "description": "Default container for domain controllers" },
+        {
+            "name": "Domain Controllers",
+            "description": "Default container for domain controllers",
+            "objects": [
+                {
+                    "class": "computer",
+                    "name": "DC01",
+                    "samAccountName": "DC01$",
+                    "rid": 1000,
+                    "dnsHostName": "dc01.corp.contoso.com",
+                    "operatingSystem": "Windows Server 2025 Datacenter",
+                    "operatingSystemVersion": "10.0 (26100)",
+                    "domainController": true
+                },
+                {
+                    "class": "computer",
+                    "name": "DC02",
+                    "samAccountName": "DC02$",
+                    "rid": 1001,
+                    "dnsHostName": "dc02.corp.contoso.com",
+                    "operatingSystem": "Windows Server 2025 Datacenter",
+                    "operatingSystemVersion": "10.0 (26100)",
+                    "domainController": true
+                }
+            ]
+        },
         {
             "name": "Tier 0",
             "description": "The administrators of the domain, their workstations and the accounts of the services of Tier 0",
             "organizationalUnits": [
-                { "name": "Admin Accounts" },
-                { "name": "Service Accounts" },
-                { "name": "Groups" },
-                { "name": "PAW", "description": "Privileged access workstations" }
+                {
+                    "name": "Admin Accounts",
+                    "objects": [
+                        {
+                            "class": "user",
+                            "name": "Alice Martin (T0)",
+                            "samAccountName": "adm-t0-amartin",
+                            "rid": 1101,
+                            "givenName": "Alice",
+                            "surname": "Martin",
+                            "description": "Administrator of Tier 0"
+                        }
+                    ]
+                },
+                {
+                    "name": "Service Accounts"
+                },
+                {
+                    "name": "Groups",
+                    "objects": [
+                        {
+                            "class": "group",
+                            "name": "GG-Tier0-Admins",
+                            "samAccountName": "GG-Tier0-Admins",
+                            "rid": 1102,
+                            "scope": "Global",
+                            "description": "The administrators of Tier 0"
+                        }
+                    ]
+                },
+                {
+                    "name": "PAW",
+                    "description": "Privileged access workstations"
+                }
             ]
         },
         {
             "name": "Servers",
             "description": "The servers of Tier 1",
             "organizationalUnits": [
-                { "name": "File Servers" },
-                { "name": "Application Servers" },
-                { "name": "RDS" },
-                { "name": "SQL Servers" }
+                {
+                    "name": "File Servers",
+                    "objects": [
+                        {
+                            "class": "computer",
+                            "name": "FS01",
+                            "samAccountName": "FS01$",
+                            "rid": 1201,
+                            "dnsHostName": "fs01.corp.contoso.com",
+                            "operatingSystem": "Windows Server 2022 Standard",
+                            "operatingSystemVersion": "10.0 (20348)",
+                            "description": "File server of Paris"
+                        }
+                    ]
+                },
+                {
+                    "name": "Application Servers"
+                },
+                {
+                    "name": "RDS"
+                },
+                {
+                    "name": "SQL Servers"
+                }
             ]
         },
         {
@@ -39,25 +213,165 @@
                 {
                     "name": "Paris",
                     "organizationalUnits": [
-                        { "name": "Workstations", "organizationalUnits": [ { "name": "Laptops" }, { "name": "Pilot" }, { "name": "Kiosks" } ] },
-                        { "name": "Users" },
-                        { "name": "Groups" }
+                        {
+                            "name": "Workstations",
+                            "organizationalUnits": [
+                                {
+                                    "name": "Laptops"
+                                },
+                                {
+                                    "name": "Pilot"
+                                },
+                                {
+                                    "name": "Kiosks"
+                                }
+                            ],
+                            "objects": [
+                                {
+                                    "class": "computer",
+                                    "name": "PAR-WS-001",
+                                    "samAccountName": "PAR-WS-001$",
+                                    "rid": 1321,
+                                    "dnsHostName": "par-ws-001.corp.contoso.com",
+                                    "operatingSystem": "Windows 11 Enterprise",
+                                    "operatingSystemVersion": "10.0 (26100)"
+                                },
+                                {
+                                    "class": "computer",
+                                    "name": "PAR-WS-002",
+                                    "samAccountName": "PAR-WS-002$",
+                                    "rid": 1322,
+                                    "dnsHostName": "par-ws-002.corp.contoso.com",
+                                    "operatingSystem": "Windows 11 Enterprise",
+                                    "operatingSystemVersion": "10.0 (26100)",
+                                    "disabled": true,
+                                    "description": "Broken screen"
+                                }
+                            ]
+                        },
+                        {
+                            "name": "Users",
+                            "objects": [
+                                {
+                                    "class": "user",
+                                    "name": "Alice Martin",
+                                    "samAccountName": "amartin",
+                                    "rid": 1301,
+                                    "givenName": "Alice",
+                                    "surname": "Martin",
+                                    "displayName": "Alice Martin",
+                                    "mail": "alice.martin@contoso.com",
+                                    "userPrincipalName": "amartin@corp.contoso.com",
+                                    "description": "Accounting",
+                                    "memberOf": [
+                                        "CN=GL-Paris-Share-RW,OU=Groups,OU=Paris,OU=Sites,DC=corp,DC=contoso,DC=com"
+                                    ]
+                                },
+                                {
+                                    "class": "user",
+                                    "name": "Bob Durand",
+                                    "samAccountName": "bdurand",
+                                    "rid": 1302,
+                                    "givenName": "Bob",
+                                    "surname": "Durand",
+                                    "displayName": "Bob Durand",
+                                    "mail": "bob.durand@contoso.com",
+                                    "userPrincipalName": "bdurand@corp.contoso.com",
+                                    "description": "Sales",
+                                    "locked": true
+                                },
+                                {
+                                    "class": "user",
+                                    "name": "Claire Petit",
+                                    "samAccountName": "cpetit",
+                                    "rid": 1303,
+                                    "givenName": "Claire",
+                                    "surname": "Petit",
+                                    "displayName": "Claire Petit",
+                                    "userPrincipalName": "cpetit@corp.contoso.com",
+                                    "description": "Left the company",
+                                    "disabled": true
+                                },
+                                {
+                                    "class": "contact",
+                                    "name": "Paul Lambert (supplier)",
+                                    "givenName": "Paul",
+                                    "surname": "Lambert",
+                                    "displayName": "Paul Lambert",
+                                    "mail": "paul.lambert@supplier.example",
+                                    "description": "Maintenance of the printers"
+                                }
+                            ]
+                        },
+                        {
+                            "name": "Groups",
+                            "objects": [
+                                {
+                                    "class": "group",
+                                    "name": "GL-Paris-Share-RW",
+                                    "samAccountName": "GL-Paris-Share-RW",
+                                    "rid": 1311,
+                                    "scope": "DomainLocal",
+                                    "description": "Read and write on the share of Paris"
+                                },
+                                {
+                                    "class": "group",
+                                    "name": "Paris - All",
+                                    "samAccountName": "Paris-All",
+                                    "rid": 1312,
+                                    "scope": "Universal",
+                                    "security": false,
+                                    "mail": "paris@contoso.com",
+                                    "description": "Everyone in Paris"
+                                }
+                            ]
+                        }
                     ]
                 },
                 {
                     "name": "Lyon",
                     "organizationalUnits": [
-                        { "name": "Workstations", "organizationalUnits": [ { "name": "Laptops" } ] },
-                        { "name": "Users" },
-                        { "name": "Groups" }
+                        {
+                            "name": "Workstations",
+                            "organizationalUnits": [
+                                {
+                                    "name": "Laptops"
+                                }
+                            ]
+                        },
+                        {
+                            "name": "Users"
+                        },
+                        {
+                            "name": "Groups"
+                        }
                     ]
                 }
             ]
         },
-        { "name": "Staging", "description": "New computers, before they are moved" },
+        {
+            "name": "Staging",
+            "description": "New computers, before they are moved",
+            "objects": [
+                {
+                    "class": "computer",
+                    "name": "NEW-WS-1234",
+                    "samAccountName": "NEW-WS-1234$",
+                    "rid": 1401,
+                    "operatingSystem": "Windows 11 Enterprise"
+                }
+            ]
+        },
         {
             "name": "Disabled Objects",
-            "organizationalUnits": [ { "name": "Computers" }, { "name": "Users" } ]
+            "organizationalUnits": [
+                {
+                    "name": "Computers"
+                },
+                {
+                    "name": "Users"
+                }
+            ]
         }
     ]
 }

@@ -11,6 +11,7 @@ journal d'audit, la source d'événements) acceptent `-WhatIf` et `-Confirm`.
 |---|---|
 | [`Get-OADUCDirectory`](commands/get-oaducdirectory.md) `[-Server] [-Credential] [-UseSsl] [-Port]` | lit le domaine en LDAP, comme le montre Utilisateurs et ordinateurs Active Directory : ses unités d'organisation, ses conteneurs et son domaine intégré (Builtin), les droits du compte, et la configuration du domaine |
 | [`Import-OADUCDirectory`](commands/import-oaducdirectory.md) `-Path` | lit un domaine depuis une description JSON (hors ligne, démonstrations, tests) |
+| [`Get-OADUCObject`](commands/get-oaducobject.md) `[-Container] [-Type] [-Advanced] [-Directory] [-Server] [-Credential] [-UseSsl]` | donne les objets d'un conteneur, comme la liste d'Utilisateurs et ordinateurs Active Directory : ses utilisateurs, groupes, ordinateurs, contacts et autres objets, sur un niveau, lus quand la commande s'exécute |
 
 Sans `-Server`, le domaine est lu sur son émulateur PDC, là où la configuration du domaine est
 écrite. Sous Linux, prenez d'abord un ticket Kerberos (`kinit`).
@@ -18,6 +19,8 @@ Sans `-Server`, le domaine est lu sur son émulateur PDC, là où la configurati
 ```powershell
 $Directory = Get-OADUCDirectory -Server dc.hardenbox.labo
 $Directory.Domain.Children | Format-Table Name, Kind, DistinguishedName
+Get-OADUCObject -Directory $Directory -Container "CN=Users,$($Directory.Domain.DistinguishedName)"
+$Directory.GetContainers() | Get-OADUCObject -Directory $Directory -Type Computer | Format-Table Name, OperatingSystem, IsDisabled
 ```
 
 ## La configuration
@@ -92,6 +95,11 @@ Register-OADUCAddOn -Name 'OADUC.Contoso' -Contract 1 -BeforeChange {
 | `OADUCDirectory` | `Import-OADUCDirectory` | `DomainName`, `NetBiosName`, `Domain`, `Source`, `IsReadOnly`, `Account`, `IsDomainAdministrator`, `AuditTier` |
 | `OADUCLdapDirectory` | `Get-OADUCDirectory` | celles de `OADUCDirectory`, et `Server`, `ServerType`, `ServerVersion`, `PdcEmulator` |
 | `OADUCContainer` | `.Domain`, `.Children` | `Name`, `DistinguishedName`, `Kind`, `Description`, `IsAdvanced`, `CreatableClasses`, `Children`, `Parent` |
+| `OADUCObject` | `Get-OADUCObject`, `.GetObjects()` | `Name`, `DistinguishedName`, `ObjectClass`, `Description`, `ObjectGuid`, `ObjectSid`, `WhenCreated`, `WhenChanged`, `IsAdvanced` |
+| `OADUCUser` | `Get-OADUCObject` | celles de `OADUCObject`, et `SamAccountName`, `UserPrincipalName`, `DisplayName`, `GivenName`, `Surname`, `Mail`, `IsDisabled`, `PasswordNeverExpires`, `LockoutTime`, `LastLogon`, `PasswordLastSet`, `AccountExpires`, `MemberOf` |
+| `OADUCGroup` | `Get-OADUCObject` | celles de `OADUCObject`, et `SamAccountName`, `Scope` (`DomainLocal`, `Global`, `Universal`), `IsSecurity`, `IsBuiltin`, `Mail`, `ManagedBy`, `MemberOf` |
+| `OADUCComputer` | `Get-OADUCObject` | celles de `OADUCObject`, et `SamAccountName`, `DnsHostName`, `OperatingSystem`, `OperatingSystemVersion`, `IsDisabled`, `IsDomainController`, `IsReadOnlyDomainController`, `LastLogon`, `MemberOf` |
+| `OADUCContact` | `Get-OADUCObject` | celles de `OADUCObject`, et `DisplayName`, `GivenName`, `Surname`, `Mail`, `MemberOf` |
 | `OADUC.AuditEntry` | `Get-OADUCAuditLog` | `Time`, `Domain`, `Server`, `Account`, `Computer`, `Action`, `Target`, `ObjectClass`, `ObjectName`, `Tier`, `Details`, `Check` |
 | `OADUC.AuditShareFolder` | `Initialize-OADUCAuditShare` | `Path`, `Writers`, `Readers`, `Sddl` |
 | `OADUC.AuditImport` | `Import-OADUCAuditLog` | `File`, `Tier`, `Account`, `Computer`, `Changes` |

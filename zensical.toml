@@ -50,6 +50,7 @@ nav = [
       "reference/commands/get-oaducconfiguration.md",
       "reference/commands/get-oaducdirectory.md",
       "reference/commands/get-oaducinterfacelanguage.md",
+      "reference/commands/get-oaducobject.md",
       "reference/commands/import-oaducauditlog.md",
       "reference/commands/import-oaducdirectory.md",
       "reference/commands/initialize-oaducauditshare.md",

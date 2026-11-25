@@ -1,8 +1,10 @@
 <#
     The directory of a domain as the consoles of OADUC show it: the domain and its containers (the
     organizational units, the containers such as CN=Users, the builtin domain), as Active Directory
-    Users and Computers shows them. OADUCDirectory holds it in memory (a sample, the tests);
-    OADUCLdapDirectory reads it over LDAP from a domain controller and writes its changes there.
+    Users and Computers shows them, and the objects of a container (users, groups, computers,
+    contacts...), read when the container is opened. OADUCDirectory holds it in memory (a sample,
+    the tests); OADUCLdapDirectory reads it over LDAP from a domain controller and writes its
+    changes there.
 
     A change goes through AssertWritable: refused for a directory read only, and asked first to the
     add-ons (BeforeChange, for a domain only) before anything is written.
@@ -39,6 +41,114 @@ class OADUCContainer {
     }
 
     [string] ToString() { return $this.Name }
+}
+
+# An object of a container, as the list of Active Directory Users and Computers shows it: a user,
+# a group, a computer, a contact, or another object (a printer, a shared folder...). ObjectClass is
+# its most specific class (user, inetOrgPerson, computer, group, contact,
+# msDS-GroupManagedServiceAccount...); the subclasses hold what each kind has.
+class OADUCObject {
+    [string]$Name
+    [string]$DistinguishedName
+    [string]$ObjectClass
+    [string]$Description
+    [string]$ObjectGuid
+    # The SID of a security principal (user, group, computer); empty otherwise
+    [string]$ObjectSid
+    [Nullable[datetime]]$WhenCreated
+    [Nullable[datetime]]$WhenChanged
+    # Shown only in the advanced view (showInAdvancedViewOnly)
+    [bool]$IsAdvanced
+
+    # The container the object is in.
+    [string] GetParentDistinguishedName() {
+        $Match = [regex]::Match($this.DistinguishedName, '(?<!\\),')
+        if ($Match.Success) { return $this.DistinguishedName.Substring($Match.Index + 1) }
+        return $null
+    }
+
+    [string] ToString() { return $this.Name }
+}
+
+# A user (user, inetOrgPerson).
+class OADUCUser : OADUCObject {
+    [string]$SamAccountName
+    [string]$UserPrincipalName
+    [string]$DisplayName
+    [string]$GivenName
+    [string]$Surname
+    [string]$Mail
+    [int]$UserAccountControl
+    # ACCOUNTDISABLE (0x2)
+    [bool]$IsDisabled
+    # DONT_EXPIRE_PASSWORD (0x10000)
+    [bool]$PasswordNeverExpires
+    # When the account was locked out (lockoutTime); $null when it is not. The domain unlocks it
+    # after its lockout duration.
+    [Nullable[datetime]]$LockoutTime
+    # lastLogonTimestamp: replicated, up to two weeks behind the last logon
+    [Nullable[datetime]]$LastLogon
+    [Nullable[datetime]]$PasswordLastSet
+    # $null: never
+    [Nullable[datetime]]$AccountExpires
+    [int]$PrimaryGroupId
+    # The DNs of its groups, but its primary group (memberOf)
+    [string[]]$MemberOf = @()
+}
+
+# A computer (computer, and the managed service accounts, which are computers too).
+class OADUCComputer : OADUCObject {
+    [string]$SamAccountName
+    [string]$DnsHostName
+    [string]$OperatingSystem
+    [string]$OperatingSystemVersion
+    [int]$UserAccountControl
+    [bool]$IsDisabled
+    # SERVER_TRUST_ACCOUNT (0x2000): a domain controller
+    [bool]$IsDomainController
+    # PARTIAL_SECRETS_ACCOUNT (0x4000000): a read-only domain controller
+    [bool]$IsReadOnlyDomainController
+    [Nullable[datetime]]$LastLogon
+    [int]$PrimaryGroupId
+    [string[]]$MemberOf = @()
+}
+
+enum OADUCGroupScope {
+    DomainLocal
+    Global
+    Universal
+}
+
+# A group: its scope and its type from groupType.
+class OADUCGroup : OADUCObject {
+    [string]$SamAccountName
+    [int]$GroupType
+    [OADUCGroupScope]$Scope
+    # A security group; a distribution group otherwise
+    [bool]$IsSecurity
+    # Created by the system (0x1): the groups of the builtin domain
+    [bool]$IsBuiltin
+    [string]$Mail
+    [string]$ManagedBy
+    [string[]]$MemberOf = @()
+
+    # Scope and type from groupType ([MS-ADTS] 2.2.12): 0x2 global, 0x4 domain local, 0x8
+    # universal, 0x80000000 security.
+    [void] SetGroupType([int]$Value) {
+        $this.GroupType = $Value
+        $this.IsBuiltin = ($Value -band 0x1) -ne 0
+        $this.IsSecurity = ($Value -band 0x80000000) -ne 0
+        $this.Scope = if ($Value -band 0x8) { [OADUCGroupScope]::Universal } elseif ($Value -band 0x2) { [OADUCGroupScope]::Global } else { [OADUCGroupScope]::DomainLocal }
+    }
+}
+
+# A contact: a person with no account.
+class OADUCContact : OADUCObject {
+    [string]$DisplayName
+    [string]$GivenName
+    [string]$Surname
+    [string]$Mail
+    [string[]]$MemberOf = @()
 }
 
 class OADUCDirectory {
@@ -83,6 +193,27 @@ class OADUCDirectory {
             foreach ($Child in $Container.Children) { $Stack.Push($Child) }
         }
         return $null
+    }
+
+    # The objects of a container: its users, groups, computers, contacts and other objects, not the
+    # containers the tree shows (organizational units, containers, the builtin domain); those of
+    # the advanced view with -Advanced. Read each time: the domain is not kept in memory.
+    [OADUCObject[]] GetObjects([string]$ContainerDistinguishedName, [bool]$Advanced) {
+        if ([string]::IsNullOrWhiteSpace($ContainerDistinguishedName)) { throw 'The container is required.' }
+        # By name, as the list of Active Directory Users and Computers.
+        $Objects = [System.Collections.Generic.List[OADUCObject]]::new([OADUCObject[]]@($this.LoadObjects($ContainerDistinguishedName, $Advanced)))
+        $Objects.Sort([System.Comparison[OADUCObject]] { param($a, $b) [string]::Compare($a.Name, $b.Name, $true) })
+        return $Objects.ToArray()
+    }
+
+    # Adds an object in memory, in its container (a sample, the tests).
+    [OADUCObject] AddObject([OADUCObject]$Object) {
+        $Parent = $Object.GetParentDistinguishedName()
+        if (-not $Parent) { throw "$($Object.DistinguishedName) has no container." }
+        if ($null -eq $this.MemoryObjects) { $this.MemoryObjects = [System.Collections.Generic.Dictionary[string, System.Collections.Generic.List[OADUCObject]]]::new([System.StringComparer]::OrdinalIgnoreCase) }
+        if (-not $this.MemoryObjects.ContainsKey($Parent)) { $this.MemoryObjects[$Parent] = [System.Collections.Generic.List[OADUCObject]]::new() }
+        $this.MemoryObjects[$Parent].Add($Object)
+        return $Object
     }
 
     # Every container of the domain, the domain first, each parent before its children.
@@ -173,6 +304,15 @@ class OADUCDirectory {
 
     hidden [byte[]]$ConfigurationBytes
     hidden [byte[]] LoadConfigurationFile() { return $this.ConfigurationBytes }
+
+    # The objects in memory, by the DN of their container.
+    hidden [System.Collections.Generic.Dictionary[string, System.Collections.Generic.List[OADUCObject]]]$MemoryObjects
+    hidden [OADUCObject[]] LoadObjects([string]$ContainerDistinguishedName, [bool]$Advanced) {
+        if ($null -eq $this.MemoryObjects -or -not $this.MemoryObjects.ContainsKey($ContainerDistinguishedName)) { return [OADUCObject[]]@() }
+        $Shown = [System.Collections.Generic.List[OADUCObject]]::new()
+        foreach ($Object in $this.MemoryObjects[$ContainerDistinguishedName]) { if ($Advanced -or -not $Object.IsAdvanced) { $Shown.Add($Object) } }
+        return $Shown.ToArray()
+    }
     hidden [void] SaveConfigurationFile([byte[]]$Bytes) { $this.ConfigurationBytes = if ($Bytes -and $Bytes.Length) { $Bytes } else { $null } }
 }
 
@@ -219,6 +359,11 @@ class OADUCLdapDirectory : OADUCDirectory {
     # The configuration of the domain in the SYSVOL share of the domain controller.
     [string] GetConfigurationPath() {
         return "\\$($this.Server)\SYSVOL\$($this.DomainName)\OADUC\Configuration.psd1"
+    }
+
+    # The objects of a container, read from the domain controller (one level, paged).
+    hidden [OADUCObject[]] LoadObjects([string]$ContainerDistinguishedName, [bool]$Advanced) {
+        return [OADUCObject[]]@(Read-OADUCContainerObject -Directory $this -Container $ContainerDistinguishedName -Advanced:$Advanced)
     }
 
     hidden [byte[]] LoadConfigurationFile() {
