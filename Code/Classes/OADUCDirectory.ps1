@@ -151,6 +151,64 @@ class OADUCContact : OADUCObject {
     [string[]]$MemberOf = @()
 }
 
+# A field of a page of the properties of an object: its label (the English text, translated by
+# the window) and its value; an option of the account is a check box of dsa.msc (IsFlag).
+class OADUCPropertyField {
+    [string]$Label
+    [string]$Value
+    [bool]$IsFlag
+    [bool]$Checked
+
+    [string] ToString() { return "$($this.Label): $($this.Value)" }
+}
+
+# An object a page lists (the members of a group, the groups of an object, the direct reports):
+# its name and folder from its DN; the primary group of an account is marked.
+class OADUCPropertyItem {
+    [string]$Name
+    [string]$Folder
+    [string]$DistinguishedName
+    [bool]$IsPrimary
+
+    [string] ToString() { return $this.Name }
+}
+
+# A page of the properties of an object, as a tab of its properties in dsa.msc: General, Account,
+# Member Of... (the English name, translated by the window); its fields, or the objects it lists.
+class OADUCPropertyPage {
+    [string]$Name
+    [System.Collections.Generic.List[OADUCPropertyField]]$Fields
+    [System.Collections.Generic.List[OADUCPropertyItem]]$Items
+    # A page that lists objects (Members, Member Of...), even when it lists none
+    [bool]$IsList
+
+    OADUCPropertyPage([string]$Name) {
+        $this.Name = $Name
+        $this.Fields = [System.Collections.Generic.List[OADUCPropertyField]]::new()
+        $this.Items = [System.Collections.Generic.List[OADUCPropertyItem]]::new()
+    }
+
+    [string] ToString() { return $this.Name }
+}
+
+# The properties of an object, as dsa.msc shows them: its pages, and every attribute read
+# (Attributes: the values of each, by its name whatever its case; objectGUID and objectSid as
+# their text).
+class OADUCPropertySheet {
+    [string]$Name
+    [string]$DistinguishedName
+    [string]$ObjectClass
+    [System.Collections.Generic.Dictionary[string, object[]]]$Attributes
+    [OADUCPropertyPage[]]$Pages = @()
+
+    [OADUCPropertyPage] GetPage([string]$Name) {
+        foreach ($Page in $this.Pages) { if ($Page.Name -eq $Name) { return $Page } }
+        return $null
+    }
+
+    [string] ToString() { return $this.Name }
+}
+
 class OADUCDirectory {
     [string]$DomainName
     # NetBIOS name of the domain (CORP): the account is DOMAIN\user; empty when not read
@@ -204,6 +262,19 @@ class OADUCDirectory {
         $Objects = [System.Collections.Generic.List[OADUCObject]]::new([OADUCObject[]]@($this.LoadObjects($ContainerDistinguishedName, $Advanced)))
         $Objects.Sort([System.Comparison[OADUCObject]] { param($a, $b) [string]::Compare($a.Name, $b.Name, $true) })
         return $Objects.ToArray()
+    }
+
+    # The attributes of an object or a container, read when its properties are shown: the values
+    # of each attribute by its name, whatever its case (objectGUID and objectSid as their text).
+    [System.Collections.Generic.Dictionary[string, object[]]] ReadAttributes([string]$DistinguishedName) {
+        if ([string]::IsNullOrWhiteSpace($DistinguishedName)) { throw 'The object is required.' }
+        return $this.LoadAttributes($DistinguishedName)
+    }
+
+    # The DN of the object of a SID ($null when not found): the primary group of an account.
+    [string] FindDistinguishedNameBySid([string]$Sid) {
+        if ([string]::IsNullOrWhiteSpace($Sid)) { return $null }
+        return $this.LoadDistinguishedNameBySid($Sid)
     }
 
     # The containers of the advanced view (CN=System and what is in it, LostAndFound...), added
@@ -328,6 +399,63 @@ class OADUCDirectory {
     hidden [byte[]]$ConfigurationBytes
     hidden [byte[]] LoadConfigurationFile() { return $this.ConfigurationBytes }
 
+    # The attributes of an object in memory, from its properties (a sample, the tests): those a
+    # domain controller would give for them; its members from the memberOf of the other objects.
+    hidden [System.Collections.Generic.Dictionary[string, object[]]] LoadAttributes([string]$DistinguishedName) {
+        $Values = [System.Collections.Generic.Dictionary[string, object[]]]::new([System.StringComparer]::OrdinalIgnoreCase)
+        $Item = $this.FindContainer($DistinguishedName)
+        if (-not $Item -and $null -ne $this.MemoryObjects) {
+            foreach ($List in $this.MemoryObjects.Values) {
+                foreach ($Object in $List) { if ([string]::Equals($Object.DistinguishedName, $DistinguishedName, [System.StringComparison]::OrdinalIgnoreCase)) { $Item = $Object } }
+            }
+        }
+        if (-not $Item) { throw "$DistinguishedName is not in the directory." }
+        $Values['distinguishedName'] = [object[]]@($DistinguishedName)
+        $Values['name'] = [object[]]@($Item.Name)
+        if ($Item.Description) { $Values['description'] = [object[]]@($Item.Description) }
+        if ($Item -is [OADUCContainer]) {
+            $Class = switch ($Item.Kind) { 'Domain' { 'domainDNS' } 'OrganizationalUnit' { 'organizationalUnit' } 'Builtin' { 'builtinDomain' } default { 'container' } }
+            $Values['objectClass'] = [object[]]@('top', $Class)
+            return $Values
+        }
+        $Values['objectClass'] = [object[]]@('top', $Item.ObjectClass)
+        if ($Item.ObjectGuid) { $Values['objectGUID'] = [object[]]@($Item.ObjectGuid) }
+        if ($Item.ObjectSid) { $Values['objectSid'] = [object[]]@($Item.ObjectSid) }
+        foreach ($Pair in @(
+                @('SamAccountName', 'sAMAccountName'), @('UserPrincipalName', 'userPrincipalName'), @('DisplayName', 'displayName'), @('GivenName', 'givenName'),
+                @('Surname', 'sn'), @('Mail', 'mail'), @('DnsHostName', 'dNSHostName'), @('OperatingSystem', 'operatingSystem'),
+                @('OperatingSystemVersion', 'operatingSystemVersion'), @('ManagedBy', 'managedBy'))) {
+            $Property = $Item.PSObject.Properties[$Pair[0]]
+            if ($Property -and $Property.Value) { $Values[$Pair[1]] = [object[]]@("$($Property.Value)") }
+        }
+        if ($Item.PSObject.Properties['UserAccountControl']) { $Values['userAccountControl'] = [object[]]@("$($Item.UserAccountControl)") }
+        if ($Item.PSObject.Properties['PrimaryGroupId'] -and $Item.PrimaryGroupId) { $Values['primaryGroupID'] = [object[]]@("$($Item.PrimaryGroupId)") }
+        if ($Item -is [OADUCGroup]) { $Values['groupType'] = [object[]]@("$($Item.GroupType)") }
+        if ($Item.PSObject.Properties['LockoutTime'] -and $Item.LockoutTime) { $Values['lockoutTime'] = [object[]]@("$($Item.LockoutTime.ToFileTimeUtc())") }
+        if ($Item.PSObject.Properties['MemberOf'] -and $Item.MemberOf.Count) { $Values['memberOf'] = [object[]]@($Item.MemberOf) }
+        if ($Item -is [OADUCGroup] -and $null -ne $this.MemoryObjects) {
+            $Members = [System.Collections.Generic.List[object]]::new()
+            foreach ($List in $this.MemoryObjects.Values) {
+                foreach ($Object in $List) {
+                    if (-not $Object.PSObject.Properties['MemberOf']) { continue }
+                    foreach ($Group in $Object.MemberOf) {
+                        if ([string]::Equals($Group, $DistinguishedName, [System.StringComparison]::OrdinalIgnoreCase)) { $Members.Add($Object.DistinguishedName); break }
+                    }
+                }
+            }
+            if ($Members.Count) { $Values['member'] = $Members.ToArray() }
+        }
+        return $Values
+    }
+
+    hidden [string] LoadDistinguishedNameBySid([string]$Sid) {
+        if ($null -eq $this.MemoryObjects) { return $null }
+        foreach ($List in $this.MemoryObjects.Values) {
+            foreach ($Object in $List) { if ($Object.ObjectSid -eq $Sid) { return $Object.DistinguishedName } }
+        }
+        return $null
+    }
+
     # The objects in memory found in a container and below.
     hidden [OADUCObject[]] SearchObjects([string]$SearchBase, [string]$Text, [string[]]$Type, [bool]$Advanced, [int]$First) {
         $Found = [System.Collections.Generic.List[OADUCObject]]::new()
@@ -406,6 +534,15 @@ class OADUCLdapDirectory : OADUCDirectory {
     # The containers of the advanced view, read from the domain controller.
     hidden [void] LoadAdvancedContainers() {
         Read-OADUCAdvancedContainer -Directory $this
+    }
+
+    # The attributes of an object, read from the domain controller (one base search).
+    hidden [System.Collections.Generic.Dictionary[string, object[]]] LoadAttributes([string]$DistinguishedName) {
+        return Read-OADUCObjectAttribute -Directory $this -DistinguishedName $DistinguishedName
+    }
+
+    hidden [string] LoadDistinguishedNameBySid([string]$Sid) {
+        return Find-OADUCLdapSid -Directory $this -Sid $Sid
     }
 
     # The objects found in a container and below, read from the domain controller.

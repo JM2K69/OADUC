@@ -143,6 +143,17 @@ $(Get-OADUCWindowResourceXaml)
                         <TextBlock Name='objectEmptyTextBlock' Margin='16' TextWrapping='Wrap' Foreground='{DynamicResource SecondaryTextBrush}'/>
                         <DataGrid Name='objectGrid' IsReadOnly='True' CanUserSortColumns='True' CanUserResizeColumns='True'
                                   GridLinesVisibility='Horizontal' HeadersVisibility='Column' SelectionMode='Extended' RowHeight='28' FontSize='12'>
+                            <!-- The properties of the object selected; the folder of an object found by a search -->
+                            <DataGrid.ContextMenu>
+                                <ContextMenu Name='objectContextMenu'>
+                                    <MenuItem Name='objectPropertiesMenuItem' Header='Properties'>
+                                        <MenuItem.Icon><PathIcon Data='{StaticResource Icon.info}'/></MenuItem.Icon>
+                                    </MenuItem>
+                                    <MenuItem Name='objectOpenFolderMenuItem' Header='Open the folder'>
+                                        <MenuItem.Icon><PathIcon Data='{StaticResource Icon.folder}'/></MenuItem.Icon>
+                                    </MenuItem>
+                                </ContextMenu>
+                            </DataGrid.ContextMenu>
                             <DataGrid.Columns>
                                 <DataGridTemplateColumn Header='Name' Width='2*' SortMemberPath='Name'>
                                     <DataGridTemplateColumn.CellTemplate>

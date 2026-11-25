@@ -22,6 +22,19 @@ InModuleScope -ModuleName OADUC {
             foreach ($Texts in $script:OADUCAuditCheckText.Values) { foreach ($Key in $Texts) { [void]$Keys.Add($Key) } }
             foreach ($Key in $script:OADUCObjectClassText.Values) { [void]$Keys.Add($Key) }
             [void]$Keys.Add('Unassigned')
+            # The names of the pages of the properties and the labels of their fields, translated by
+            # the window, and the words of the values the pages give by a value.
+            foreach ($Class in 'user', 'contact', 'group', 'computer', 'organizationalUnit', 'container') {
+                $Attributes = [System.Collections.Generic.Dictionary[string, object[]]]::new([System.StringComparer]::OrdinalIgnoreCase)
+                $Attributes['objectClass'] = [object[]]@('top', $Class)
+                foreach ($Page in New-OADUCPropertyPage -Attributes $Attributes -DomainName 'corp.contoso.com') {
+                    [void]$Keys.Add($Page.Name)
+                    foreach ($Field in $Page.Fields) { [void]$Keys.Add($Field.Label) }
+                }
+            }
+            foreach ($Key in 'Attributes', 'Global', 'Domain Local', 'Universal', 'Security', 'Distribution', 'Workstation or server', 'Domain controller', 'Read-only domain controller') {
+                [void]$Keys.Add($Key)
+            }
         }
         AfterAll { $null = Set-OADUCLanguage -Language 'en-US' }
 
@@ -30,6 +43,7 @@ InModuleScope -ModuleName OADUC {
             $Keys | Should -Contain 'Choose a console' -Because 'a text of Get-OADUCText'
             $Keys | Should -Contain 'Export to CSV...' -Because 'a text of the XAML'
             $Keys | Should -Contain 'Light mode' -Because 'a text an if gives'
+            $Keys | Should -Contain 'Account is disabled' -Because 'a label of a page of the properties'
         }
 
         It 'Has a translation of every text in <Language>' -ForEach $Languages {
@@ -51,7 +65,7 @@ InModuleScope -ModuleName OADUC {
 
         It 'Parses the windows once translated in <Language>' -ForEach $Languages {
             $null = Set-OADUCLanguage -Language $Language
-            foreach ($Xaml in (Get-OADUCLauncherWindowXaml), (Get-OADUCAuditLogWindowXaml), (Get-OADUCUsersWindowXaml)) {
+            foreach ($Xaml in (Get-OADUCLauncherWindowXaml), (Get-OADUCAuditLogWindowXaml), (Get-OADUCUsersWindowXaml), (Get-OADUCPropertiesWindowXaml)) {
                 { [xml](ConvertTo-OADUCLocalizedXaml -Xaml $Xaml) } | Should -Not -Throw
             }
         }

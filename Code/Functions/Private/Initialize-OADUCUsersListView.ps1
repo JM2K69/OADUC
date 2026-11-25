@@ -3,8 +3,8 @@
     the objects of the selected container (New-OADUCObjectRow), its name and DN above them, their
     number. The objects are read once the window drew the selection (posted): a domain controller
     far away does not hold the click; a reading another selection made useless is left.
-    A double-click on a container opens it; on an object found by a search (the search view), its
-    container, the object selected.
+    A double-click on a container opens it; on an object, the window of its properties (the
+    properties view).
 #>
 
 function Initialize-OADUCUsersListView {
@@ -75,15 +75,11 @@ function Initialize-OADUCUsersListView {
         }
     }
 
-    # A double-click on a container opens it in the tree; on an object found by a search, its
-    # container, the object selected once listed.
+    # A double-click on a container opens it in the tree; on an object, its properties.
     $objectGrid.add_DoubleTapped({
             $row = $objectGrid.SelectedItem
             if ($row -isnot [AvaloniaObjectRow]) { return }
             if ($row.IsContainer) { Open-ConsoleContainer -DistinguishedName $row.Item.DistinguishedName; return }
-            if ($console.Mode -eq 'Search') {
-                $console.SelectAfterRead = $row.Item.DistinguishedName
-                Open-ConsoleContainer -DistinguishedName $row.Item.GetParentDistinguishedName()
-            }
+            Show-ConsolePropertySheet -Row $row
         })
 }

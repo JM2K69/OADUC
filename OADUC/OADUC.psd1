@@ -72,11 +72,12 @@ PowerShellVersion = '7.4'
 FunctionsToExport = 'Find-OADUCObject', 'Get-OADUCAddOnConfiguration', 
                'Get-OADUCAuditLog', 'Get-OADUCConfiguration', 'Get-OADUCDirectory', 
                'Get-OADUCInterfaceLanguage', 'Get-OADUCObject', 
-               'Import-OADUCAuditLog', 'Import-OADUCDirectory', 
-               'Initialize-OADUCAuditShare', 'Invoke-OADUCAuditRetention', 
-               'Register-OADUCAddOn', 'Register-OADUCEventSource', 
-               'Save-OADUCAddOnConfiguration', 'Show-OADUCAuditLog', 
-               'Show-OADUCUsersAndComputers', 'Start-OADUC', 'Test-OADUCUpdate'
+               'Get-OADUCObjectProperty', 'Import-OADUCAuditLog', 
+               'Import-OADUCDirectory', 'Initialize-OADUCAuditShare', 
+               'Invoke-OADUCAuditRetention', 'Register-OADUCAddOn', 
+               'Register-OADUCEventSource', 'Save-OADUCAddOnConfiguration', 
+               'Show-OADUCAuditLog', 'Show-OADUCUsersAndComputers', 'Start-OADUC', 
+               'Test-OADUCUpdate'
 
 # Cmdlets to export from this module, for best performance, do not use wildcards and do not delete the entry, use an empty array if there are no cmdlets to export.
 CmdletsToExport = @()

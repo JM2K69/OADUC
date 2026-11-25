@@ -297,6 +297,18 @@ InModuleScope -ModuleName OADUC {
                 param($Ui)
                 Invoke-UiLoop -Until { $Ui.Console.Reading -and $Ui.Console.Reading.Done }
             }
+            # The controls of a page of a window of the properties: the grid of its fields, its list.
+            function Get-TestPageControl {
+                param($Tab)
+                @($Tab.Content.Content.Children)
+            }
+            function Send-TestKey {
+                param($Control, [Avalonia.Input.Key]$Key)
+                $KeyEvent = [Avalonia.Input.KeyEventArgs]::new()
+                $KeyEvent.RoutedEvent = [Avalonia.Input.InputElement]::KeyDownEvent
+                $KeyEvent.Key = $Key
+                $Control.RaiseEvent($KeyEvent)
+            }
         }
 
         It 'Shows the tree of the domain, the domain selected and open, the containers of the advanced view hidden' {
@@ -524,7 +536,7 @@ InModuleScope -ModuleName OADUC {
             }
         }
 
-        It 'Opens the container of an object found with a double-click, the object selected' {
+        It 'Opens the container of an object found with Open the folder, the object selected; a double-click shows its properties' {
             $Directory = Import-OADUCDirectory -Path $SamplePath
             Start-OADUCUsersWindow -Directory $Directory -OnShown {
                 param($Ui)
@@ -534,11 +546,101 @@ InModuleScope -ModuleName OADUC {
                 Invoke-UiLoop -Until { $Ui.Console.Search -and $Ui.Console.Search.Done }
                 $Ui.objectGrid.SelectedItem = @($Ui.objectGrid.ItemsSource)[0]
                 $Ui.objectGrid.RaiseEvent([Avalonia.Input.TappedEventArgs]::new([Avalonia.Input.Gestures]::DoubleTappedEvent, $null))
+                $Ui.Console.PropertyWindows.Count | Should -Be 1
+                $Ui.Console.PropertyWindows[0].Title | Should -Be 'Properties of Bob Durand'
+                $Ui.Console.Mode | Should -Be 'Search' -Because 'the search stays'
+                Invoke-Click $Ui.objectOpenFolderMenuItem
                 Wait-ObjectList $Ui
                 $Ui.Console.Mode | Should -Be 'Container'
                 $Ui.containerPathTextBlock.Text | Should -Be $Paris
                 $Ui.objectGrid.SelectedItem.Name | Should -Be 'Bob Durand'
             }
+        }
+
+        It 'Opens the properties of an object with a double-click: its pages on the left, its fields, its options, its groups' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            Start-OADUCUsersWindow -Directory $Directory -OnShown {
+                param($Ui)
+                & $Ui.OpenContainer $Paris
+                Wait-ObjectList $Ui
+                $Ui.objectGrid.SelectedItem = @($Ui.objectGrid.ItemsSource | Where-Object Name -EQ 'Alice Martin')[0]
+                $Ui.objectGrid.RaiseEvent([Avalonia.Input.TappedEventArgs]::new([Avalonia.Input.Gestures]::DoubleTappedEvent, $null))
+                $Ui.Console.Mode | Should -Be 'Container' -Because 'an object is not a container to open'
+                $Ui.Console.PropertyWindows.Count | Should -Be 1
+                $Properties = $Ui.Console.PropertyWindows[0]
+                $Properties.Title | Should -Be 'Properties of Alice Martin'
+                $Properties.Owner | Should -Be $Ui.Window -Because 'it closes with the console'
+                $Properties.Icon | Should -Not -BeNullOrEmpty
+                (Get-OADUCAvaloniaControl $Properties 'propertiesNameTextBlock').Text | Should -Be 'Alice Martin'
+                (Get-OADUCAvaloniaControl $Properties 'propertiesTypeTextBlock').Text | Should -Be 'User'
+                $Tabs = Get-OADUCAvaloniaControl $Properties 'propertyTabs'
+                $Tabs.TabStripPlacement | Should -Be ([Avalonia.Controls.Dock]::Left) -Because 'the pages of an account would wrap on several rows above'
+                @($Tabs.Items.Header) | Should -Be @('General', 'Address', 'Account', 'Profile', 'Telephones', 'Organization', 'Member Of', 'Object')
+                $Tabs.SelectedIndex | Should -Be 0
+                $Fields = (Get-TestPageControl $Tabs.Items[0])[0]
+                @($Fields.Children | Where-Object { $_ -is [Avalonia.Controls.TextBlock] -and $_ -isnot [Avalonia.Controls.SelectableTextBlock] } | ForEach-Object Text) | Should -Contain 'First name:'
+                @($Fields.Children | Where-Object { $_ -is [Avalonia.Controls.SelectableTextBlock] } | ForEach-Object Text) | Should -Contain 'alice.martin@contoso.com'
+                $Options = @((Get-TestPageControl $Tabs.Items[2])[0].Children | Where-Object { $_ -is [Avalonia.Controls.CheckBox] })
+                $Options.Count | Should -Be 8
+                @($Options | Where-Object { -not $_.IsHitTestVisible }).Count | Should -Be 8 -Because 'read only'
+                $MemberOf = Get-TestPageControl $Tabs.Items[6]
+                $MemberOf[0] | Should -BeOfType ([Avalonia.Controls.DataGrid])
+                @($MemberOf[0].ItemsSource.Name) | Should -Be @('Domain Users', 'GL-Paris-Share-RW')
+                @($MemberOf[0].Columns.Header) | Should -Be @('Name', 'Folder')
+                $MemberOf[1].Text | Should -Be 'Primary group: Domain Users'
+                $Tabs.SelectedIndex = 6
+                Invoke-UiLoop -TimeoutMilliseconds 200
+
+                # Properties in the menu of the list opens another; Escape and Close close them.
+                Invoke-Click $Ui.objectPropertiesMenuItem
+                $Ui.Console.PropertyWindows.Count | Should -Be 2
+                Send-TestKey $Properties ([Avalonia.Input.Key]::Escape)
+                Invoke-UiLoop -Until { $Ui.Console.PropertyWindows.Count -eq 1 }
+                $Ui.Console.PropertyWindows.Count | Should -Be 1
+                Invoke-Click (Get-OADUCAvaloniaControl $Ui.Console.PropertyWindows[0] 'propertiesCloseButton')
+                Invoke-UiLoop -Until { $Ui.Console.PropertyWindows.Count -eq 0 }
+                $Ui.Console.PropertyWindows.Count | Should -Be 0
+            }
+        }
+
+        It 'Shows a group with the page of every attribute in the advanced view, in French' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            try {
+                Start-OADUCUsersWindow -Directory $Directory -Language 'fr-FR' -OnShown {
+                    param($Ui)
+                    $Ui.advancedToggleButton.IsChecked = $true
+                    Wait-ObjectList $Ui
+                    & $Ui.OpenContainer 'CN=Users,DC=corp,DC=contoso,DC=com'
+                    Wait-ObjectList $Ui
+                    & $Ui.ShowProperties @($Ui.objectGrid.ItemsSource | Where-Object Name -EQ 'Domain Admins')[0]
+                    $Properties = $Ui.Console.PropertyWindows[0]
+                    $Properties.Title | Should -Be ("Propri$([char]0xE9)t$([char]0xE9)s de Domain Admins")
+                    $Tabs = Get-OADUCAvaloniaControl $Properties 'propertyTabs'
+                    @($Tabs.Items.Header) | Should -Be @("G$([char]0xE9)n$([char]0xE9)ral", 'Membres', 'Membre de', "G$([char]0xE9)r$([char]0xE9) par", 'Objet', 'Attributs')
+                    $General = @((Get-TestPageControl $Tabs.Items[0])[0].Children | ForEach-Object Text)
+                    $General | Should -Contain ("Nom du groupe (ant$([char]0xE9)rieur $([char]0xE0) Windows 2000) :")
+                    $General | Should -Contain ("S$([char]0xE9)curit$([char]0xE9)")
+                    $Attributes = @((Get-TestPageControl $Tabs.Items[5])[0].Children | ForEach-Object Text)
+                    $Attributes | Should -Contain 'objectClass :' -Because 'the names of the attributes as they are'
+                    $Attributes | Should -Contain 'top; group'
+                    (Get-TestPageControl $Tabs.Items[1])[-1].Text | Should -Be 'Aucun' -Because 'Domain Admins has no member in the sample'
+                }
+            } finally { $null = Set-OADUCLanguage -Language 'en-US' }
+        }
+
+        It 'Says why the properties of an object cannot be read, in the list and the technical log' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            Mock New-OADUCPropertySheet { throw 'Insufficient access rights.' }
+            Mock Write-OADUCLogEntry { }
+            Start-OADUCUsersWindow -Directory $Directory -OnShown {
+                param($Ui)
+                & $Ui.OpenContainer $Paris
+                Wait-ObjectList $Ui
+                & $Ui.ShowProperties @($Ui.objectGrid.ItemsSource)[0]
+                $Ui.Console.PropertyWindows.Count | Should -Be 0
+                $Ui.objectStatusTextBlock.Text | Should -Be 'The properties of Alice Martin cannot be read: Insufficient access rights.'
+            }
+            Should -Invoke Write-OADUCLogEntry -ParameterFilter { $Level -eq 'Error' -and $Source -eq 'Users and Computers' -and $Message -like 'The properties of CN=Alice Martin,*' }
         }
 
         It 'Says why a search cannot be made' {

@@ -104,6 +104,21 @@ Find-OADUCObject -Directory $domain -Name 'martin'
 Find-OADUCObject -Directory $domain -Name 'adm' -Type Group | Format-Table Name, Scope, DistinguishedName
 ```
 
+`Get-OADUCObjectProperty` lit tous les attributs d'un objet et donne ses pages, comme les
+propriétés d'Utilisateurs et ordinateurs Active Directory les montrent selon son type : Général,
+Compte (ses noms d'ouverture de session et ses options), Membre de (son groupe principal compris),
+les Membres d'un groupe, Objet... `-Advanced` ajoute la page Attributs : tous les attributs et leurs
+valeurs. Dans la console, un double-clic sur un objet, ou **Propriétés** dans le menu de la liste,
+les ouvre dans une fenêtre, ses pages listées à gauche. Les noms des pages et des champs sont ceux
+de l'aide, en anglais, en PowerShell.
+
+```powershell
+$sheet = Get-OADUCObjectProperty -Directory $domain -DistinguishedName "CN=Administrator,CN=Users,$($domain.Domain.DistinguishedName)"
+$sheet.Pages.Name
+$sheet.GetPage('Account').Fields | Format-Table Label, Value, Checked
+$sheet.GetPage('Member Of').Items | Format-Table Name, Folder, IsPrimary
+```
+
 Chaque objet dit ce qu'il est (`ObjectClass`) et ce dont la liste a besoin : un utilisateur son
 compte (`SamAccountName`, `UserPrincipalName`), s'il est désactivé ou verrouillé (`IsDisabled`,
 `LockoutTime`), sa dernière connexion (`LastLogon`, jusqu'à deux semaines de retard) ; un groupe son

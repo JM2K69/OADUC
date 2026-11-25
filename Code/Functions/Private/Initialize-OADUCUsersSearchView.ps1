@@ -3,9 +3,9 @@
     Contacts, and Groups of Active Directory Users and Computers: the objects of the selected
     container and of those below it whose name begins with the text (FindObjects of the directory:
     ambiguous name resolution on the domain controller), of the type chosen, listed with their
-    folder; read once the window drew the search, the first $console.SearchLimit only. A
-    double-click on an object found opens its container, the object selected. Enter finds, Escape
-    and Clear go back to the container, Ctrl+F goes to the text.
+    folder; read once the window drew the search, the first $console.SearchLimit only. Open the
+    folder, in the menu of the list, opens the container of an object found, the object selected.
+    Enter finds, Escape and Clear go back to the container, Ctrl+F goes to the text.
 #>
 
 function Initialize-OADUCUsersSearchView {

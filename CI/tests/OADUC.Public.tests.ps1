@@ -17,7 +17,7 @@ Describe 'Module manifest' {
 
     It 'Exports only the public functions' {
         (Get-Module OADUC).ExportedCommands.Keys | Sort-Object |
-            Should -Be @('Find-OADUCObject', 'Get-OADUCAddOnConfiguration', 'Get-OADUCAuditLog', 'Get-OADUCConfiguration', 'Get-OADUCDirectory', 'Get-OADUCInterfaceLanguage', 'Get-OADUCObject', 'Import-OADUCAuditLog', 'Import-OADUCDirectory', 'Initialize-OADUCAuditShare', 'Invoke-OADUCAuditRetention', 'Register-OADUCAddOn', 'Register-OADUCEventSource', 'Save-OADUCAddOnConfiguration', 'Show-OADUCAuditLog', 'Show-OADUCUsersAndComputers', 'Start-OADUC', 'Test-OADUCUpdate')
+            Should -Be @('Find-OADUCObject', 'Get-OADUCAddOnConfiguration', 'Get-OADUCAuditLog', 'Get-OADUCConfiguration', 'Get-OADUCDirectory', 'Get-OADUCInterfaceLanguage', 'Get-OADUCObject', 'Get-OADUCObjectProperty', 'Import-OADUCAuditLog', 'Import-OADUCDirectory', 'Initialize-OADUCAuditShare', 'Invoke-OADUCAuditRetention', 'Register-OADUCAddOn', 'Register-OADUCEventSource', 'Save-OADUCAddOnConfiguration', 'Show-OADUCAuditLog', 'Show-OADUCUsersAndComputers', 'Start-OADUC', 'Test-OADUCUpdate')
         (Get-Module OADUC).ExportedVariables.Count | Should -Be 0
     }
 

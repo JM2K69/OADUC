@@ -405,5 +405,28 @@ InModuleScope -ModuleName OADUC {
             @(Find-OADUCObject -Directory $Directory -Name 'Domain' -First 1 -WarningAction SilentlyContinue).Count | Should -Be 1
             @(Find-OADUCObject -Directory $Directory -SearchBase "OU=Domain Controllers,$($Directory.Domain.DistinguishedName)" -Type Computer | Where-Object IsDomainController).Count | Should -BeGreaterThan 0
         }
+
+        It 'Reads the properties of an account and of a group: every attribute, the primary group, the members' {
+            $DomainDn = $Directory.Domain.DistinguishedName
+            $Field = { param($Sheet, [string]$Page, [string]$Label) @($Sheet.GetPage($Page).Fields | Where-Object Label -EQ $Label)[0].Value }
+            $Administrator = @(Get-OADUCObject -Directory $Directory -Container "CN=Users,$DomainDn" -Type User | Where-Object { $_.ObjectSid -like '*-500' })[0]
+            $Sheet = $Administrator | Get-OADUCObjectProperty -Directory $Directory -Advanced
+            $Sheet.ObjectClass | Should -Be 'user'
+            $Sheet.Attributes['objectSid'] | Should -Be @($Administrator.ObjectSid) -Because 'read as bytes, shown as its text'
+            $Sheet.Attributes['objectGUID'] | Should -Be @($Administrator.ObjectGuid)
+            & $Field $Sheet 'Account' 'User logon name (pre-Windows 2000)' | Should -Be "$($Directory.NetBiosName)\$($Administrator.SamAccountName)"
+            & $Field $Sheet 'Object' 'Canonical name of object' | Should -Be "$($Directory.DomainName)/Users/$($Administrator.Name)"
+            & $Field $Sheet 'Object' 'Created' | Should -Match '^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$'
+            & $Field $Sheet 'Account' 'Password last set' | Should -Match '^\d{4}-' -Because 'a FILETIME'
+            $MemberOf = $Sheet.GetPage('Member Of')
+            @($MemberOf.Items | Where-Object IsPrimary).Count | Should -Be 1 -Because 'Domain Users, found by its SID'
+            $Admins = @(Get-OADUCObject -Directory $Directory -Container "CN=Users,$DomainDn" -Type Group | Where-Object { $_.ObjectSid -like '*-512' })[0]
+            @($MemberOf.Items.DistinguishedName) | Should -Contain $Admins.DistinguishedName
+            $Sheet.Pages[-1].Name | Should -Be 'Attributes'
+            $Group = Get-OADUCObjectProperty -Directory $Directory -DistinguishedName $Admins.DistinguishedName
+            @($Group.GetPage('Members').Items.DistinguishedName) | Should -Contain $Administrator.DistinguishedName
+            & $Field $Group 'General' 'Group scope' | Should -Be (Get-OADUCText 'Global')
+            & $Field $Group 'General' 'Group type' | Should -Be (Get-OADUCText 'Security')
+        }
     }
 }
