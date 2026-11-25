@@ -132,6 +132,7 @@ only the administrators of the domain read and change the PSOs.
 
 | Command | Does |
 |---|---|
+| [`Show-OADUCPasswordSettings`](commands/show-oaducpasswordsettings.md) `[-Server] [-Credential] [-UseSsl] [-Directory] [-View] [-Identity] [-Language]` | opens the console of the PSOs, as the Active Directory Administrative Center: Password Settings (the PSOs, New, Properties, Delete in the menu of a right-click) and Resultant Password Settings |
 | [`Get-OADUCFineGrainedPasswordPolicy`](commands/get-oaducfinegrainedpasswordpolicy.md) `[[-Name]] [-Directory] [-Server] [-Credential] [-UseSsl]` | the PSOs, by order of priority, with their settings and the users and groups they directly apply to |
 | [`New-OADUCFineGrainedPasswordPolicy`](commands/new-oaducfinegrainedpasswordpolicy.md) `-Name -Precedence [-MinPasswordLength] [-PasswordHistoryCount] [-ComplexityEnabled] [-ReversibleEncryptionEnabled] [-MinPasswordAge] [-MaxPasswordAge] [-LockoutThreshold] [-LockoutDuration] [-LockoutObservationWindow] [-Description] [-ProtectedFromAccidentalDeletion] [-AppliesTo]` `[-Directory] [-Server] [-Credential] [-UseSsl] [-WhatIf] [-Confirm]` | creates a PSO, with the settings of the Administrative Center by default (protected from accidental deletion) |
 | [`Set-OADUCFineGrainedPasswordPolicy`](commands/set-oaducfinegrainedpasswordpolicy.md) `-Name [-NewName] [-Precedence] [-MinPasswordLength] [-PasswordHistoryCount] [-ComplexityEnabled] [-ReversibleEncryptionEnabled] [-MinPasswordAge] [-MaxPasswordAge] [-LockoutThreshold] [-LockoutDuration] [-LockoutObservationWindow] [-Description] [-ProtectedFromAccidentalDeletion]` `[-Directory] [-Server] [-Credential] [-UseSsl] [-WhatIf] [-Confirm]` | changes, renames, protects a PSO: only the settings given |
@@ -187,7 +188,7 @@ Get-OADUCAuditLog -Path \\files\ad-audit -After (Get-Date).AddDays(-7) | Format-
 
 | Command | Does |
 |---|---|
-| [`Start-OADUC`](commands/start-oaduc.md) `[-Language]` | opens the launcher: a tile for each console of OADUC: the users and computers, the audit log |
+| [`Start-OADUC`](commands/start-oaduc.md) `[-Language]` | opens the launcher: a tile for each console of OADUC: the users and computers, the password settings, the audit log |
 | [`Get-OADUCInterfaceLanguage`](commands/get-oaducinterfacelanguage.md) `[-ListAvailable]` | the language of the interface of the consoles (`en-US`, `fr-FR`), for the texts of an add-on |
 
 ## The add-ons

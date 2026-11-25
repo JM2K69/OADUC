@@ -8,7 +8,7 @@ Start-OADUC
 ```
 
 [Le lanceur](../features/launcher.md) a une tuile pour chaque console d'OADUC : **Utilisateurs et
-ordinateurs** et le **Journal d'audit**. Un clic ouvre la console sur le domaine de l'ordinateur, dans la langue choisie dans sa liste. Chaque
+ordinateurs**, **Paramètres de mot de passe** et le **Journal d'audit**. Un clic ouvre la console sur le domaine de l'ordinateur, dans la langue choisie dans sa liste. Chaque
 console est aussi une commande, qui prend les paramètres que la tuile ne donne pas, comme
 ci-dessous.
 
@@ -47,6 +47,10 @@ Show-OADUCUsersAndComputers -Server dc.hardenbox.labo    # Linux : d'abord un ti
 
 Sur un ordinateur hors domaine, elle affiche le domaine d'exemple d'OADUC, en démonstration : ses
 modifications restent en mémoire. Voir [Utilisateurs et ordinateurs](../features/users-and-computers.md).
+
+La tuile **Paramètres de mot de passe** (`Show-OADUCPasswordSettings`) ouvre les stratégies de mot de
+passe affinées (PSO) du domaine, comme le Centre d'administration Active Directory : voir
+[Paramètres de mot de passe](../features/password-settings.md).
 
 ## Le journal d'audit
 

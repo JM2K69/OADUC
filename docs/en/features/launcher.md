@@ -19,6 +19,7 @@ Start-OADUC -Language fr-FR      # the launcher and the consoles in French
 | Console | Command | What it does |
 |---|---|---|
 | [Users and Computers](users-and-computers.md) | `Show-OADUCUsersAndComputers` | The users, groups, computers and organizational units of the domain, as Active Directory Users and Computers (dsa.msc) |
+| [Password Settings](password-settings.md) | `Show-OADUCPasswordSettings` | The fine-grained password policies (PSO) of the domain and the ones a user or a group gets, as the Active Directory Administrative Center |
 | [Audit Log](audit-log.md) | `Show-OADUCAuditLog` | What the consoles and the commands changed in the domain: who, when, from where, on which object |
 
 LAPS, the delegation by roles, DNS and DHCP come with the next versions, each as a tile

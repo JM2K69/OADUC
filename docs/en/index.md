@@ -7,8 +7,8 @@ a domain, in the spirit of Active Directory Users and Computers, written in Powe
 
 !!! warning "An alpha version: the foundation and the first console"
     OADUC 0.1.0-alpha has its foundation (lot 0): the access to the domain, its configuration,
-    the logs, the audit log, the add-ons, the updates and the launcher; and the console of the
-    users and computers (lot 1). LAPS comes with the next lot: see [the roadmap](#roadmap).
+    the logs, the audit log, the add-ons, the updates and the launcher; and the consoles of the
+    users and computers and of the password settings (lot 1). LAPS comes with the next lot: see [the roadmap](#roadmap).
 
 ![The launcher](assets/screenshots/01-launcher.png)
 
@@ -30,10 +30,17 @@ the same share ([beside HGPM](features/audit-log.md#beside-hgpm)).
     asks), Move, Delete, Rename, the members of the groups, in the menus of a right-click.
     [Users and Computers](features/users-and-computers.md)
 
+- **Password Settings**
+
+    The fine-grained password policies (PSO) of the domain, as the Active Directory Administrative
+    Center manages them: created, changed, applied and deleted, and the one a user or a group gets,
+    and why, on Windows and Samba AD alike.
+    [Password Settings](features/password-settings.md)
+
 - **The launcher**
 
     `Start-OADUC`: a tile for each console of OADUC, in the language and the theme chosen for all
-    of them: the users and computers, the audit log.
+    of them: the users and computers, the password settings, the audit log.
     [The launcher](features/launcher.md)
 
 - **Audit log**

@@ -22,7 +22,7 @@ tourne.
 | `OADUC.AvaloniaInstall.tests.ps1` | le runtime Avalonia : ses paquets et fichiers épinglés, où il est cherché, son installation (un paquet ou un fichier qui n'est pas celui épinglé, `OADUC_AVALONIA_NO_DOWNLOAD`, `OADUC_NUGET_SOURCE`, trois essais), les vérifications avant son chargement |
 | `OADUC.Configuration.tests.ps1` | la configuration du domaine : les valeurs par défaut, les clés du domaine, une configuration laissée de côté et pourquoi, les réglages qu'une console plus récente a écrits, ceux des add-ons, enregistrée et relue, dans le partage SYSVOL ; un administrateur du domaine reconnu aux SID de ses groupes |
 | `OADUC.GroupMember.tests.ps1` | les membres des groupes : les étendues, un groupe pas dans lui-même, le groupe principal gardé, en mémoire, en LDAP et par les commandes |
-| `OADUC.Gui.tests.ps1` | les vraies fenêtres (`-OnShown`) : le lanceur (ses tuiles, une console dans un processus à elle, **À propos**, le thème de chaque fenêtre et d'un autre processus, la boucle de chaque fenêtre, sa langue), la console des utilisateurs et des ordinateurs (l'arborescence, la liste, la recherche, les propriétés, les menus d'un clic droit, Nouveau, Réinitialiser le mot de passe, Déplacer, Supprimer, Renommer, Ajouter à un groupe, les membres dans les propriétés, un annuaire en lecture seule), la fenêtre du journal d'audit, une erreur qu'aucun gestionnaire n'a traitée, les opérations en arrière-plan |
+| `OADUC.Gui.tests.ps1` | les vraies fenêtres (`-OnShown`) : le lanceur (ses tuiles, une console dans un processus à elle, **À propos**, le thème de chaque fenêtre et d'un autre processus, la boucle de chaque fenêtre, sa langue), la console des utilisateurs et des ordinateurs (l'arborescence, la liste, la recherche, les propriétés, les menus d'un clic droit, Nouveau, Réinitialiser le mot de passe, Déplacer, Supprimer, Renommer, Ajouter à un groupe, les membres dans les propriétés, un annuaire en lecture seule), la console des paramètres de mot de passe (les PSO, leur menu, la fenêtre d'un PSO, Supprimer, les paramètres résultants d'un compte), la fenêtre du journal d'audit, une erreur qu'aucun gestionnaire n'a traitée, les opérations en arrière-plan |
 | `OADUC.Ldap.tests.ps1` | `smb.conf` et `krb5.conf`, la plateforme, l'annuaire lu en LDAP (à partir d'entrées, sans serveur : l'arbre des conteneurs, leur sorte, ce que le compte peut y créer), l'émulateur PDC, le service d'annuaire, les commandes du système, les erreurs LDAP ; et face à un contrôleur de domaine, ses modifications dans `OU=OADUC Tests` |
 | `OADUC.Localization.tests.ps1` | les textes de l'interface : chaque texte du code et du XAML traduit dans chaque fichier de `Resources/Strings`, avec les mêmes valeurs, les fenêtres lues une fois traduites ; la langue choisie |
 | `OADUC.Log.tests.ps1` | le journal technique (`Log.Level`, un fichier par jour, sa rétention, une commande qui échoue), le journal du système (les identifiants d'événement, `logger` sous Linux, `Log.SystemLog` désactivé), la rétention du journal d'audit |
@@ -30,7 +30,7 @@ tourne.
 | `OADUC.Object.tests.ps1` | les objets d'un conteneur et d'une recherche, à partir d'entrées LDAP : leur classe, leur type tel qu'Utilisateurs et ordinateurs Active Directory le nomme, leur état |
 | `OADUC.ObjectChange.tests.ps1` | Renommer, Déplacer, Supprimer et la protection contre la suppression accidentelle : l'arbre qui suit, un conteneur pas sous lui-même, un conteneur qui contient des objets supprimé avec `-Recursive` seulement, un objet protégé refusé |
 | `OADUC.Password.tests.ps1` | le générateur : les caractères et les mots tirés, la complexité d'un domaine, les noms du compte écartés, les listes de mots, les réglages `Password.*` |
-| `OADUC.PasswordPolicy.tests.ps1` | les stratégies de mot de passe : celle du domaine, les PSO et celle qui s'applique (directement, par les groupes, la règle de Windows et de Samba), la réponse du contrôleur de domaine |
+| `OADUC.PasswordPolicy.tests.ps1` | les stratégies de mot de passe : celle du domaine, les PSO et celle qui s'applique (directement, par les groupes, la règle de Windows et de Samba), la réponse du contrôleur de domaine ; les contrôles des paramètres d'un PSO, les PSO créés, modifiés et supprimés en mémoire et en LDAP (les requêtes simulées), et leurs commandes |
 | `OADUC.Property.tests.ps1` | les pages des propriétés de chaque sorte d'objet, leurs valeurs, les membres d'un grand groupe lus par tranches |
 | `OADUC.Public.tests.ps1` | le manifeste, les commandes exportées, `-WhatIf` et `-Confirm` sur les commandes qui écrivent, l'aide de chaque commande et sa page sur le site de la documentation |
 | `OADUC.Release.tests.ps1` | la construction reproductible, le paquet d'une release (`SHA256SUMS`, signature, catalogue), les règles des workflows |
@@ -66,7 +66,9 @@ Les tests *Get-OADUCDirectory against a domain controller* (`OADUC.Ldap.tests.ps
 `OADUC_TEST_LDAP_SERVER` nomme un contrôleur de domaine. Ils lisent le domaine, et attendent un
 administrateur du domaine : sous Windows l'identité de la session, sous Linux un ticket Kerberos.
 Ils n'écrivent que sous l'unité d'organisation `OADUC Tests` du domaine (jamais un objet du
-Tier 0) : chaque test y crée une unité d'organisation à lui, et la supprime une fois fini.
+Tier 0) : chaque test y crée une unité d'organisation à lui, et la supprime une fois fini. Un PSO,
+`oaduc-test-pso`, est créé dans le Password Settings Container, appliqué seulement à des comptes de
+cette unité d'organisation, et supprimé à la fin.
 
 ```powershell
 $env:OADUC_TEST_LDAP_SERVER = 'dc.contoso.com'      # Windows : l'identité de la session

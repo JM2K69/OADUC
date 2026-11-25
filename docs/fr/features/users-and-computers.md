@@ -119,7 +119,8 @@ refuse est dit dans la fenêtre, qui reste ouverte ; rien n'est laissé à moiti
 Active Directory : le nouveau mot de passe tapé deux fois, *L'utilisateur doit changer le mot de
 passe à la prochaine ouverture de session*, *Déverrouiller le compte de l'utilisateur* avec l'état
 de verrouillage lu sur le contrôleur de domaine. Au-dessus, la stratégie de l'utilisateur : sa
-stratégie de mot de passe affinée (PSO) quand une s'applique, sinon celle du domaine.
+stratégie de mot de passe affinée (PSO) quand une s'applique, sinon celle du domaine ; la console
+[Paramètres de mot de passe](password-settings.md) gère les PSO et dit pourquoi l'un s'applique.
 
 **Générer** tire un mot de passe, ou une phrase de passe, comme la
 [configuration](../reference/configuration.md#password) le demande, au moins aussi long que la

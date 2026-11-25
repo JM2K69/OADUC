@@ -114,7 +114,8 @@ is said in the window, which stays open; nothing is left half made.
 **Reset Password...** of a user, as in Active Directory Users and Computers: the new password typed
 twice, *User must change password at next logon*, *Unlock the user's account* with the lockout
 status read on the domain controller. Above them, the policy of the user: its fine-grained password
-policy (PSO) when one applies, else the policy of the domain.
+policy (PSO) when one applies, else the policy of the domain; the [Password Settings](password-settings.md)
+console manages the PSOs and says why one applies.
 
 **Generate** draws a password, or a passphrase, as the
 [configuration](../reference/configuration.md#password) asks, at least as long as the policy of the

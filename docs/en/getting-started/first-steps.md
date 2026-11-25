@@ -8,7 +8,7 @@ Start-OADUC
 ```
 
 [The launcher](../features/launcher.md) has a tile for each console of OADUC: **Users and
-Computers** and the **Audit Log**. A click opens the console on the domain of the computer, in the language chosen in its list. Each console is also a
+Computers**, **Password Settings** and the **Audit Log**. A click opens the console on the domain of the computer, in the language chosen in its list. Each console is also a
 command, which takes the parameters the tile does not give, as below.
 
 The first time a window opens, OADUC downloads and installs the Avalonia runtime of the computer,
@@ -46,6 +46,10 @@ Show-OADUCUsersAndComputers -Server dc.hardenbox.labo    # Linux: a Kerberos tic
 
 On a computer in no domain, it shows the sample domain of OADUC, as a demonstration: its changes
 stay in memory. See [Users and Computers](../features/users-and-computers.md).
+
+The tile **Password Settings** (`Show-OADUCPasswordSettings`) opens the fine-grained password
+policies (PSO) of the domain, as the Active Directory Administrative Center: see
+[Password Settings](../features/password-settings.md).
 
 ## The audit log
 

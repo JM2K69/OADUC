@@ -19,6 +19,7 @@ Start-OADUC -Language en-US      # le lanceur et les consoles en anglais
 | Console | Commande | Ce qu'elle fait |
 |---|---|---|
 | [Utilisateurs et ordinateurs](users-and-computers.md) | `Show-OADUCUsersAndComputers` | Les utilisateurs, groupes, ordinateurs et unités d'organisation du domaine, comme Utilisateurs et ordinateurs Active Directory |
+| [Paramètres de mot de passe](password-settings.md) | `Show-OADUCPasswordSettings` | Les stratégies de mot de passe affinées (PSO) du domaine et celles qu'obtient un utilisateur ou un groupe, comme le Centre d'administration Active Directory |
 | [Journal d'audit](audit-log.md) | `Show-OADUCAuditLog` | Ce que les consoles et les commandes ont modifié dans le domaine : qui, quand, d'où, sur quel objet |
 
 LAPS, la délégation par rôles, le DNS et le DHCP arrivent avec les versions suivantes, chacun comme

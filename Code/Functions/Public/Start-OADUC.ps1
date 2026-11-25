@@ -4,8 +4,9 @@ function Start-OADUC {
         Opens the launcher of OADUC: a tile for each graphical console of the module.
     .DESCRIPTION
         A window with a tile for each console of OADUC: the users and computers
-        (Show-OADUCUsersAndComputers) and the audit log (Show-OADUCAuditLog); LAPS, the delegation
-        by roles, DNS and DHCP come with the next versions.
+        (Show-OADUCUsersAndComputers), the fine-grained password policies
+        (Show-OADUCPasswordSettings) and the audit log (Show-OADUCAuditLog); LAPS, the delegation by
+        roles, DNS and DHCP come with the next versions.
         A click on a tile opens the console with its default parameters, in the language of the
         launcher, chosen in its list of languages and kept for the next time. Each console runs in
         a PowerShell process of its own (the same pwsh and OADUC, without the profile): several

@@ -8,8 +8,8 @@ d'**Active Directory**.
 
 !!! warning "Une version alpha : les fondations et la première console"
     OADUC 0.1.0-alpha a ses fondations (lot 0) : l'accès au domaine, sa configuration, les
-    journaux, le journal d'audit, les add-ons, les mises à jour et le lanceur ; et la console des
-    utilisateurs et des ordinateurs (lot 1). LAPS arrive avec le lot suivant : voir [la feuille
+    journaux, le journal d'audit, les add-ons, les mises à jour et le lanceur ; et les consoles des
+    utilisateurs et des ordinateurs et des paramètres de mot de passe (lot 1). LAPS arrive avec le lot suivant : voir [la feuille
     de route](#feuille-de-route).
 
 ![Le lanceur](assets/screenshots/01-launcher.fr.png)
@@ -33,10 +33,17 @@ d'audit sur le même partage ([à côté de HGPM](features/audit-log.md#a-cote-d
     dans les menus d'un clic droit.
     [Utilisateurs et ordinateurs](features/users-and-computers.md)
 
+- **Paramètres de mot de passe**
+
+    Les stratégies de mot de passe affinées (PSO) du domaine, comme le Centre d'administration
+    Active Directory les gère : créées, modifiées, appliquées et supprimées, et celle qu'obtient un
+    utilisateur ou un groupe, et pourquoi, sur Windows comme sur Samba AD.
+    [Paramètres de mot de passe](features/password-settings.md)
+
 - **Le lanceur**
 
     `Start-OADUC` : une tuile pour chaque console d'OADUC, dans la langue et le thème choisis pour
-    toutes : les utilisateurs et les ordinateurs, le journal d'audit.
+    toutes : les utilisateurs et les ordinateurs, les paramètres de mot de passe, le journal d'audit.
     [Le lanceur](features/launcher.md)
 
 - **Journal d'audit**

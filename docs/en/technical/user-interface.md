@@ -120,6 +120,13 @@ its own copy only.
   comes later, after the handler that changed the text of another box (the names of New Object
   that follow one another).
 
+The console of the password settings (`Start-OADUCPasswordPolicyWindow`, behind
+`Show-OADUCPasswordSettings`) is one function, its state in `$pso`; its window of a PSO
+(`New-OADUCPasswordPolicyEditorWindow`) keeps its state in its `Tag` too. The variables of the
+console have names of their own (`$psoUi`, `$psoWindow`): the block a window calls back once a PSO
+is saved or deleted runs under the functions of that window, whose `$ui` would hide the one of the
+console.
+
 ## The loop of a window
 
 Avalonia set up with `SetupWithoutStarting()` runs no message loop by itself: each window runs its
@@ -193,8 +200,9 @@ a window of their own.
 ## Tests of the window
 
 `Start-OADUCLauncherWindow -OnShown { param($Ui) ... }` (and `Start-OADUCUsersWindow`,
-`Start-OADUCAuditLogWindow`, the private functions behind `Start-OADUC`,
-`Show-OADUCUsersAndComputers` and `Show-OADUCAuditLog`) opens the real window and runs the
+`Start-OADUCPasswordPolicyWindow`, `Start-OADUCAuditLogWindow`, the private functions behind
+`Start-OADUC`, `Show-OADUCUsersAndComputers`, `Show-OADUCPasswordSettings` and
+`Show-OADUCAuditLog`) opens the real window and runs the
 block once it is shown, with its controls by name: the GUI tests click, type and check what the
 window shows, then the window closes, and an error of the block is the error of the call. They run
 on Windows and in the X session of a Linux computer (Xvfb in the CI), and are skipped when the

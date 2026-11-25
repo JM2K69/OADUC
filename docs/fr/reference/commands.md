@@ -135,6 +135,7 @@ du domaine lisent et modifient les PSO.
 
 | Commande | Fait |
 |---|---|
+| [`Show-OADUCPasswordSettings`](commands/show-oaducpasswordsettings.md) `[-Server] [-Credential] [-UseSsl] [-Directory] [-View] [-Identity] [-Language]` | ouvre la console des PSO, comme le Centre d'administration Active Directory : Paramètres de mot de passe (les PSO, Nouveau, Propriétés, Supprimer dans le menu d'un clic droit) et Paramètres de mot de passe résultants |
 | [`Get-OADUCFineGrainedPasswordPolicy`](commands/get-oaducfinegrainedpasswordpolicy.md) `[[-Name]] [-Directory] [-Server] [-Credential] [-UseSsl]` | les PSO, par ordre de priorité, avec leurs paramètres et les utilisateurs et groupes auxquels ils s'appliquent directement |
 | [`New-OADUCFineGrainedPasswordPolicy`](commands/new-oaducfinegrainedpasswordpolicy.md) `-Name -Precedence [-MinPasswordLength] [-PasswordHistoryCount] [-ComplexityEnabled] [-ReversibleEncryptionEnabled] [-MinPasswordAge] [-MaxPasswordAge] [-LockoutThreshold] [-LockoutDuration] [-LockoutObservationWindow] [-Description] [-ProtectedFromAccidentalDeletion] [-AppliesTo]` `[-Directory] [-Server] [-Credential] [-UseSsl] [-WhatIf] [-Confirm]` | crée un PSO, avec les paramètres du Centre d'administration par défaut (protégé contre la suppression accidentelle) |
 | [`Set-OADUCFineGrainedPasswordPolicy`](commands/set-oaducfinegrainedpasswordpolicy.md) `-Name [-NewName] [-Precedence] [-MinPasswordLength] [-PasswordHistoryCount] [-ComplexityEnabled] [-ReversibleEncryptionEnabled] [-MinPasswordAge] [-MaxPasswordAge] [-LockoutThreshold] [-LockoutDuration] [-LockoutObservationWindow] [-Description] [-ProtectedFromAccidentalDeletion]` `[-Directory] [-Server] [-Credential] [-UseSsl] [-WhatIf] [-Confirm]` | modifie, renomme, protège un PSO : seulement les paramètres donnés |
@@ -191,7 +192,7 @@ Get-OADUCAuditLog -Path \\files\ad-audit -After (Get-Date).AddDays(-7) | Format-
 
 | Commande | Fait |
 |---|---|
-| [`Start-OADUC`](commands/start-oaduc.md) `[-Language]` | ouvre le lanceur : une tuile par console d'OADUC : les utilisateurs et les ordinateurs, le journal d'audit |
+| [`Start-OADUC`](commands/start-oaduc.md) `[-Language]` | ouvre le lanceur : une tuile par console d'OADUC : les utilisateurs et les ordinateurs, les paramètres de mot de passe, le journal d'audit |
 | [`Get-OADUCInterfaceLanguage`](commands/get-oaducinterfacelanguage.md) `[-ListAvailable]` | la langue de l'interface des consoles (`en-US`, `fr-FR`), pour les textes d'un add-on |
 
 ## Les add-ons

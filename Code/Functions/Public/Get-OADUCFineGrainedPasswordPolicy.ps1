@@ -9,7 +9,7 @@ function Get-OADUCFineGrainedPasswordPolicy {
         groups each one directly applies to. Windows and Samba AD (4.9 and later) domains, read
         over LDAP from Windows or Linux. New-, Set- and Remove-OADUCFineGrainedPasswordPolicy change
         them, Add- and Remove-OADUCFineGrainedPasswordPolicySubject the users and groups they apply
-        to.
+        to; Show-OADUCPasswordSettings shows them in a window.
 
         By default, only the administrators of the domain read the PSOs: another account gets none.
         A MaxPasswordAge of zero means that the passwords never expire, a LockoutDuration of zero

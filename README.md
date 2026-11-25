@@ -39,6 +39,9 @@ What version 0.1.0 has:
   groups, computers, contacts, organizational units), Enable, Disable and Reset Password (a
   password generated as long as the PSO of the account asks), Move, Delete (the protection from
   accidental deletion), Rename, the members of the groups; in the menus of a right-click.
+- **Password Settings**: `Show-OADUCPasswordSettings`, the fine-grained password policies (PSO) of
+  the domain as the Active Directory Administrative Center manages them: created, changed, applied
+  and deleted, and the one a user or a group gets, and why (the rules of Windows and of Samba AD).
 - **The directory of a domain**: `Get-OADUCDirectory` reads the domain, its organizational units,
   its containers and its builtin domain as Active Directory Users and Computers shows them, with
   the rights of the account (the classes of objects it may create in each container).
@@ -52,7 +55,7 @@ What version 0.1.0 has:
   SIEM.
 - **Add-ons**: modules `OADUC.<name>` that give the logo of the windows, refuse a change (a ticket
   first) or complete the lines of the audit log.
-- **Launcher**: `Start-OADUC`, a tile for each console: the users and computers, the audit log.
+- **Launcher**: `Start-OADUC`, a tile for each console: the users and computers, the password settings, the audit log.
 
 Everything is also a PowerShell command (`Get-OADUCDirectory`, `Get-OADUCConfiguration`,
 `Get-OADUCAuditLog`...): see the

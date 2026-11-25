@@ -53,16 +53,17 @@ InModuleScope -ModuleName OADUC {
 
     Describe 'Launcher window' -Skip:$AvaloniaMissing {
         It 'Shows a tile for each console, and a click opens it in a process of its own, in the language of the launcher' {
-            @(Get-OADUCLauncherTool).Command | Should -Be @('Show-OADUCUsersAndComputers', 'Show-OADUCAuditLog') -Because 'the console of the users and computers first'
+            @(Get-OADUCLauncherTool).Command | Should -Be @('Show-OADUCUsersAndComputers', 'Show-OADUCPasswordSettings', 'Show-OADUCAuditLog') -Because 'the console of the users and computers first'
             $script:LauncherProcess = [pscustomobject]@{ HasExited = $false; ExitCode = 0 }
             Mock Start-OADUCToolProcess { [pscustomobject]@{ Process = $script:LauncherProcess; ProblemPath = $null } }
             Start-OADUCLauncherWindow -Tools (Get-TestLauncherTool) -OnShown {
                 param($Ui)
                 $Ui.Window.Icon | Should -Not -BeNullOrEmpty -Because 'the logo is the icon of the window'
                 $Ui.logoImage.Source.PixelSize.Width | Should -Be 256
-                @($Ui.Tiles.Tag.Command) | Should -Be @('Show-OADUCUsersAndComputers', 'Show-OADUCAuditLog', 'Show-OADUCTestConsole')
+                @($Ui.Tiles.Tag.Command) | Should -Be @('Show-OADUCUsersAndComputers', 'Show-OADUCPasswordSettings', 'Show-OADUCAuditLog', 'Show-OADUCTestConsole')
                 $Ui.Tiles[0].Content.Children[1].Text | Should -Be 'Users and Computers'
-                $Ui.Tiles[1].Content.Children[1].Text | Should -Be 'Audit Log'
+                $Ui.Tiles[1].Content.Children[1].Text | Should -Be 'Password Settings'
+                $Ui.Tiles[2].Content.Children[1].Text | Should -Be 'Audit Log'
                 Invoke-Click $Ui.Tiles[0]
                 $Ui.Tiles[0].IsEnabled | Should -BeFalse -Because 'its console runs'
                 $Ui.Tiles[1].IsEnabled | Should -BeTrue -Because 'the other consoles open beside it'
@@ -252,7 +253,8 @@ InModuleScope -ModuleName OADUC {
                 Start-OADUCLauncherWindow -Tools (Get-OADUCLauncherTool) -Language 'fr-FR' -OnShown {
                     param($Ui)
                     $Ui.Tiles[0].Content.Children[1].Text | Should -Be 'Utilisateurs et ordinateurs'
-                    $Ui.Tiles[1].Content.Children[1].Text | Should -Be "Journal d'audit"
+                    $Ui.Tiles[1].Content.Children[1].Text | Should -Be "Param`u{E8}tres de mot de passe"
+                    $Ui.Tiles[2].Content.Children[1].Text | Should -Be "Journal d'audit"
                     $Ui.themeToggleText.Text | Should -BeIn 'Mode sombre', 'Mode clair'
                 }
             } finally { $null = Set-OADUCLanguage -Language 'en-US' }
@@ -1105,6 +1107,189 @@ InModuleScope -ModuleName OADUC {
                 $script:Opened.Directory | Should -BeNullOrEmpty
                 $script:Opened.DirectoryError | Should -Be 'LDAP connection failed'
                 $script:Opened.DomainParameters.Server | Should -Be 'dc1.corp.contoso.com'
+            } finally { $null = Set-OADUCLanguage -Language 'en-US' }
+        }
+    }
+
+    Describe 'Password Settings window' -Skip:$AvaloniaMissing {
+        BeforeAll {
+            # The accounts and the PSOs of the tests of HGPM.
+            $PolicySample = Join-Path $PSScriptRoot 'OADUC.PasswordPolicy.sample.json'
+            function Get-PolicyRow {
+                param($Ui, [string]$Name)
+                @($Ui.policiesList.ItemsSource | Where-Object Name -EQ $Name)[0]
+            }
+        }
+
+        It 'Lists the PSOs by order of priority, the details of the one selected, the policy of the domain, and its menu' {
+            $Directory = Import-OADUCDirectory -Path $PolicySample
+            Start-OADUCPasswordPolicyWindow -Directory $Directory -OnShown {
+                param($Ui)
+                $Ui.Window.Title | Should -Be 'Password Settings'
+                $Ui.policiesView.IsVisible | Should -BeTrue
+                $Ui.resultantView.IsVisible | Should -BeFalse
+                @($Ui.policiesList.ItemsSource).Count | Should -Be 7
+                @($Ui.policiesList.ItemsSource)[0].Name | Should -Be 'PSO - VPN Users'
+                $Ui.policiesHeaderTextBlock.Text | Should -Be '7 password settings objects, by order of priority (the lowest precedence first)'
+                $Ui.domainPolicyTextBlock.Text | Should -Be '7 characters, history 24, expires after 42 days, no lockout'
+                (Get-PolicyRow $Ui 'PSO - Tier 0 Admins').IsProtected | Should -BeTrue
+                $Ui.policyEmptyTextBlock.IsVisible | Should -BeTrue
+                $Ui.policiesList.SelectedItem = Get-PolicyRow $Ui 'PSO - Tier 0 Admins'
+                $Ui.policyTitleTextBlock.Text | Should -Be 'PSO - Tier 0 Admins'
+                @($Ui.policySettingsList.ItemsSource | Where-Object Key -EQ 'Minimum password length')[0].Value | Should -Be '20 characters'
+                @($Ui.policySettingsList.ItemsSource | Where-Object Key -EQ 'Account will be locked out')[0].Value | Should -Be 'Until an administrator manually unlocks the account'
+                $Ui.appliesToHeaderTextBlock.Text | Should -Be 'Directly Applies To (1)'
+                @($Ui.appliesToList.ItemsSource.Name) | Should -Be @('Tier 0 Admins')
+                @($Ui.appliesToList.ItemsSource.Kind) | Should -Be @('Global security group')
+                & $Ui.UpdateMenu | Should -BeTrue
+                $Ui.policyNewMenuItem.IsVisible | Should -BeTrue
+                $Ui.policyPropertiesMenuItem.IsVisible | Should -BeTrue
+                $Ui.policyDeleteMenuItem.IsVisible | Should -BeTrue
+                $Ui.policiesList.SelectedItem = $null
+                & $Ui.UpdateMenu | Should -BeTrue -Because 'New, anywhere in the list'
+                $Ui.policyPropertiesMenuItem.IsVisible | Should -BeFalse
+                $Ui.policyNewSeparator.IsVisible | Should -BeFalse
+                $Ui.demoBanner.IsVisible | Should -BeFalse
+                $Ui.errorBanner.IsVisible | Should -BeFalse
+            }
+        }
+
+        It 'Creates a PSO in its window once its settings are right, then changes it' {
+            $Directory = Import-OADUCDirectory -Path $PolicySample
+            Start-OADUCPasswordPolicyWindow -Directory $Directory -OnShown {
+                param($Ui)
+                Invoke-Click $Ui.policyNewMenuItem
+                $Editor = $Ui.Pso.EditorWindow
+                $Editor.Title | Should -Be 'Create Password Settings'
+                $Editor.Owner | Should -Be $Ui.Window
+                $State = $Editor.Tag
+                $State.Ui.editorProtectCheckBox.IsChecked | Should -BeTrue -Because 'as the Administrative Center'
+                $State.Ui.editorEnforceLockoutCheckBox.IsChecked | Should -BeFalse
+                $State.Ui.editorLockoutPanel.IsEnabled | Should -BeFalse
+                $State.Ui.editorNameTextBox.Text = 'PSO - Helpdesk'
+                Invoke-Click $State.Ui.editorOkButton
+                $State.Ui.editorErrorTextBlock.Text | Should -Be 'The precedence is a number of 1 or more.'
+                $State.Ui.editorPrecedenceUpDown.Value = 3
+                $State.Ui.editorEnforceMinAgeCheckBox.IsChecked = $true
+                $State.Ui.editorMinAgeUpDown.Value = 50
+                Invoke-Click $State.Ui.editorOkButton
+                $State.Ui.editorErrorTextBlock.Text | Should -Be 'The minimum password age is shorter than the maximum password age.'
+                $State.Ui.editorMinAgeUpDown.Value = 2
+                $State.Ui.editorEnforceLockoutCheckBox.IsChecked = $true
+                $State.Ui.editorLockoutPanel.IsEnabled | Should -BeTrue
+                $State.Ui.editorSubjectSearchTextBox.Text = 'jdup'
+                Invoke-Click $State.Ui.editorSubjectSearchButton
+                @($State.Ui.editorSubjectResultsList.ItemsSource.Name) | Should -Be @('Jean Dupont')
+                $State.Ui.editorSubjectResultsList.SelectedItems.Add(@($State.Ui.editorSubjectResultsList.ItemsSource)[0])
+                Invoke-Click $State.Ui.editorSubjectAddButton
+                Invoke-Click $State.Ui.editorSubjectAddButton
+                @($State.Ui.editorSubjectsList.ItemsSource.Name) | Should -Be @('Jean Dupont') -Because 'once'
+                Invoke-Click $State.Ui.editorOkButton
+                $Editor.IsVisible | Should -BeFalse
+                $Ui.Pso.EditorWindow | Should -BeNullOrEmpty
+                $Ui.policiesList.SelectedItem.Name | Should -Be 'PSO - Helpdesk'
+                @($Ui.policiesList.ItemsSource)[0].Name | Should -Be 'PSO - Helpdesk' -Because 'by order of priority'
+                $Ui.policyStatusTextBlock.Text | Should -Be 'Saved: PSO - Helpdesk.'
+                $New = $Ui.Pso.Store.FindPolicy('PSO - Helpdesk')
+                $New.MinPasswordAge | Should -Be ([TimeSpan]::FromDays(2))
+                $New.LockoutThreshold | Should -Be 5
+                $New.ProtectedFromAccidentalDeletion | Should -BeTrue
+                (Resolve-OADUCPasswordPolicy -Store $Ui.Pso.Store -Account $Ui.Pso.Store.ResolveAccount('jdupont')).AppliedPolicy | Should -Be 'PSO - Helpdesk'
+
+                & $Ui.OpenEditor -Policy $New
+                $State = $Ui.Pso.EditorWindow.Tag
+                $Ui.Pso.EditorWindow.Title | Should -Be 'Password Settings: PSO - Helpdesk'
+                $State.Ui.editorMinLengthUpDown.Value = 18
+                $State.Ui.editorSubjectsList.SelectedItems.Add(@($State.Ui.editorSubjectsList.ItemsSource)[0])
+                Invoke-Click $State.Ui.editorSubjectRemoveButton
+                Invoke-Click $State.Ui.editorOkButton
+                $New.MinPasswordLength | Should -Be 18
+                $New.AppliesTo.Count | Should -Be 0
+                $New.MinPasswordAge | Should -Be ([TimeSpan]::FromDays(2)) -Because 'what is not changed stays'
+            }
+        }
+
+        It 'Deletes a PSO once confirmed, and keeps one protected from accidental deletion' {
+            $Directory = Import-OADUCDirectory -Path $PolicySample
+            Start-OADUCPasswordPolicyWindow -Directory $Directory -OnShown {
+                param($Ui)
+                $Ui.policiesList.SelectedItem = Get-PolicyRow $Ui 'PSO - Tier 0 Admins'
+                Invoke-Click $Ui.policyDeleteMenuItem
+                $Ui.policyStatusTextBlock.Text | Should -Be 'PSO - Tier 0 Admins is protected from accidental deletion: clear the protection in its properties first.'
+                $Ui.Pso.ActionWindow | Should -BeNullOrEmpty
+                $Ui.policiesList.SelectedItem = Get-PolicyRow $Ui 'PSO - IT Staff'
+                Invoke-Click $Ui.policyDeleteMenuItem
+                $Confirm = $Ui.Pso.ActionWindow
+                $Confirm.Tag.Ui.actionMessageTextBlock.Text | Should -BeLike 'Delete the password settings object PSO - IT Staff?*'
+                Invoke-Click $Confirm.Tag.Ui.actionOkButton
+                @($Ui.policiesList.ItemsSource).Count | Should -Be 6
+                Get-PolicyRow $Ui 'PSO - IT Staff' | Should -BeNullOrEmpty
+                $Ui.policyStatusTextBlock.Text | Should -Be 'PSO - IT Staff deleted.'
+            }
+        }
+
+        It 'Shows what applies to a user and why, a search of the users and groups' {
+            $Directory = Import-OADUCDirectory -Path $PolicySample
+            Start-OADUCPasswordPolicyWindow -Directory $Directory -Identity bdurand -OnShown {
+                param($Ui)
+                $Ui.resultantView.IsVisible | Should -BeTrue -Because '-Identity opens the Resultant Password Settings view'
+                $Ui.resultTitleTextBlock.Text | Should -Be 'Bob Durand (User)'
+                $Ui.appliedNameTextBlock.Text | Should -Be 'PSO - Tier 1 Admins'
+                $Ui.appliedSourceTextBlock.Text | Should -Be 'Computed from the password settings objects and the groups of the account.'
+                @($Ui.candidatesList.ItemsSource.Status) | Should -Be @('Ignored', 'Applies', 'Not applied', 'Not applied')
+                @($Ui.candidatesList.ItemsSource)[3].Name | Should -Be 'Default domain password policy'
+                @($Ui.resultSettingsList.ItemsSource | Where-Object Key -EQ 'Minimum password length')[0].Value | Should -Be '16 characters'
+                $Ui.groupRuleTextBlock.Text | Should -BeLike 'A password settings object applied to a group reaches its members through global security groups only.*'
+                $Ui.identitySearchTextBox.Text = 'Tier'
+                & $Ui.Search
+                $Ui.identityStatusTextBlock.Text | Should -Be '3 users and groups found.'
+                $Ui.identitiesList.SelectedItem = @($Ui.identitiesList.ItemsSource | Where-Object Name -EQ 'Tier 2 Admins')[0]
+                $Ui.appliedCaptionTextBlock.Text | Should -Be 'Password settings its members get through this group'
+                $Ui.appliedNameTextBlock.Text | Should -Be 'PSO - Tier 2 Admins'
+                Invoke-Click $Ui.policiesButton
+                $Ui.policiesView.IsVisible | Should -BeTrue
+                $Ui.policiesButton.Classes.Contains('active') | Should -BeTrue
+            }
+        }
+
+        It 'Changes nothing in a directory read only, shows the sample as a demonstration, says why a domain is not read' {
+            $Directory = Import-OADUCDirectory -Path $PolicySample
+            $Directory.IsReadOnly = $true
+            $Directory.IsDemonstration = $true
+            Start-OADUCPasswordPolicyWindow -Directory $Directory -OnShown {
+                param($Ui)
+                $Ui.demoBanner.IsVisible | Should -BeTrue
+                $Ui.subtitleTextBlock.Text | Should -Be 'Demonstration: the sample domain corp.contoso.com'
+                $Ui.policiesList.SelectedItem = Get-PolicyRow $Ui 'PSO - IT Staff'
+                & $Ui.UpdateMenu | Should -BeTrue
+                $Ui.policyNewMenuItem.IsVisible | Should -BeFalse
+                $Ui.policyDeleteMenuItem.IsVisible | Should -BeFalse
+                $Ui.policyPropertiesMenuItem.IsVisible | Should -BeTrue -Because 'its settings can be read'
+                Invoke-Click $Ui.policyPropertiesMenuItem
+                $State = $Ui.Pso.EditorWindow.Tag
+                $State.Ui.editorOkButton.IsEnabled | Should -BeFalse
+                $State.Ui.editorErrorTextBlock.Text | Should -Be 'The directory is read only: nothing is changed.'
+            }
+            Start-OADUCPasswordPolicyWindow -Directory $null -DirectoryError 'The server is not operational.' -OnShown {
+                param($Ui)
+                $Ui.errorBanner.IsVisible | Should -BeTrue
+                $Ui.errorBannerTextBlock.Text | Should -Be 'The domain could not be read: The server is not operational.'
+                @($Ui.policiesList.ItemsSource).Count | Should -Be 0
+                & $Ui.UpdateMenu | Should -BeFalse -Because 'nothing to show without the domain'
+                $Ui.identitySearchButton.IsEnabled | Should -BeFalse
+            }
+        }
+
+        It 'Speaks French' {
+            try {
+                $null = Set-OADUCLanguage -Language 'fr-FR'
+                Start-OADUCPasswordPolicyWindow -Directory (Import-OADUCDirectory -Path $PolicySample) -Language 'fr-FR' -OnShown {
+                    param($Ui)
+                    $Ui.Window.Title | Should -Be "Param`u{E8}tres de mot de passe"
+                    $Ui.policyNewMenuItem.Header | Should -Be "Nouveaux param`u{E8}tres de mot de passe..."
+                    $Ui.policiesList.SelectedItem = Get-PolicyRow $Ui 'PSO - Tier 0 Admins'
+                    @($Ui.policySettingsList.ItemsSource | Where-Object Key -EQ 'Longueur minimale du mot de passe')[0].Value | Should -Be "20 caract`u{E8}res"
+                }
             } finally { $null = Set-OADUCLanguage -Language 'en-US' }
         }
     }

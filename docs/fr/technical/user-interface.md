@@ -131,6 +131,13 @@ sa propre copie.
   arrive plus tard, après le gestionnaire qui a modifié le texte d'une autre zone (les noms de
   Nouvel objet qui se suivent).
 
+La console des paramètres de mot de passe (`Start-OADUCPasswordPolicyWindow`, derrière
+`Show-OADUCPasswordSettings`) est une seule fonction, son état dans `$pso` ; sa fenêtre d'un PSO
+(`New-OADUCPasswordPolicyEditorWindow`) garde aussi son état dans son `Tag`. Les variables de la
+console ont des noms à elles (`$psoUi`, `$psoWindow`) : le bloc qu'une fenêtre rappelle une fois un
+PSO enregistré ou supprimé tourne sous les fonctions de cette fenêtre, dont le `$ui` masquerait
+celui de la console.
+
 ## La boucle d'une fenêtre
 
 Avalonia préparé avec `SetupWithoutStarting()` ne fait tourner aucune boucle de messages de
@@ -209,8 +216,9 @@ fait encore tourner d'opération : ses tests le font tourner dans une fenêtre �
 ## Tests de la fenêtre
 
 `Start-OADUCLauncherWindow -OnShown { param($Ui) ... }` (et `Start-OADUCUsersWindow`,
-`Start-OADUCAuditLogWindow`, les fonctions privées derrière `Start-OADUC`,
-`Show-OADUCUsersAndComputers` et `Show-OADUCAuditLog`) ouvre la vraie fenêtre et
+`Start-OADUCPasswordPolicyWindow`, `Start-OADUCAuditLogWindow`, les fonctions privées derrière
+`Start-OADUC`, `Show-OADUCUsersAndComputers`, `Show-OADUCPasswordSettings` et
+`Show-OADUCAuditLog`) ouvre la vraie fenêtre et
 exécute le bloc une fois qu'elle est affichée, avec ses contrôles par nom : les tests de
 l'interface cliquent, saisissent et vérifient ce que montre la fenêtre, puis la fenêtre se ferme,
 et une erreur du bloc est l'erreur de l'appel. Ils tournent sous Windows et dans la session X d'un

@@ -87,8 +87,9 @@ FunctionsToExport = 'Add-OADUCFineGrainedPasswordPolicySubject', 'Add-OADUCGroup
                'Remove-OADUCGroupMember', 'Remove-OADUCObject', 'Rename-OADUCObject', 
                'Save-OADUCAddOnConfiguration', 'Set-OADUCAccountPassword', 
                'Set-OADUCFineGrainedPasswordPolicy', 'Set-OADUCObject', 
-               'Show-OADUCAuditLog', 'Show-OADUCUsersAndComputers', 'Start-OADUC', 
-               'Test-OADUCUpdate', 'Unlock-OADUCAccount'
+               'Show-OADUCAuditLog', 'Show-OADUCPasswordSettings', 
+               'Show-OADUCUsersAndComputers', 'Start-OADUC', 'Test-OADUCUpdate', 
+               'Unlock-OADUCAccount'
 
 # Cmdlets to export from this module, for best performance, do not use wildcards and do not delete the entry, use an empty array if there are no cmdlets to export.
 CmdletsToExport = @()

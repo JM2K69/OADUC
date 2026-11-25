@@ -309,6 +309,12 @@ function Get-OADUCLauncherTool {
         Icon        = 'people'
     }
     @{
+        Command     = 'Show-OADUCPasswordSettings'
+        Title       = Get-OADUCText 'Password Settings'
+        Description = Get-OADUCText 'The fine-grained password policies (PSO) and the ones a user or a group gets'
+        Icon        = 'key'
+    }
+    @{
         Command     = 'Show-OADUCAuditLog'
         Title       = Get-OADUCText 'Audit Log'
         Description = Get-OADUCText 'What the consoles and the commands changed in the domain: who, when, from where, on which object'
