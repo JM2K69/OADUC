@@ -176,6 +176,21 @@
     'Members added to a group' = 'Membres ajoutés à un groupe'
     'Members removed from a group' = 'Membres retirés d''un groupe'
 
+    # --- The fine-grained password policies (PSO) ---------------------------------------------------
+    'Password policy created' = 'Stratégie de mot de passe créée'
+    'Password policy changed' = 'Stratégie de mot de passe modifiée'
+    'Password policy deleted' = 'Stratégie de mot de passe supprimée'
+    'The name is required.' = 'Le nom est obligatoire.'
+    'The name has 64 characters at most.' = 'Le nom a 64 caractères au plus.'
+    'The precedence is a number of 1 or more.' = 'La priorité est un nombre supérieur ou égal à 1.'
+    'The minimum password length is between 0 and 255 characters.' = 'La longueur minimale du mot de passe est comprise entre 0 et 255 caractères.'
+    'The password history is between 0 and 1024 passwords.' = 'L''historique des mots de passe est compris entre 0 et 1024 mots de passe.'
+    'The number of failed logon attempts is between 0 and 65535.' = 'Le nombre d''échecs d''ouverture de session est compris entre 0 et 65535.'
+    'A duration cannot be negative.' = 'Une durée ne peut pas être négative.'
+    'The minimum password age is shorter than the maximum password age.' = 'L''ancienneté minimale du mot de passe est plus courte que l''ancienneté maximale.'
+    'With a lockout, the failed logon attempts count is reset after one minute or more.' = 'Avec un verrouillage, le compteur des échecs est réinitialisé après une minute ou plus.'
+    'The failed logon attempts count is reset after a time no longer than the lockout duration.' = 'Le compteur des échecs est réinitialisé après un délai qui ne dépasse pas la durée de verrouillage.'
+
     # --- New: the objects made in a container ----------------------------------------------------
     'New' = 'Nouveau'
     'Create an object in the container selected in the tree' = 'Créer un objet dans le conteneur sélectionné dans l''arborescence'

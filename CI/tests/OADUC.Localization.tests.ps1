@@ -22,6 +22,10 @@ InModuleScope -ModuleName OADUC {
             foreach ($Texts in $script:OADUCAuditCheckText.Values) { foreach ($Key in $Texts) { [void]$Keys.Add($Key) } }
             foreach ($Key in $script:OADUCObjectClassText.Values) { [void]$Keys.Add($Key) }
             [void]$Keys.Add('Unassigned')
+            # The checks of the settings of a PSO, said in the language of the interface
+            # (Test-OADUCPasswordPolicy -Localized).
+            $Checks = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot '..' '..' 'Code' 'Functions' 'Private' 'OADUCPasswordPolicy.ps1')
+            foreach ($Match in [regex]::Matches($Checks, "\`$problems\.Add\('((?:[^']|'')+)'\)")) { [void]$Keys.Add($Match.Groups[1].Value.Replace("''", "'")) }
             # The names of the pages of the properties and the labels of their fields, translated by
             # the window, and the words of the values the pages give by a value.
             foreach ($Class in 'user', 'contact', 'group', 'computer', 'organizationalUnit', 'container') {

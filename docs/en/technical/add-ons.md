@@ -63,7 +63,7 @@ as it is (an error is said in the technical log).
 | Hook | Called with | Returns | Where |
 |---|---|---|---|
 | `WindowLogo` | `Icon` or `Header` | the path of an image | `Icon`: the icon of every window (title bar, task bar); `Header`: the image of the header of the windows, shown in 44 x 44 |
-| `BeforeChange` | the directory of the domain | nothing; **an error refuses the change** | before each change of the domain made through its directory: the configuration of the domain, and the changes of the [users and computers](../features/users-and-computers.md) (new objects, accounts and passwords, rename, move, delete, the protection, the members of the groups) |
+| `BeforeChange` | the directory of the domain | nothing; **an error refuses the change** | before each change of the domain made through its directory: the configuration of the domain, and the changes of the [users and computers](../features/users-and-computers.md) (new objects, accounts and passwords, rename, move, delete, the protection, the members of the groups), and the fine-grained password policies |
 | `AuditEntry` | the line of the audit log, before it is written | nothing: it adds to `$Entry.Details` | each line of the [audit log](../features/audit-log.md), and of the log of the system |
 
 `WindowLogo` is asked once per kind in a process. A path that is not a file keeps the logo of

@@ -1,9 +1,10 @@
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.5.0' }
 
-# The password policies of a domain (OADUCPasswordPolicy.ps1, the model of HGPM, read only): the
-# values of the directory, the PSO that applies to an account and why, the policies of a directory
-# in memory and read over LDAP (mocked here; OADUC.Ldap.tests.ps1 reads a real domain controller),
-# and the commands; on the accounts and the PSOs of the tests of HGPM (OADUC.PasswordPolicy.sample.json).
+# The password policies of a domain (OADUCPasswordPolicy.ps1, the model of HGPM): the values of the
+# directory, the PSO that applies to an account and why, the checks of the settings of a PSO, the
+# policies of a directory in memory and over LDAP, read and changed (mocked here; OADUC.Ldap.tests.ps1
+# reads and changes a real domain controller), and the commands; on the accounts and the PSOs of the
+# tests of HGPM (OADUC.PasswordPolicy.sample.json).
 BeforeDiscovery {
     $ModuleManifest = Join-Path $PSScriptRoot '..' '..' 'OADUC' 'OADUC.psd1'
     Get-Module OADUC | Remove-Module -Force
@@ -24,6 +25,25 @@ InModuleScope -ModuleName OADUC {
         }
         function New-TestStore {
             New-OADUCMemoryPasswordPolicyStore -Directory (Import-OADUCDirectory -Path $SamplePath)
+        }
+        # A connection to a domain controller that keeps the requests it is sent: their kind, the
+        # values added, the changes ("Add name value"), the new name; one of a kind in $script:Refuse
+        # fails with its result code.
+        function New-TestConnection {
+            [pscustomobject]@{} | Add-Member -MemberType ScriptMethod -Name Dispose -Value { } -PassThru |
+                Add-Member -MemberType ScriptMethod -Name SendRequest -Value {
+                    param($Request)
+                    $Kind = $Request.GetType().Name -replace 'Request$', ''
+                    $Values = [ordered]@{}
+                    if ($Kind -eq 'Add') { foreach ($Attribute in $Request.Attributes) { $Values[$Attribute.Name] = @($Attribute.GetValues([string])) } }
+                    $Changes = @(if ($Kind -eq 'Modify') { foreach ($Change in $Request.Modifications) { '{0} {1} {2}' -f $Change.Operation, $Change.Name, (@($Change.GetValues([string])) -join '|') } })
+                    $script:Requests.Add([pscustomobject]@{ Kind = $Kind; DistinguishedName = $Request.DistinguishedName; Values = $Values; Changes = $Changes; NewName = $(if ($Kind -eq 'ModifyDN') { $Request.NewName }) })
+                    if ($script:Refuse.ContainsKey($Kind)) {
+                        $Problem = [System.Exception]::new('Refused')
+                        $Problem | Add-Member -NotePropertyName Response -NotePropertyValue ([pscustomobject]@{ ResultCode = $script:Refuse[$Kind]; ErrorMessage = $script:Refuse[$Kind] })
+                        throw $Problem
+                    }
+                } -PassThru
         }
     }
 
@@ -241,6 +261,266 @@ InModuleScope -ModuleName OADUC {
         }
     }
 
+    Describe 'Checks of the settings' {
+        BeforeEach {
+            $Policy = [OADUCPasswordPolicy]::NewDefault()
+            $Policy.Name = 'PSO'
+            $Policy.Precedence = 1
+        }
+
+        It 'Accepts the settings of a new PSO of the Administrative Center' {
+            @(Test-OADUCPasswordPolicy -Policy $Policy) | Should -BeNullOrEmpty
+        }
+
+        It 'Refuses <Case>' -ForEach @(
+            @{ Case = 'a PSO without name'; Change = { $Policy.Name = ' ' }; Message = 'The name is required.' }
+            @{ Case = 'a name of 65 characters'; Change = { $Policy.Name = 'x' * 65 }; Message = 'The name has 64 characters at most.' }
+            @{ Case = 'a precedence of 0'; Change = { $Policy.Precedence = 0 }; Message = 'The precedence is a number of 1 or more.' }
+            @{ Case = 'a length of 256'; Change = { $Policy.MinPasswordLength = 256 }; Message = 'The minimum password length is between 0 and 255 characters.' }
+            @{ Case = 'a history of 1025'; Change = { $Policy.PasswordHistoryCount = 1025 }; Message = 'The password history is between 0 and 1024 passwords.' }
+            @{ Case = 'a threshold of 65536'; Change = { $Policy.LockoutThreshold = 65536 }; Message = 'The number of failed logon attempts is between 0 and 65535.' }
+            @{ Case = 'a minimum age as long as the maximum'; Change = { $Policy.MinPasswordAge = $Policy.MaxPasswordAge }; Message = 'The minimum password age is shorter than the maximum password age.' }
+            @{ Case = 'a reset after more than the lockout'; Change = { $Policy.LockoutThreshold = 5; $Policy.LockoutObservationWindow = [TimeSpan]::FromMinutes(60) }; Message = 'The failed logon attempts count is reset after a time no longer than the lockout duration.' }
+            @{ Case = 'a lockout without reset'; Change = { $Policy.LockoutThreshold = 5; $Policy.LockoutObservationWindow = [TimeSpan]::Zero }; Message = 'With a lockout, the failed logon attempts count is reset after one minute or more.' }
+            @{ Case = 'a negative duration'; Change = { $Policy.MinPasswordAge = [TimeSpan]::FromDays(-1) }; Message = 'A duration cannot be negative.' }
+        ) {
+            & $Change
+            @(Test-OADUCPasswordPolicy -Policy $Policy) | Should -Contain $Message
+        }
+
+        It 'Accepts a password that never expires, and a lockout until an administrator unlocks the account' {
+            $Policy.MaxPasswordAge = [TimeSpan]::Zero
+            $Policy.MinPasswordAge = [TimeSpan]::FromDays(5)
+            $Policy.LockoutThreshold = 5
+            $Policy.LockoutDuration = [TimeSpan]::Zero
+            $Policy.LockoutObservationWindow = [TimeSpan]::FromDays(1)
+            @(Test-OADUCPasswordPolicy -Policy $Policy) | Should -BeNullOrEmpty
+        }
+
+        It 'Says it in the language of the interface' {
+            $Policy.Name = ''
+            try {
+                $null = Set-OADUCLanguage -Language 'fr-FR'
+                @(Test-OADUCPasswordPolicy -Policy $Policy -Localized) | Should -Be @('Le nom est obligatoire.')
+            } finally { $null = Set-OADUCLanguage -Language 'en-US' }
+        }
+
+        It 'Copies a PSO, its subjects apart, with the values read from the domain' {
+            $Policy.AppliesTo.Add('CN=A,DC=corp')
+            $Policy.DirectoryValues = @{ 'msDS-MinimumPasswordLength' = '7' }
+            $Copy = $Policy.Clone()
+            $Copy.AppliesTo.Add('CN=B,DC=corp')
+            $Policy.AppliesTo.Count | Should -Be 1
+            $Copy.Name | Should -Be 'PSO'
+            $Copy.MaxPasswordAge | Should -Be ([TimeSpan]::FromDays(42))
+            $Copy.DirectoryValues['msDS-MinimumPasswordLength'] | Should -Be '7'
+        }
+    }
+
+    Describe 'Changes of the policies in memory' {
+        BeforeEach {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            $Store = Get-OADUCPasswordPolicyStore -Directory $Directory
+        }
+
+        It 'Creates a PSO in the container, once checked, with a name of its own' {
+            $Policy = [OADUCPasswordPolicy]::NewDefault()
+            $Policy.Name = 'PSO, new'
+            $Policy.Precedence = 1
+            $New = $Store.NewPolicy($Policy)
+            $New.DistinguishedName | Should -Be 'CN=PSO\, new,CN=Password Settings Container,CN=System,DC=corp,DC=contoso,DC=com'
+            $New.Id | Should -Not -Be ([guid]::Empty)
+            $Store.Policies[0].Name | Should -Be 'PSO, new' -Because 'the list is by order of priority'
+            { $Store.NewPolicy($Policy) } | Should -Throw -ExpectedMessage '*already exists*'
+            $Policy.Name = 'Other'; $Policy.Precedence = 0
+            { $Store.NewPolicy($Policy) } | Should -Throw -ExpectedMessage '*precedence*'
+            $Store.CanCreate = $false
+            $Policy.Precedence = 3
+            { $Store.NewPolicy($Policy) } | Should -Throw -ExpectedMessage '*cannot create*'
+        }
+
+        It 'Changes, renames and applies a PSO, and keeps one protected from deletion' {
+            $Policy = $Store.FindPolicy('PSO - Tier 0 Admins')
+            $Changed = $Policy.Clone()
+            $Changed.Name = 'PSO - T0'
+            $Changed.MinPasswordLength = 24
+            $null = $Store.SetPolicy($Policy, $Changed)
+            $Policy.Name | Should -Be 'PSO - T0'
+            $Policy.MinPasswordLength | Should -Be 24
+            $Policy.DistinguishedName | Should -BeLike 'CN=PSO - T0,CN=Password Settings Container,*'
+            $Store.AddSubject($Policy, $Store.ResolveAccount('jdupont'))
+            $Policy.AppliesTo.Count | Should -Be 2
+            $Store.RemoveSubject($Policy, $Store.ResolveAccount('T0-Admins').DistinguishedName)
+            $Policy.AppliesTo | Should -Be @($Store.ResolveAccount('jdupont').DistinguishedName)
+            { $Store.RemovePolicy($Policy) } | Should -Throw -ExpectedMessage '*protected from accidental deletion*'
+            $Unprotected = $Policy.Clone(); $Unprotected.ProtectedFromAccidentalDeletion = $false
+            $null = $Store.SetPolicy($Policy, $Unprotected)
+            $Store.RemovePolicy($Policy)
+            $Store.FindPolicy('PSO - T0') | Should -BeNullOrEmpty
+        }
+
+        It 'Changes nothing in a directory read only' {
+            $Directory.IsReadOnly = $true
+            $Policy = $Store.FindPolicy('PSO - Tier 2 Admins')
+            $Changed = $Policy.Clone()
+            $Changed.MinPasswordLength = 18
+            { $Store.SetPolicy($Policy, $Changed) } | Should -Throw '*read only*'
+            $Policy.MinPasswordLength | Should -Be 14
+            $New = [OADUCPasswordPolicy]::NewDefault(); $New.Name = 'X'; $New.Precedence = 1
+            { $Store.NewPolicy($New) } | Should -Throw '*read only*'
+            $Store.FindPolicy('X') | Should -BeNullOrEmpty
+            { $Store.RemovePolicy($Policy) } | Should -Throw '*read only*'
+        }
+
+        It 'Gives a user the PSO applied to it at once: the generator follows it' {
+            $New = [OADUCPasswordPolicy]::NewDefault()
+            $New.Name = 'PSO - Helpdesk'
+            $New.Precedence = 1
+            $New.MinPasswordLength = 22
+            $New.AppliesTo.Add($Store.ResolveAccount('jdupont').DistinguishedName)
+            $null = $Store.NewPolicy($New)
+            (Resolve-OADUCPasswordPolicy -Store $Store -Account $Store.ResolveAccount('jdupont')).AppliedPolicy | Should -Be 'PSO - Helpdesk'
+            (New-OADUCPassword -Directory $Directory -Identity 'jdupont').Length | Should -BeGreaterOrEqual 22
+        }
+
+        It 'Keeps in the audit log what a change changed' {
+            $Policy = $Store.FindPolicy('PSO - Tier 2 Admins')
+            $Changed = $Policy.Clone()
+            $Changed.MinPasswordLength = 15
+            $Changed.AppliesTo.Add('CN=X,DC=corp')
+            $Details = Get-OADUCPasswordPolicyAuditDetail -Policy $Changed -Before $Policy
+            $Details.Keys | Should -Be @('Name', 'MinPasswordLength', 'AddedSubjects')
+            $Details.MinPasswordLength.Before | Should -Be 14
+            $Details.MinPasswordLength.After | Should -Be 15
+            $All = Get-OADUCPasswordPolicyAuditDetail -Policy $Policy
+            $All.MaxPasswordAge | Should -Be $Policy.MaxPasswordAge.ToString()
+            $All.AppliesTo | Should -Be @($Policy.AppliesTo)
+        }
+    }
+
+    Describe 'Changes of the policies over LDAP' {
+        BeforeEach {
+            $Ldap = [OADUCLdapDirectory]::new('corp.contoso.com', 'DC=corp,DC=contoso,DC=com', 'dc1.corp.contoso.com', 'Samba AD')
+            $script:Requests = [System.Collections.Generic.List[object]]::new()
+            $script:Refuse = @{}
+            $script:Guid = [guid]::NewGuid()
+            Mock New-OADUCDirectoryConnection { New-TestConnection }
+            Mock Set-OADUCDomainDeletionProtection { }
+            Mock Invoke-OADUCLdapBinarySearch -ParameterFilter { $Scope -eq 'Base' } { New-BinaryEntry -DistinguishedName $SearchBase -Text @{} -Binary @{ objectGUID = $script:Guid.ToByteArray() } }
+            Mock Write-OADUCAuditEntry { }
+            Mock Write-OADUCLogEntry { }
+            Mock Invoke-OADUCAddOnBeforeChange { }
+            $Store = [OADUCLdapPasswordPolicyStore]::new($Ldap)
+            $Store.CanCreate = $true
+            $script:T1 = 'CN=T1-Admins,CN=Users,DC=corp,DC=contoso,DC=com'
+            # A PSO as the domain controller gives it: its values as the domain has them.
+            $script:Read = New-BinaryEntry -DistinguishedName "CN=PSO - T1,$($Store.GetContainer())" -Text @{
+                name = 'PSO - T1'; 'msDS-PasswordSettingsPrecedence' = '20'; 'msDS-MinimumPasswordLength' = '16'; 'msDS-PasswordHistoryLength' = '24'
+                'msDS-PasswordComplexityEnabled' = 'TRUE'; 'msDS-PasswordReversibleEncryptionEnabled' = 'FALSE'; 'msDS-MinimumPasswordAge' = '-864000000000'
+                'msDS-MaximumPasswordAge' = '-155520000000000'; 'msDS-LockoutThreshold' = '10'; 'msDS-LockoutDuration' = '-18000000000'
+                'msDS-LockoutObservationWindow' = '-18000000000'; 'msDS-PSOAppliesTo' = @($script:T1); allowedAttributesEffective = @('msDS-PasswordSettingsPrecedence', 'description')
+            } -Binary @{ objectGUID = [guid]::NewGuid().ToByteArray() }
+            $Policy = ConvertTo-OADUCPasswordPolicy -Entry $script:Read -EffectiveRights
+            $Store.Policies.Add($Policy)
+        }
+
+        It 'Reads whether the account may create PSOs, and the values of each one as the domain has them' {
+            Mock Invoke-OADUCLdapSearch -ParameterFilter { $SearchBase -eq 'DC=corp,DC=contoso,DC=com' } { [pscustomobject]@{ DistinguishedName = $SearchBase; Attributes = @{ minPwdLength = [string[]]@('7') } } }
+            Mock Invoke-OADUCLdapSearch -ParameterFilter { $SearchBase -like 'CN=Password Settings Container,*' } {
+                [pscustomobject]@{ DistinguishedName = $SearchBase; Attributes = @{ cn = [string[]]@('Password Settings Container'); allowedChildClassesEffective = [string[]]@('msDS-PasswordSettings') } }
+            }
+            Mock Invoke-OADUCLdapBinarySearch -ParameterFilter { $Scope -eq 'OneLevel' } { $script:Read }
+            $Store.CanCreate = $false
+            $Store.Refresh()
+            $Store.CanCreate | Should -BeTrue
+            $Store.Policies[0].CanEdit | Should -BeTrue
+            $Store.Policies[0].MaxPasswordAge | Should -Be ([TimeSpan]::FromDays(180))
+            $Store.Policies[0].DirectoryValues['msDS-MinimumPasswordLength'] | Should -Be '16'
+            $Store.Policies[0].DirectoryValues['msDS-PSOAppliesTo'] | Should -Be @($script:T1)
+        }
+
+        It 'Creates a PSO: its attributes, its protection, the GUID the domain gave, the add-ons and the audit log' {
+            $New = [OADUCPasswordPolicy]::NewDefault()
+            $New.Name = 'PSO - New'
+            $New.Precedence = 7
+            $New.ProtectedFromAccidentalDeletion = $true
+            $New.MaxPasswordAge = [TimeSpan]::Zero
+            $New.AppliesTo.Add($script:T1)
+            $Made = $Store.NewPolicy($New)
+            $script:Requests[0].Kind | Should -Be 'Add'
+            $script:Requests[0].DistinguishedName | Should -Be "CN=PSO - New,$($Store.GetContainer())"
+            $script:Requests[0].Values['msDS-PasswordSettingsPrecedence'] | Should -Be '7'
+            $script:Requests[0].Values['msDS-MaximumPasswordAge'] | Should -Be '-9223372036854775808' -Because 'never, as the Administrative Center writes it'
+            $script:Requests[0].Values['msDS-MinimumPasswordAge'] | Should -Be '-864000000000'
+            $script:Requests[0].Values['msDS-PSOAppliesTo'] | Should -Be @($script:T1)
+            $script:Requests[0].Values.Contains('description') | Should -BeFalse -Because 'no empty value is written'
+            $Made.Id | Should -Be $script:Guid
+            $Made.DirectoryValues['msDS-PasswordSettingsPrecedence'] | Should -Be '7'
+            Should -Invoke Set-OADUCDomainDeletionProtection -Times 1 -Exactly -ParameterFilter { $Protected -and $DistinguishedName -eq $Made.DistinguishedName }
+            Should -Invoke Invoke-OADUCAddOnBeforeChange -Times 1 -Exactly
+            Should -Invoke Write-OADUCAuditEntry -Times 1 -Exactly -ParameterFilter {
+                $Action -eq 'NewPasswordPolicy' -and $ObjectClass -eq 'msDS-PasswordSettings' -and $ObjectName -eq 'PSO - New' -and $Details.Precedence -eq 7 -and $Details.AppliesTo -contains $script:T1
+            }
+        }
+
+        It 'Changes only the values changed, from those the domain has: the subjects added and removed, the protection, a rename' {
+            $Bob = 'CN=bdurand,CN=Users,DC=corp,DC=contoso,DC=com'
+            $Changed = $Policy.Clone()
+            $Changed.MinPasswordLength = 18
+            $Changed.AppliesTo.Clear()
+            $Changed.AppliesTo.Add($Bob)
+            $Changed.Name = 'PSO - Tier 1'
+            $Changed.ProtectedFromAccidentalDeletion = $true
+            $null = $Store.SetPolicy($Policy, $Changed)
+            $script:Requests[0].Kind | Should -Be 'Modify'
+            $script:Requests[0].Changes | Should -Be @('Delete msDS-MinimumPasswordLength 16', 'Add msDS-MinimumPasswordLength 18', "Delete msDS-PSOAppliesTo $($script:T1)", "Add msDS-PSOAppliesTo $Bob")
+            $script:Requests[1].Kind | Should -Be 'ModifyDN'
+            $script:Requests[1].NewName | Should -Be 'CN=PSO - Tier 1'
+            $Policy.DistinguishedName | Should -Be "CN=PSO - Tier 1,$($Store.GetContainer())"
+            $Policy.DirectoryValues['msDS-MinimumPasswordLength'] | Should -Be '18' -Because 'the next change starts from the values written'
+            Should -Invoke Set-OADUCDomainDeletionProtection -Times 1 -Exactly -ParameterFilter { $Protected -and $DistinguishedName -eq "CN=PSO - T1,$($Store.GetContainer())" }
+            Should -Invoke Write-OADUCAuditEntry -Times 1 -Exactly -ParameterFilter {
+                $Action -eq 'SetPasswordPolicy' -and $Target -eq "CN=PSO - Tier 1,$($Store.GetContainer())" -and $Details.MinPasswordLength.After -eq 18 -and
+                $Details.AddedSubjects -contains $Bob -and $Details.RemovedSubjects -contains $script:T1 -and -not $Details.Contains('Precedence')
+            }
+        }
+
+        It 'Sends nothing when nothing changed: a PSO opened and saved as it was' {
+            $null = $Store.SetPolicy($Policy, $Policy.Clone())
+            $script:Requests.Count | Should -Be 0
+        }
+
+        It 'Says when the domain changed meanwhile, and why a deletion is refused' {
+            $script:Refuse = @{ Modify = 'NoSuchAttribute' }
+            $Changed = $Policy.Clone()
+            $Changed.MinPasswordLength = 18
+            { $Store.SetPolicy($Policy, $Changed) } | Should -Throw '*it changed in the domain meanwhile. Read the domain again, then try again.*'
+            $Policy.MinPasswordLength | Should -Be 16 -Because 'nothing changed'
+            Should -Invoke Write-OADUCAuditEntry -Times 0 -Exactly
+            $script:Refuse = @{ Delete = 'InsufficientAccessRights' }
+            { $Store.RemovePolicy($Policy) } | Should -Throw "*The account cannot delete the password settings object 'PSO - T1'*Is it protected from accidental deletion?*"
+            $Store.Policies | Should -Contain $Policy
+            Should -Invoke Write-OADUCLogEntry -Times 2 -Exactly -ParameterFilter { $Level -eq 'Error' -and $Source -eq 'LDAP' }
+        }
+
+        It 'Deletes a PSO, and says it in the audit log' {
+            $Store.RemovePolicy($Policy)
+            $script:Requests[0].Kind | Should -Be 'Delete'
+            $script:Requests[0].DistinguishedName | Should -Be "CN=PSO - T1,$($Store.GetContainer())"
+            $Store.Policies.Count | Should -Be 0
+            Should -Invoke Write-OADUCAuditEntry -Times 1 -Exactly -ParameterFilter { $Action -eq 'RemovePasswordPolicy' -and $ObjectName -eq 'PSO - T1' -and $Details.AppliesTo -contains $script:T1 }
+        }
+
+        It 'Asks the add-ons before any change' {
+            Mock Invoke-OADUCAddOnBeforeChange { throw 'Contoso: a ticket is required.' }
+            $Changed = $Policy.Clone()
+            $Changed.MinPasswordLength = 18
+            { $Store.SetPolicy($Policy, $Changed) } | Should -Throw '*ticket is required*'
+            { $Store.RemovePolicy($Policy) } | Should -Throw '*ticket is required*'
+            $script:Requests.Count | Should -Be 0
+        }
+    }
+
     Describe 'Commands' {
         BeforeEach { $Directory = Import-OADUCDirectory -Path $SamplePath }
 
@@ -274,6 +554,49 @@ InModuleScope -ModuleName OADUC {
             @(Get-OADUCFineGrainedPasswordPolicy -Server 'dc1.corp.contoso.com').Count | Should -Be 7
             (Get-OADUCResultantPasswordPolicy -Server 'dc1.corp.contoso.com' -Identity 'svc-sql').AppliedPolicy | Should -Be 'PSO - Service Accounts'
             Should -Invoke Get-OADUCDirectory -Times 3 -Exactly -ParameterFilter { $Server -eq 'dc1.corp.contoso.com' }
+        }
+
+        It 'Creates a PSO with the settings of the Administrative Center, and applies it' {
+            $New = New-OADUCFineGrainedPasswordPolicy -Directory $Directory -Name 'PSO - Helpdesk' -Precedence 25 -MinPasswordLength 12 -MaxPasswordAge 90.00:00:00 -AppliesTo 'jdupont', 'IT-Staff' -Confirm:$false
+            $New.PSObject.TypeNames[0] | Should -Be 'OADUC.FineGrainedPasswordPolicy'
+            $New.PasswordHistoryCount | Should -Be 24
+            $New.ComplexityEnabled | Should -BeTrue
+            $New.ProtectedFromAccidentalDeletion | Should -BeTrue
+            $New.MaxPasswordAge | Should -Be ([TimeSpan]::FromDays(90))
+            $New.AppliesTo.Count | Should -Be 2
+            (Get-OADUCResultantPasswordPolicy -Directory $Directory -Identity jdupont).AppliedPolicy | Should -Be 'PSO - Helpdesk'
+            { New-OADUCFineGrainedPasswordPolicy -Directory $Directory -Name 'PSO - Helpdesk' -Precedence 3 } | Should -Throw '*already exists*'
+            { New-OADUCFineGrainedPasswordPolicy -Directory $Directory -Name 'PSO - X' -Precedence 3 -AppliesTo 'nobody' } | Should -Throw '*No user or group*'
+        }
+
+        It 'Changes only what -WhatIf does not stop' {
+            $null = Set-OADUCFineGrainedPasswordPolicy -Directory $Directory -Name 'PSO - Tier 2 Admins' -MinPasswordLength 18 -WhatIf
+            (Get-OADUCFineGrainedPasswordPolicy -Directory $Directory -Name 'PSO - Tier 2 Admins').MinPasswordLength | Should -Be 14
+            $null = New-OADUCFineGrainedPasswordPolicy -Directory $Directory -Name 'X' -Precedence 1 -WhatIf
+            Get-OADUCFineGrainedPasswordPolicy -Directory $Directory -Name 'X' | Should -BeNullOrEmpty
+            Remove-OADUCFineGrainedPasswordPolicy -Directory $Directory -Name 'PSO - IT Staff' -WhatIf
+            $null = Add-OADUCFineGrainedPasswordPolicySubject -Directory $Directory -Name 'PSO - IT Staff' -Subject 'jdupont' -WhatIf
+            (Get-OADUCFineGrainedPasswordPolicy -Directory $Directory -Name 'PSO - IT Staff').AppliesTo.Count | Should -Be 1
+        }
+
+        It 'Changes, renames, applies and deletes PSOs' {
+            $Set = Set-OADUCFineGrainedPasswordPolicy -Directory $Directory -Name 'PSO - Tier 2 Admins' -NewName 'PSO - T2' -LockoutDuration 0 -ProtectedFromAccidentalDeletion $false -Confirm:$false
+            $Set.Name | Should -Be 'PSO - T2'
+            $Set.LockoutDuration | Should -Be ([TimeSpan]::Zero)
+            $Set.LockoutThreshold | Should -Be 10 -Because 'what is not given does not change'
+            (Add-OADUCFineGrainedPasswordPolicySubject -Directory $Directory -Name 'PSO - T2' -Subject 'jdupont' -Confirm:$false).AppliesTo.Count | Should -Be 2
+            (Add-OADUCFineGrainedPasswordPolicySubject -Directory $Directory -Name 'PSO - T2' -Subject 'jdupont' -Confirm:$false).AppliesTo.Count | Should -Be 2 -Because 'it applies to it already'
+            (Remove-OADUCFineGrainedPasswordPolicySubject -Directory $Directory -Name 'PSO - T2' -Subject 'T2-Admins' -Confirm:$false).AppliesTo.Count | Should -Be 1
+            (Remove-OADUCFineGrainedPasswordPolicySubject -Directory $Directory -Name 'PSO - T2' -Subject 'CN=Gone,CN=Users,DC=corp,DC=contoso,DC=com' -Confirm:$false).AppliesTo.Count | Should -Be 1
+            Remove-OADUCFineGrainedPasswordPolicy -Directory $Directory -Name 'PSO - T2' -Confirm:$false
+            Get-OADUCFineGrainedPasswordPolicy -Directory $Directory -Name 'PSO - T2' | Should -BeNullOrEmpty
+            Remove-OADUCFineGrainedPasswordPolicy -Directory $Directory -Name 'PSO - Tier 0 Admins' -Confirm:$false -ErrorVariable Problem -ErrorAction SilentlyContinue
+            "$Problem" | Should -BeLike "*The password settings object 'PSO - Tier 0 Admins' is not deleted*protected from accidental deletion*"
+            Set-OADUCFineGrainedPasswordPolicy -Directory $Directory -Name 'PSO - Nothing' -MinPasswordLength 1 -Confirm:$false -ErrorVariable Missing -ErrorAction SilentlyContinue
+            "$Missing" | Should -BeLike "*No password settings object named 'PSO - Nothing'*"
+            { Set-OADUCFineGrainedPasswordPolicy -Directory $Directory -Name 'PSO - Tier*' -NewName 'Y' -Confirm:$false } | Should -Throw '*renames one password settings object*'
+            Set-OADUCFineGrainedPasswordPolicy -Directory $Directory -Name 'PSO - IT Staff' -Precedence 5 -MinPasswordAge 120.00:00:00 -Confirm:$false -ErrorVariable Refused -ErrorAction SilentlyContinue
+            "$Refused" | Should -BeLike '*The minimum password age is shorter than the maximum password age.*'
         }
     }
 }

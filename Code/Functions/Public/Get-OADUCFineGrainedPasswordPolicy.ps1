@@ -7,7 +7,9 @@ function Get-OADUCFineGrainedPasswordPolicy {
         msDS-PasswordSettings objects of CN=Password Settings Container,CN=System of the domain,
         by order of priority (the lowest precedence first), with their settings and the users and
         groups each one directly applies to. Windows and Samba AD (4.9 and later) domains, read
-        over LDAP from Windows or Linux. Read only: OADUC does not change them.
+        over LDAP from Windows or Linux. New-, Set- and Remove-OADUCFineGrainedPasswordPolicy change
+        them, Add- and Remove-OADUCFineGrainedPasswordPolicySubject the users and groups they apply
+        to.
 
         By default, only the administrators of the domain read the PSOs: another account gets none.
         A MaxPasswordAge of zero means that the passwords never expire, a LockoutDuration of zero

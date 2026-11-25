@@ -1,0 +1,98 @@
+# Add-OADUCFineGrainedPasswordPolicySubject
+
+Applies fine-grained password policies (PSO) to users and groups.
+
+_The help of the command, as `Get-Help Add-OADUCFineGrainedPasswordPolicySubject -Full` gives it._
+
+## Syntax
+
+```powershell
+Add-OADUCFineGrainedPasswordPolicySubject [-Name] <string[]> [-Subject] <string[]> [-Server <string>] [-Credential <pscredential>] [-UseSsl] [-WhatIf] [-Confirm] [<CommonParameters>]
+Add-OADUCFineGrainedPasswordPolicySubject [-Name] <string[]> [-Subject] <string[]> -Directory <OADUCDirectory> [-WhatIf] [-Confirm] [<CommonParameters>]
+```
+
+## Description
+
+Adds the users and groups to the "Directly Applies To" list of the PSO (msDS-PSOAppliesTo), as the Active Directory Administrative Center does. A PSO applied to a group reaches its members: on Windows domain controllers through global security groups only, on Samba AD through every security group but the built-in ones. Get-OADUCResultantPasswordPolicy tells which PSO applies to a user. Those it already applies to are left.
+
+The change is written to the domain controller the domain is read from, then to the audit log (SetPasswordPolicy: the subjects added); an add-on may refuse it.
+
+## Parameters
+
+### -Name
+
+Names of the PSOs (* and ? make a pattern).
+
+| Type | Required | Position | Default value | Accepts pipeline input |
+|---|---|---|---|---|
+| `String[]` | Yes | 1 | None | No |
+
+### -Subject
+
+Users and groups: account names (DOMAIN\name too), names or distinguished names.
+
+| Type | Required | Position | Default value | Accepts pipeline input |
+|---|---|---|---|---|
+| `String[]` | Yes | 2 | None | No |
+
+### -Directory
+
+The domain (Get-OADUCDirectory, Import-OADUCDirectory), already read.
+
+| Type | Required | Position | Default value | Accepts pipeline input |
+|---|---|---|---|---|
+| `OADUCDirectory` | Yes | Named | None | No |
+
+### -Server
+
+Domain controller to read the domain from and write to: its DNS name. By default, the domain of the computer.
+
+| Type | Required | Position | Default value | Accepts pipeline input |
+|---|---|---|---|---|
+| `String` | No | Named | None | No |
+
+### -Credential
+
+Account to read the domain with, instead of the current identity (Kerberos).
+
+| Type | Required | Position | Default value | Accepts pipeline input |
+|---|---|---|---|---|
+| `PSCredential` | No | Named | None | No |
+
+### -UseSsl
+
+LDAPS (port 636): the certificate of the server must be trusted by the system.
+
+| Type | Required | Position | Default value | Accepts pipeline input |
+|---|---|---|---|---|
+| `SwitchParameter` | No | Named | None | No |
+
+### -WhatIf
+
+| Type | Required | Position | Default value | Accepts pipeline input |
+|---|---|---|---|---|
+| `SwitchParameter` | No | Named | None | No |
+
+### -Confirm
+
+| Type | Required | Position | Default value | Accepts pipeline input |
+|---|---|---|---|---|
+| `SwitchParameter` | No | Named | None | No |
+
+## Examples
+
+### Example 1
+
+```powershell
+Add-OADUCFineGrainedPasswordPolicySubject -Name 'PSO - Tier 1 Admins' -Subject 'GG-Tier1-Admins', 'adm-t1-bdurand'
+```
+
+## Outputs
+
+- `OADUC.FineGrainedPasswordPolicy`
+
+## Related
+
+- [Remove-OADUCFineGrainedPasswordPolicySubject](remove-oaducfinegrainedpasswordpolicysubject.md)
+- [Get-OADUCResultantPasswordPolicy](get-oaducresultantpasswordpolicy.md)
+- [All the commands](../commands.md)

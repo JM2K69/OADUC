@@ -65,7 +65,7 @@ laisse ce que fait OADUC tel quel (une erreur est signalée dans le journal tech
 | Point d'accroche | Appelé avec | Renvoie | Où |
 |---|---|---|---|
 | `WindowLogo` | `Icon` ou `Header` | le chemin d'une image | `Icon` : l'icône de chaque fenêtre (barre de titre, barre des tâches) ; `Header` : l'image de l'en-tête des fenêtres, affichée en 44 x 44 |
-| `BeforeChange` | l'annuaire du domaine | rien ; **une erreur refuse la modification** | avant chaque modification du domaine faite par son annuaire : la configuration du domaine, et les modifications des [utilisateurs et ordinateurs](../features/users-and-computers.md) (nouveaux objets, comptes et mots de passe, renommer, déplacer, supprimer, la protection, les membres des groupes) |
+| `BeforeChange` | l'annuaire du domaine | rien ; **une erreur refuse la modification** | avant chaque modification du domaine faite par son annuaire : la configuration du domaine, et les modifications des [utilisateurs et ordinateurs](../features/users-and-computers.md) (nouveaux objets, comptes et mots de passe, renommer, déplacer, supprimer, la protection, les membres des groupes), et les stratégies de mot de passe affinées |
 | `AuditEntry` | la ligne du journal d'audit, avant son écriture | rien : il ajoute à `$Entry.Details` | chaque ligne du [journal d'audit](../features/audit-log.md), et du journal du système |
 
 `WindowLogo` est appelé une fois par sorte dans un processus. Un chemin qui n'est pas un fichier

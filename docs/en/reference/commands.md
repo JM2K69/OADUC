@@ -2,8 +2,9 @@
 
 Each command has its page, its help with its parameters and examples: click its name.
 `Get-Help <command> -Full` gives the same help in PowerShell, and `Get-Help <command> -Online` opens its
-page. The commands that write (the objects of the domain, the configuration of the domain, the share
-and the files of the audit log, the event source) support `-WhatIf` and `-Confirm`.
+page. The commands that write (the objects and the password policies of the domain, the
+configuration of the domain, the share and the files of the audit log, the event source) support
+`-WhatIf` and `-Confirm`.
 
 ## The domain
 
@@ -110,7 +111,6 @@ Set-OADUCAccountPassword -Directory $Directory -Identity amartin -Generate -Chan
 |---|---|
 | [`New-OADUCPassword`](commands/new-oaducpassword.md) `[-Kind] [-Length] [-WordCount] [-NoSymbol] [-AccountName] [-Language] [-Count] [-AsSecureString] [-Directory]` | generates a password of random characters or a passphrase of words (English or French), meeting the complexity of a domain and the minimum length of its password policy, without the names of the account |
 | [`Get-OADUCDefaultPasswordPolicy`](commands/get-oaducdefaultpasswordpolicy.md) `[-Directory] [-Server] [-Credential] [-UseSsl]` | the password policy of the domain (its domain object): what applies to the accounts no PSO applies to |
-| [`Get-OADUCFineGrainedPasswordPolicy`](commands/get-oaducfinegrainedpasswordpolicy.md) `[[-Name]] [-Directory] [-Server] [-Credential] [-UseSsl]` | the fine-grained password policies (PSO) of the domain, by order of priority, with their settings and the users and groups they apply to; read only |
 | [`Get-OADUCResultantPasswordPolicy`](commands/get-oaducresultantpasswordpolicy.md) `-Identity [-Directory] [-Server] [-Credential] [-UseSsl]` | which PSO applies to a user, and why the others do not, as "View resultant password settings" of the Active Directory Administrative Center; the domain controller has the last word (msDS-ResultantPSO) |
 
 With `-Identity`, `New-OADUCPassword` gives a password at least as long as the PSO of the account
@@ -119,6 +119,34 @@ asks: the generator of the console does the same for a reset or a new account.
 ```powershell
 Get-OADUCResultantPasswordPolicy -Directory $Directory -Identity amartin
 New-OADUCPassword -Directory $Directory -Identity amartin
+```
+
+## The fine-grained password policies
+
+The password settings objects (PSO) of the domain, as the Active Directory Administrative Center
+manages them: msDS-PasswordSettings objects of `CN=Password Settings Container,CN=System`, on Windows
+and Samba AD (4.9 and later) domain controllers alike. A change is written to the domain controller
+the domain is read from, then to the audit log; an add-on may refuse it. A value is changed only if
+the domain still has the one read: a PSO another console changed meanwhile is refused. By default,
+only the administrators of the domain read and change the PSOs.
+
+| Command | Does |
+|---|---|
+| [`Get-OADUCFineGrainedPasswordPolicy`](commands/get-oaducfinegrainedpasswordpolicy.md) `[[-Name]] [-Directory] [-Server] [-Credential] [-UseSsl]` | the PSOs, by order of priority, with their settings and the users and groups they directly apply to |
+| [`New-OADUCFineGrainedPasswordPolicy`](commands/new-oaducfinegrainedpasswordpolicy.md) `-Name -Precedence [-MinPasswordLength] [-PasswordHistoryCount] [-ComplexityEnabled] [-ReversibleEncryptionEnabled] [-MinPasswordAge] [-MaxPasswordAge] [-LockoutThreshold] [-LockoutDuration] [-LockoutObservationWindow] [-Description] [-ProtectedFromAccidentalDeletion] [-AppliesTo]` `[-Directory] [-Server] [-Credential] [-UseSsl] [-WhatIf] [-Confirm]` | creates a PSO, with the settings of the Administrative Center by default (protected from accidental deletion) |
+| [`Set-OADUCFineGrainedPasswordPolicy`](commands/set-oaducfinegrainedpasswordpolicy.md) `-Name [-NewName] [-Precedence] [-MinPasswordLength] [-PasswordHistoryCount] [-ComplexityEnabled] [-ReversibleEncryptionEnabled] [-MinPasswordAge] [-MaxPasswordAge] [-LockoutThreshold] [-LockoutDuration] [-LockoutObservationWindow] [-Description] [-ProtectedFromAccidentalDeletion]` `[-Directory] [-Server] [-Credential] [-UseSsl] [-WhatIf] [-Confirm]` | changes, renames, protects a PSO: only the settings given |
+| [`Remove-OADUCFineGrainedPasswordPolicy`](commands/remove-oaducfinegrainedpasswordpolicy.md) `-Name` `[-Directory] [-Server] [-Credential] [-UseSsl] [-WhatIf] [-Confirm]` | deletes a PSO; one protected from accidental deletion is kept; asks to confirm |
+| [`Add-OADUCFineGrainedPasswordPolicySubject`](commands/add-oaducfinegrainedpasswordpolicysubject.md) `-Name -Subject` `[-Directory] [-Server] [-Credential] [-UseSsl] [-WhatIf] [-Confirm]` | applies a PSO to users and groups (Directly Applies To) |
+| [`Remove-OADUCFineGrainedPasswordPolicySubject`](commands/remove-oaducfinegrainedpasswordpolicysubject.md) `-Name -Subject` `[-Directory] [-Server] [-Credential] [-UseSsl] [-WhatIf] [-Confirm]` | stops applying it |
+
+A duration is a `TimeSpan` (`180.00:00:00` is 180 days); a `MaxPasswordAge` of zero means that the
+passwords never expire, a `LockoutDuration` of zero that the account stays locked until an
+administrator unlocks it.
+
+```powershell
+New-OADUCFineGrainedPasswordPolicy -Directory $Directory -Name 'PSO - Tier 1 Admins' -Precedence 20 -MinPasswordLength 16 -MaxPasswordAge 180.00:00:00 -LockoutThreshold 10 -AppliesTo 'GG-Tier1-Admins'
+Set-OADUCFineGrainedPasswordPolicy -Directory $Directory -Name 'PSO - Tier 1 Admins' -MinPasswordLength 18
+Add-OADUCFineGrainedPasswordPolicySubject -Directory $Directory -Name 'PSO - Tier 1 Admins' -Subject 'adm-t1-bdurand'
 ```
 
 ## The configuration

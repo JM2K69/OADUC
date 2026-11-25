@@ -589,6 +589,66 @@ InModuleScope -ModuleName OADUC {
             }
         }
 
+        It 'Creates, changes, applies and deletes a test PSO, applied to accounts of the test OU only' {
+            # Allowed by the user (2026-11-25): one PSO, oaduc-test-pso, of a precedence after the
+            # real ones, applied only to a group and a user of an organizational unit of its own below
+            # OU=OADUC Tests, deleted at the end. Not protected from accidental deletion: the
+            # protection would add a deny entry to the Password Settings Container.
+            $Tests = "OU=OADUC Tests,$($Directory.Domain.DistinguishedName)"
+            $Connection = New-OADUCDirectoryConnection -Directory $Directory
+            try {
+                if (-not (Invoke-OADUCLdapSearch -Connection $Connection -SearchBase $Tests -Scope Base -Attribute 'ou' -AllowMissing)) {
+                    [void]$Connection.SendRequest([System.DirectoryServices.Protocols.AddRequest]::new($Tests, 'organizationalUnit'))
+                }
+            } finally {
+                $Connection.Dispose()
+            }
+            $Read = Get-OADUCDirectory -Server $env:OADUC_TEST_LDAP_SERVER
+            $Unit = "OU=oaduc-test-pso,$Tests"
+            $Name = 'oaduc-test-pso'
+            $Pso = "CN=$Name,CN=Password Settings Container,CN=System,$($Read.Domain.DistinguishedName)"
+            try {
+                if (Get-OADUCFineGrainedPasswordPolicy -Directory $Read -Name $Name) { Remove-OADUCFineGrainedPasswordPolicy -Directory $Read -Name $Name -Confirm:$false }
+                $null = New-OADUCOrganizationalUnit -Directory $Read -Path $Tests -Name 'oaduc-test-pso' -ProtectedFromAccidentalDeletion $false
+                $Group = New-OADUCGroup -Directory $Read -Path $Unit -Name 'oaduc-test-pso-gg'
+                $User = New-OADUCUser -Directory $Read -Path $Unit -Name 'OADUC Test PSO' -SamAccountName 'oaduc-test-psou'
+                $null = Add-OADUCGroupMember -Directory $Read -Identity $Group.DistinguishedName -Members $User.DistinguishedName
+                $New = New-OADUCFineGrainedPasswordPolicy -Directory $Read -Name $Name -Precedence 9999 -MinPasswordLength 21 -Description 'OADUC tests: deleted at once' -ProtectedFromAccidentalDeletion $false -AppliesTo $Group.DistinguishedName
+                $New.DistinguishedName | Should -Be $Pso
+                $Again = Get-OADUCFineGrainedPasswordPolicy -Directory (Get-OADUCDirectory -Server $env:OADUC_TEST_LDAP_SERVER) -Name $Name
+                $Again.MinPasswordLength | Should -Be 21 -Because 'read again from the domain controller'
+                $Again.MaxPasswordAge | Should -Be ([TimeSpan]::FromDays(42))
+                $Again.AppliesTo | Should -Be @($Group.DistinguishedName)
+                $Resultant = Get-OADUCResultantPasswordPolicy -Directory $Read -Identity $User.DistinguishedName
+                $Resultant.AppliedPolicy | Should -Be $Name -Because 'the domain controller applies it through the group'
+                $Resultant.Source | Should -Be 'DomainController'
+                (New-OADUCPassword -Directory $Read -Identity $User.DistinguishedName).Length | Should -BeGreaterOrEqual 21
+                (Set-OADUCFineGrainedPasswordPolicy -Directory $Read -Name $Name -MinPasswordLength 22 -LockoutThreshold 5 -Confirm:$false).MinPasswordLength | Should -Be 22
+                $null = Remove-OADUCFineGrainedPasswordPolicySubject -Directory $Read -Name $Name -Subject $Group.DistinguishedName -Confirm:$false
+                $null = Add-OADUCFineGrainedPasswordPolicySubject -Directory $Read -Name $Name -Subject $User.DistinguishedName -Confirm:$false
+                $Again = Get-OADUCFineGrainedPasswordPolicy -Directory (Get-OADUCDirectory -Server $env:OADUC_TEST_LDAP_SERVER) -Name $Name
+                $Again.AppliesTo | Should -Be @($User.DistinguishedName)
+                $Again.MinPasswordLength | Should -Be 22
+                $Again.LockoutThreshold | Should -Be 5
+                Remove-OADUCFineGrainedPasswordPolicy -Directory $Read -Name $Name -Confirm:$false
+                Get-OADUCFineGrainedPasswordPolicy -Directory (Get-OADUCDirectory -Server $env:OADUC_TEST_LDAP_SERVER) -Name $Name | Should -BeNullOrEmpty
+            } finally {
+                $Connection = New-OADUCDirectoryConnection -Directory $Read
+                try {
+                    if (Invoke-OADUCLdapSearch -Connection $Connection -SearchBase $Pso -Scope Base -Attribute 'cn' -AllowMissing) {
+                        [void]$Connection.SendRequest([System.DirectoryServices.Protocols.DeleteRequest]::new($Pso))
+                    }
+                    if (Invoke-OADUCLdapSearch -Connection $Connection -SearchBase $Unit -Scope Base -Attribute 'ou' -AllowMissing) {
+                        $Request = [System.DirectoryServices.Protocols.DeleteRequest]::new($Unit)
+                        [void]$Request.Controls.Add([System.DirectoryServices.Protocols.TreeDeleteControl]::new())
+                        [void]$Connection.SendRequest($Request)
+                    }
+                } finally {
+                    $Connection.Dispose()
+                }
+            }
+        }
+
         It 'Changes an account of the test OU: its password reset as its policy asks, enabled, disabled, unlocked' {
             # An account of its own in OU=OADUC Tests (never Tier 0), made by LDAP and deleted after.
             $Unit = "OU=OADUC Tests,$($Directory.Domain.DistinguishedName)"

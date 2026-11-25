@@ -54,6 +54,7 @@ depuis la console ou ses commandes :
 | `RenameObject`, `MoveObject`, `RemoveObject` | Objet renommé, Objet déplacé, Objet supprimé | Renommer, Déplacer, Supprimer ; `Rename-OADUCObject`, `Move-OADUCObject`, `Remove-OADUCObject` |
 | `SetDeletionProtection` | Protection contre la suppression accidentelle modifiée | Supprimer un objet protégé ; `Set-OADUCObject` |
 | `AddGroupMember`, `RemoveGroupMember` | Membres ajoutés à un groupe, Membres retirés d'un groupe | Ajouter à un groupe, Membres, Membre de ; `Add-OADUCGroupMember`, `Remove-OADUCGroupMember` |
+| `NewPasswordPolicy`, `SetPasswordPolicy`, `RemovePasswordPolicy` | Stratégie de mot de passe créée, Stratégie de mot de passe modifiée, Stratégie de mot de passe supprimée | les stratégies de mot de passe affinées (PSO) : `New-`, `Set-`, `Remove-OADUCFineGrainedPasswordPolicy`, `Add-`, `Remove-OADUCFineGrainedPasswordPolicySubject` ; ce qui a changé, les sujets ajoutés et retirés |
 
 ## Où est le journal { #ou-est-le-journal }
 
@@ -333,6 +334,9 @@ OADUC audit: InitializeAuditShare by HARDENBOX\Administrator from ADMIN01 on har
 
 | ID | Action |
 |---|---|
+| 1050 | NewPasswordPolicy |
+| 1051 | SetPasswordPolicy |
+| 1052 | RemovePasswordPolicy |
 | 1060 | SaveConfiguration |
 | 1062 | InitializeAuditShare |
 | 1064 | PurgeAuditLog |

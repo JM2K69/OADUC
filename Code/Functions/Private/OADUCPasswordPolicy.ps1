@@ -2,7 +2,8 @@
     The password policies of a domain read over LDAP, the same way on a Windows or a Samba domain
     controller: the msDS-PasswordSettings objects of the Password Settings Container (PSO), the
     password policy of the domain (its domain object), the users and groups they apply to, and the
-    PSO that applies to an account. The model and the reading of HGPM (its PSO Manager), read only.
+    PSO that applies to an account; the PSOs created, changed and deleted. The model, the reading and
+    the writing of HGPM (its PSO Manager).
 
     Durations are stored as negative numbers of 100-nanosecond intervals; -9223372036854775808
     means "never" (a password that does not expire, a lockout until an administrator unlocks
@@ -32,6 +33,72 @@ function ConvertFrom-OADUCDirectoryInterval {
         return [TimeSpan]::Zero
     }
     [TimeSpan]::FromTicks([Math]::Abs($ticks))
+}
+
+# The value of the directory of a duration; with -ZeroIsNever, TimeSpan.Zero is "never".
+function ConvertTo-OADUCDirectoryInterval {
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)] [TimeSpan]$Value, [switch]$ZeroIsNever)
+
+    if ($ZeroIsNever -and $Value -eq [TimeSpan]::Zero) { return ([long]::MinValue).ToString([cultureinfo]::InvariantCulture) }
+    (-$Value.Ticks).ToString([cultureinfo]::InvariantCulture)
+}
+
+# The values the directory stores for a PSO, by attribute (msDS-PSOAppliesTo: a string array).
+function Get-OADUCPasswordPolicyValue {
+    [CmdletBinding()]
+    [OutputType([hashtable])]
+    param([Parameter(Mandatory)] [OADUCPasswordPolicy]$Policy)
+
+    $invariant = [cultureinfo]::InvariantCulture
+    @{
+        'msDS-PasswordSettingsPrecedence' = $Policy.Precedence.ToString($invariant)
+        'msDS-MinimumPasswordLength' = $Policy.MinPasswordLength.ToString($invariant)
+        'msDS-PasswordHistoryLength' = $Policy.PasswordHistoryCount.ToString($invariant)
+        'msDS-PasswordComplexityEnabled' = if ($Policy.ComplexityEnabled) { 'TRUE' } else { 'FALSE' }
+        'msDS-PasswordReversibleEncryptionEnabled' = if ($Policy.ReversibleEncryptionEnabled) { 'TRUE' } else { 'FALSE' }
+        'msDS-MinimumPasswordAge' = ConvertTo-OADUCDirectoryInterval -Value $Policy.MinPasswordAge
+        'msDS-MaximumPasswordAge' = ConvertTo-OADUCDirectoryInterval -Value $Policy.MaxPasswordAge -ZeroIsNever
+        'msDS-LockoutThreshold' = $Policy.LockoutThreshold.ToString($invariant)
+        'msDS-LockoutDuration' = ConvertTo-OADUCDirectoryInterval -Value $Policy.LockoutDuration -ZeroIsNever
+        'msDS-LockoutObservationWindow' = ConvertTo-OADUCDirectoryInterval -Value $Policy.LockoutObservationWindow
+        'description' = "$($Policy.Description)"
+        'msDS-PSOAppliesTo' = [string[]]@($Policy.AppliesTo)
+    }
+}
+
+# What is wrong with the settings of a PSO, as the domain controllers and the Active Directory
+# Administrative Center check them; nothing when they can be saved. -Localized: in the language
+# of the interface.
+function Test-OADUCPasswordPolicy {
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [Parameter(Mandatory)] [OADUCPasswordPolicy]$Policy,
+        [switch]$Localized
+    )
+
+    $problems = [System.Collections.Generic.List[string]]::new()
+    if ([string]::IsNullOrWhiteSpace($Policy.Name)) { $problems.Add('The name is required.') }
+    elseif ($Policy.Name.Length -gt 64) { $problems.Add('The name has 64 characters at most.') }
+    if ($Policy.Precedence -lt 1) { $problems.Add('The precedence is a number of 1 or more.') }
+    if ($Policy.MinPasswordLength -lt 0 -or $Policy.MinPasswordLength -gt 255) { $problems.Add('The minimum password length is between 0 and 255 characters.') }
+    if ($Policy.PasswordHistoryCount -lt 0 -or $Policy.PasswordHistoryCount -gt 1024) { $problems.Add('The password history is between 0 and 1024 passwords.') }
+    if ($Policy.LockoutThreshold -lt 0 -or $Policy.LockoutThreshold -gt 65535) { $problems.Add('The number of failed logon attempts is between 0 and 65535.') }
+    if (@($Policy.MinPasswordAge, $Policy.MaxPasswordAge, $Policy.LockoutDuration, $Policy.LockoutObservationWindow | Where-Object { $_ -lt [TimeSpan]::Zero }).Count) {
+        $problems.Add('A duration cannot be negative.')
+    }
+    if ($Policy.MaxPasswordAge -ne [TimeSpan]::Zero -and $Policy.MinPasswordAge -ge $Policy.MaxPasswordAge) {
+        $problems.Add('The minimum password age is shorter than the maximum password age.')
+    }
+    if ($Policy.LockoutThreshold -gt 0 -and $Policy.LockoutObservationWindow -le [TimeSpan]::Zero) {
+        $problems.Add('With a lockout, the failed logon attempts count is reset after one minute or more.')
+    }
+    if ($Policy.LockoutDuration -ne [TimeSpan]::Zero -and $Policy.LockoutObservationWindow -gt $Policy.LockoutDuration) {
+        $problems.Add('The failed logon attempts count is reset after a time no longer than the lockout duration.')
+    }
+    foreach ($problem in $problems) { if ($Localized) { Get-OADUCText $problem } else { $problem } }
 }
 
 # Text value of an attribute of a binary search entry ($null when absent); -All: every value.
@@ -107,10 +174,16 @@ function ConvertTo-OADUCPasswordPolicy {
     if ($descriptor.Count -and $descriptor[0]) {
         $policy.ProtectedFromAccidentalDeletion = Test-OADUCDeletionProtection -Descriptor ([OADUCSecurityDescriptor]::Parse([byte[]]$descriptor[0]))
     }
+    $values = @{}
+    foreach ($name in $script:OADUCPasswordPolicyAttributes) {
+        $values[$name] = if ($name -eq 'msDS-PSOAppliesTo') { [string[]]@($policy.AppliesTo) } else { "$(& $text $name)" }
+    }
+    $policy.DirectoryValues = $values
     $policy
 }
 
-# Reads the PSOs and the password policy of the domain into the store.
+# Reads the PSOs and the password policy of the domain into the store, and whether the account may
+# create PSOs.
 function Read-OADUCDomainPasswordPolicy {
     [CmdletBinding()]
     param([Parameter(Mandatory)] [OADUCLdapPasswordPolicyStore]$Store)
@@ -120,7 +193,7 @@ function Read-OADUCDomainPasswordPolicy {
         $domain = Invoke-OADUCLdapSearch -Connection $connection -SearchBase $Store.DomainDistinguishedName -Scope Base `
             -Attribute 'minPwdLength', 'pwdHistoryLength', 'pwdProperties', 'minPwdAge', 'maxPwdAge', 'lockoutThreshold', 'lockoutDuration', 'lockOutObservationWindow'
         if (-not $domain) { throw "The domain object $($Store.DomainDistinguishedName) cannot be read: the account has no access to the directory (anonymous bind?)." }
-        $container = Invoke-OADUCLdapSearch -Connection $connection -SearchBase $Store.GetContainer() -Scope Base -Attribute 'cn' -AllowMissing
+        $container = Invoke-OADUCLdapSearch -Connection $connection -SearchBase $Store.GetContainer() -Scope Base -Attribute 'cn', 'allowedChildClassesEffective' -AllowMissing
         # No Password Settings Container (a functional level below Windows Server 2008): no PSO.
         $entries = if ($container) {
             @(Invoke-OADUCLdapBinarySearch -Connection $connection -SearchBase $Store.GetContainer() -Scope OneLevel -Filter '(objectClass=msDS-PasswordSettings)' `
@@ -133,9 +206,242 @@ function Read-OADUCDomainPasswordPolicy {
         $connection.Dispose()
     }
     $Store.DomainPolicy = ConvertTo-OADUCDomainPasswordPolicy -Entry $domain
+    $Store.CanCreate = [bool]$container -and @($container.Attributes['allowedChildClassesEffective']) -contains 'msDS-PasswordSettings'
     $Store.Policies.Clear()
     foreach ($entry in @($entries)) { if ($entry) { $Store.Policies.Add((ConvertTo-OADUCPasswordPolicy -Entry $entry -EffectiveRights)) } }
     $Store.SortPolicies()
+}
+
+# A change of an attribute of one value: the value read removed, the new one added (an empty one:
+# the attribute removed). The domain controller refuses it when the attribute no longer has the
+# value read: another console changed it meanwhile.
+function Add-OADUCLdapValueChange {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)] [System.DirectoryServices.Protocols.ModifyRequest]$Request,
+        [Parameter(Mandatory)] [string]$Name,
+        [AllowNull()] [AllowEmptyString()] [string]$Old,
+        [Parameter(Mandatory)] [AllowNull()] [AllowEmptyString()] [string]$New
+    )
+
+    # A [string] parameter turns $null into '': an attribute absent from the entry is empty here.
+    if ($Old -ceq $New) { return }
+    if (-not [string]::IsNullOrEmpty($Old)) {
+        $remove = [System.DirectoryServices.Protocols.DirectoryAttributeModification]::new()
+        $remove.Name = $Name
+        $remove.Operation = [System.DirectoryServices.Protocols.DirectoryAttributeOperation]::Delete
+        [void]$remove.Add($Old)
+        [void]$Request.Modifications.Add($remove)
+    }
+    if ([string]::IsNullOrEmpty($New)) { return }
+    $add = [System.DirectoryServices.Protocols.DirectoryAttributeModification]::new()
+    $add.Name = $Name
+    $add.Operation = [System.DirectoryServices.Protocols.DirectoryAttributeOperation]::Add
+    [void]$add.Add($New)
+    [void]$Request.Modifications.Add($add)
+}
+
+# The message of a refused change of a PSO, with what to do about it.
+function Get-OADUCPasswordPolicyErrorMessage {
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)] [Exception]$Exception, [Parameter(Mandatory)] [string]$Action)
+
+    $base = $Exception.GetBaseException()
+    $response = if ($base.PSObject.Properties['Response']) { $base.Response }
+    $code = if ($response) { "$($response.ResultCode)" }
+    $detail = if ($response -and "$($response.ErrorMessage)".Trim()) { "$($base.Message) ($("$($response.ErrorMessage)".Trim()))" } else { $base.Message }
+    switch ($code) {
+        'InsufficientAccessRights' { "The account cannot $Action`: $detail" }
+        { $_ -in 'NoSuchAttribute', 'AttributeOrValueExists' } { "Cannot $Action`: it changed in the domain meanwhile. Read the domain again, then try again." }
+        'EntryAlreadyExists' { "Cannot $Action`: an object of that name already exists in the Password Settings Container." }
+        default { "Cannot $Action`: $detail" }
+    }
+}
+
+# Creates a PSO in the domain and gives it the objectGUID the domain chose.
+function New-OADUCDomainPasswordPolicy {
+    [CmdletBinding()]
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Private: the commands that call it support -WhatIf.')]
+    param(
+        [Parameter(Mandatory)] [OADUCLdapDirectory]$Directory,
+        [Parameter(Mandatory)] [OADUCPasswordPolicy]$Policy
+    )
+
+    $values = Get-OADUCPasswordPolicyValue -Policy $Policy
+    $request = [System.DirectoryServices.Protocols.AddRequest]::new($Policy.DistinguishedName, 'msDS-PasswordSettings')
+    foreach ($name in $script:OADUCPasswordPolicyAttributes) {
+        $value = $values[$name]
+        if ($name -eq 'msDS-PSOAppliesTo') {
+            if (@($value).Count) { [void]$request.Attributes.Add([System.DirectoryServices.Protocols.DirectoryAttribute]::new($name, [object[]]@($value))) }
+        } elseif ($value) {
+            [void]$request.Attributes.Add([System.DirectoryServices.Protocols.DirectoryAttribute]::new($name, [string]$value))
+        }
+    }
+    $connection = New-OADUCDirectoryConnection -Directory $Directory
+    try {
+        try { [void]$connection.SendRequest($request) }
+        catch {
+            Write-OADUCLogEntry -Level Error -Source 'LDAP' -Message "The password settings object '$($Policy.Name)' cannot be created on $($Directory.Server)." -ErrorRecord $_
+            throw (Get-OADUCPasswordPolicyErrorMessage -Exception $_.Exception -Action "create the password settings object '$($Policy.Name)' in $($Directory.DomainName)")
+        }
+        if ($Policy.ProtectedFromAccidentalDeletion) {
+            Set-OADUCDomainDeletionProtection -Connection $connection -DistinguishedName $Policy.DistinguishedName -Protected $true -Name "the password settings object '$($Policy.Name)'"
+        }
+        $entry = @(Invoke-OADUCLdapBinarySearch -Connection $connection -SearchBase $Policy.DistinguishedName -Scope Base -Attribute 'objectGUID') | Select-Object -First 1
+    } finally {
+        $connection.Dispose()
+    }
+    if ($entry -and @($entry.Values['objectGUID']).Count) { $Policy.Id = [guid]::new([byte[]]$entry.Values['objectGUID'][0]) }
+    $Policy.Modified = [datetime]::UtcNow
+    $Policy.DirectoryValues = $values
+    Write-Verbose "Password settings object '$($Policy.Name)' created: $($Policy.DistinguishedName)."
+}
+
+# Changes a PSO to the settings, subjects, name and protection of $Changed; each value is changed
+# only if the domain still has the one read. Returns its distinguished name.
+function Set-OADUCDomainPasswordPolicy {
+    [CmdletBinding()]
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Private: the commands that call it support -WhatIf.')]
+    [OutputType([string])]
+    param(
+        [Parameter(Mandatory)] [OADUCLdapDirectory]$Directory,
+        [Parameter(Mandatory)] [OADUCPasswordPolicy]$Policy,
+        [Parameter(Mandatory)] [OADUCPasswordPolicy]$Changed
+    )
+
+    $old = if ($Policy.DirectoryValues) { $Policy.DirectoryValues } else { Get-OADUCPasswordPolicyValue -Policy $Policy }
+    $new = Get-OADUCPasswordPolicyValue -Policy $Changed
+    $request = [System.DirectoryServices.Protocols.ModifyRequest]::new()
+    $request.DistinguishedName = $Policy.DistinguishedName
+    foreach ($name in $script:OADUCPasswordPolicyAttributes) {
+        if ($name -ne 'msDS-PSOAppliesTo') {
+            Add-OADUCLdapValueChange -Request $request -Name $name -Old $old[$name] -New $new[$name]
+            continue
+        }
+        $removed = @($old[$name] | Where-Object { $_ -and -not $Changed.AppliesDirectlyTo($_) })
+        $added = @($new[$name] | Where-Object { $subject = $_; $_ -and -not @($old[$name] | Where-Object { [string]::Equals($_, $subject, [System.StringComparison]::OrdinalIgnoreCase) }).Count })
+        foreach ($pair in @(@('Delete', $removed), @('Add', $added))) {
+            if (-not @($pair[1]).Count) { continue }
+            $modification = [System.DirectoryServices.Protocols.DirectoryAttributeModification]::new()
+            $modification.Name = $name
+            $modification.Operation = [System.DirectoryServices.Protocols.DirectoryAttributeOperation]$pair[0]
+            foreach ($value in $pair[1]) { [void]$modification.Add([string]$value) }
+            [void]$request.Modifications.Add($modification)
+        }
+    }
+
+    $distinguishedName = $Policy.DistinguishedName
+    $connection = New-OADUCDirectoryConnection -Directory $Directory
+    try {
+        if ($request.Modifications.Count) {
+            try { [void]$connection.SendRequest($request) }
+            catch {
+                Write-OADUCLogEntry -Level Error -Source 'LDAP' -Message "The password settings object '$($Policy.Name)' cannot be changed on $($Directory.Server)." -ErrorRecord $_
+                throw (Get-OADUCPasswordPolicyErrorMessage -Exception $_.Exception -Action "change the password settings object '$($Policy.Name)'")
+            }
+        }
+        $Policy.DirectoryValues = $new
+        if ($Changed.ProtectedFromAccidentalDeletion -ne $Policy.ProtectedFromAccidentalDeletion) {
+            Set-OADUCDomainDeletionProtection -Connection $connection -DistinguishedName $distinguishedName -Protected $Changed.ProtectedFromAccidentalDeletion -Name "the password settings object '$($Policy.Name)'"
+        }
+        if (-not [string]::Equals($Changed.Name, $Policy.Name, [System.StringComparison]::Ordinal)) {
+            $container = [OADUCDirectory]::GetParentDistinguishedName($distinguishedName)
+            $rdn = 'CN=' + [OADUCDirectory]::EscapeRdnValue($Changed.Name)
+            try { [void]$connection.SendRequest([System.DirectoryServices.Protocols.ModifyDNRequest]::new($distinguishedName, $container, $rdn)) }
+            catch {
+                Write-OADUCLogEntry -Level Error -Source 'LDAP' -Message "The password settings object '$($Policy.Name)' cannot be renamed on $($Directory.Server)." -ErrorRecord $_
+                throw (Get-OADUCPasswordPolicyErrorMessage -Exception $_.Exception -Action "rename the password settings object '$($Policy.Name)' to '$($Changed.Name)'")
+            }
+            $distinguishedName = "$rdn,$container"
+        }
+    } finally {
+        $connection.Dispose()
+    }
+    Write-Verbose "Password settings object '$($Changed.Name)' changed."
+    $distinguishedName
+}
+
+# Deletes a PSO from the domain.
+function Remove-OADUCDomainPasswordPolicy {
+    [CmdletBinding()]
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Private: the commands that call it support -WhatIf.')]
+    param(
+        [Parameter(Mandatory)] [OADUCLdapDirectory]$Directory,
+        [Parameter(Mandatory)] [OADUCPasswordPolicy]$Policy
+    )
+
+    $connection = New-OADUCDirectoryConnection -Directory $Directory
+    try {
+        try { [void]$connection.SendRequest([System.DirectoryServices.Protocols.DeleteRequest]::new($Policy.DistinguishedName)) }
+        catch {
+            Write-OADUCLogEntry -Level Error -Source 'LDAP' -Message "The password settings object '$($Policy.Name)' cannot be deleted on $($Directory.Server)." -ErrorRecord $_
+            $message = Get-OADUCPasswordPolicyErrorMessage -Exception $_.Exception -Action "delete the password settings object '$($Policy.Name)'"
+            $base = $_.Exception.GetBaseException()
+            if ($base.PSObject.Properties['Response'] -and "$($base.Response.ResultCode)" -eq 'InsufficientAccessRights') { $message += ' Is it protected from accidental deletion?' }
+            throw $message
+        }
+    } finally {
+        $connection.Dispose()
+    }
+    Write-Verbose "Password settings object '$($Policy.Name)' deleted."
+}
+
+# What the audit log keeps of a PSO: its settings, or what a change changed.
+function Get-OADUCPasswordPolicyAuditDetail {
+    [CmdletBinding()]
+    [OutputType([System.Collections.Specialized.OrderedDictionary])]
+    param(
+        [Parameter(Mandatory)] [OADUCPasswordPolicy]$Policy,
+        [OADUCPasswordPolicy]$Before
+    )
+
+    $names = 'Name', 'Precedence', 'MinPasswordLength', 'PasswordHistoryCount', 'ComplexityEnabled', 'ReversibleEncryptionEnabled', 'MinPasswordAge', 'MaxPasswordAge',
+    'LockoutThreshold', 'LockoutDuration', 'LockoutObservationWindow', 'Description', 'ProtectedFromAccidentalDeletion'
+    $details = [ordered]@{ Name = $Policy.Name }
+    foreach ($name in $names) {
+        $value = if ($Policy.$name -is [TimeSpan]) { $Policy.$name.ToString() } else { $Policy.$name }
+        if (-not $Before) { $details[$name] = $value; continue }
+        $old = if ($Before.$name -is [TimeSpan]) { $Before.$name.ToString() } else { $Before.$name }
+        if ("$old" -cne "$value") { $details[$name] = [ordered]@{ Before = $old; After = $value } }
+    }
+    if (-not $Before) { $details.AppliesTo = [string[]]@($Policy.AppliesTo); return $details }
+    $added = @($Policy.AppliesTo | Where-Object { -not $Before.AppliesDirectlyTo($_) })
+    $removed = @($Before.AppliesTo | Where-Object { -not $Policy.AppliesDirectlyTo($_) })
+    if ($added.Count) { $details.AddedSubjects = [string[]]$added }
+    if ($removed.Count) { $details.RemovedSubjects = [string[]]$removed }
+    $details
+}
+
+# The PSOs of the store whose name matches the patterns; an error for a pattern without one.
+function Find-OADUCPasswordPolicy {
+    [CmdletBinding()]
+    [OutputType([OADUCPasswordPolicy])]
+    param(
+        [Parameter(Mandatory)] [OADUCPasswordPolicyStore]$Store,
+        [Parameter(Mandatory)] [string[]]$Name
+    )
+
+    foreach ($pattern in $Name) {
+        $found = @($Store.Policies | Where-Object { Test-OADUCNameMatch -Name $_.Name -Pattern $pattern })
+        if (-not $found) { Write-Error "No password settings object named '$pattern' in $($Store.DomainName)."; continue }
+        $found
+    }
+}
+
+# The settings of a PSO given to New- and Set-OADUCFineGrainedPasswordPolicy.
+function Set-OADUCPasswordPolicySetting {
+    [CmdletBinding()]
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'The properties of an object in memory.')]
+    param(
+        [Parameter(Mandatory)] [OADUCPasswordPolicy]$Policy,
+        [Parameter(Mandatory)] [hashtable]$BoundParameters
+    )
+
+    foreach ($name in 'Precedence', 'MinPasswordLength', 'PasswordHistoryCount', 'ComplexityEnabled', 'ReversibleEncryptionEnabled', 'MinPasswordAge', 'MaxPasswordAge',
+        'LockoutThreshold', 'LockoutDuration', 'LockoutObservationWindow', 'Description', 'ProtectedFromAccidentalDeletion') {
+        if ($BoundParameters.ContainsKey($name)) { $Policy.$name = $BoundParameters[$name] }
+    }
 }
 
 # A user or a group from a binary search entry.
@@ -410,6 +716,7 @@ function New-OADUCMemoryPasswordPolicyStore {
     param([Parameter(Mandatory)] [OADUCDirectory]$Directory)
 
     $store = [OADUCPasswordPolicyStore]::new($Directory.DomainName)
+    $store.Directory = $Directory
     $store.DomainDistinguishedName = $Directory.Domain.DistinguishedName
     $store.DomainPolicy.DistinguishedName = $Directory.Domain.DistinguishedName
     $store.Source = $Directory.Source

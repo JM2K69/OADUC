@@ -20,7 +20,9 @@ $script:OADUCLogState = @{ Purged = $false; EventSourceMissing = $false; InSyste
 # The event IDs of the system log: one per action of the audit log, 2000 the warnings, 3000 the
 # errors of the technical log. Never changed once given: a SIEM filters on them.
 $script:OADUCAuditEventId = @{
-    # The configuration and the central audit log, as HGPM numbers them.
+    # The fine-grained password policies, the configuration and the central audit log, as HGPM
+    # numbers them.
+    NewPasswordPolicy = 1050; SetPasswordPolicy = 1051; RemovePasswordPolicy = 1052
     SaveConfiguration = 1060; InitializeAuditShare = 1062; PurgeAuditLog = 1064
     # The users and computers, from 1100: numbers HGPM does not use.
     EnableAccount = 1101; DisableAccount = 1102; UnlockAccount = 1103; ResetPassword = 1104

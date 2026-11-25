@@ -54,6 +54,7 @@ from the console or its commands:
 | `RenameObject`, `MoveObject`, `RemoveObject` | Object renamed, Object moved, Object deleted | Rename, Move, Delete; `Rename-OADUCObject`, `Move-OADUCObject`, `Remove-OADUCObject` |
 | `SetDeletionProtection` | Protection from accidental deletion changed | Delete of an object protected; `Set-OADUCObject` |
 | `AddGroupMember`, `RemoveGroupMember` | Members added to a group, Members removed from a group | Add to a group, Members, Member Of; `Add-OADUCGroupMember`, `Remove-OADUCGroupMember` |
+| `NewPasswordPolicy`, `SetPasswordPolicy`, `RemovePasswordPolicy` | Password policy created, Password policy changed, Password policy deleted | the fine-grained password policies (PSO): `New-`, `Set-`, `Remove-OADUCFineGrainedPasswordPolicy`, `Add-`, `Remove-OADUCFineGrainedPasswordPolicySubject`; what changed, the subjects added and removed |
 
 ## Where the log is { #where-the-log-is }
 
@@ -325,6 +326,9 @@ OADUC audit: InitializeAuditShare by HARDENBOX\Administrator from ADMIN01 on har
 
 | Event ID | Action |
 |---|---|
+| 1050 | NewPasswordPolicy |
+| 1051 | SetPasswordPolicy |
+| 1052 | RemovePasswordPolicy |
 | 1060 | SaveConfiguration |
 | 1062 | InitializeAuditShare |
 | 1064 | PurgeAuditLog |
