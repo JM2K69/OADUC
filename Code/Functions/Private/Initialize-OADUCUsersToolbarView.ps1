@@ -20,6 +20,8 @@ function Initialize-OADUCUsersToolbarView {
         } else { Get-OADUCText '{0} - read from a file' $directory.DomainName }
         $demoBanner.IsVisible = [bool]($directory -and $directory.IsDemonstration)
         $refreshButton.IsEnabled = [bool]($directory -or $console.DomainParameters.Count -or (Get-OADUCPlatform).DomainName)
+        # New makes objects in a domain that can be changed.
+        $newButton.IsEnabled = [bool]($directory -and -not $directory.IsReadOnly)
         $statusBarList.ItemsSource = @(Get-OADUCStatusBarItem -Platform (Get-OADUCPlatform) -Directory $directory -DirectoryError $console.DirectoryError) + @($console.VersionItems)
     }
 

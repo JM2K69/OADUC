@@ -719,6 +719,126 @@ InModuleScope -ModuleName OADUC {
             }
         }
 
+        It 'Makes a user from New: its names filled as dsa.msc does, a password generated, the user selected in its container' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            Start-OADUCUsersWindow -Directory $Directory -OnShown {
+                param($Ui)
+                $Ui.newButton.IsEnabled | Should -BeTrue
+                & $Ui.OpenContainer $Paris
+                Wait-ObjectList $Ui
+                Invoke-Click $Ui.newUserMenuItem
+                $New = $Ui.Console.NewObjectWindow
+                $New.Title | Should -Be 'New Object - User'
+                $New.Owner | Should -Be $Ui.Window
+                $Dialog = $New.Tag.Ui
+                $Dialog.newUserPanel.IsVisible | Should -BeTrue
+                $Dialog.newGroupPanel.IsVisible | Should -BeFalse
+                $Dialog.newCreateInTextBlock.Text | Should -Be 'Create in: corp.contoso.com/Sites/Paris/Users'
+                $Dialog.newSuffixTextBlock.Text | Should -Be '@corp.contoso.com'
+                $Dialog.newSamPrefixTextBlock.Text | Should -Be 'CORP\'
+                $Dialog.newFirstNameTextBox.Text = 'Zoe'
+                $Dialog.newLastNameTextBox.Text = 'Martin'
+                $Dialog.newFullNameTextBox.Text | Should -Be 'Zoe Martin' -Because 'made from the first and last names'
+                $Dialog.newLogonTextBox.Text = 'zmartin'
+                $Dialog.newSamTextBox.Text | Should -Be 'zmartin' -Because 'made from the logon name'
+                $Dialog.newFullNameTextBox.Text = 'Zoe M.'
+                $Dialog.newFirstNameTextBox.Text = 'Zoey'
+                $Dialog.newFullNameTextBox.Text | Should -Be 'Zoe M.' -Because 'a name typed is kept'
+                $Dialog.newFullNameTextBox.Text = 'Zoe Martin'
+                $Dialog.newPasswordTextBox.Text = 'Kp7#Wq2@xyzQ'
+                $Dialog.newConfirmTextBox.Text = 'other'
+                Invoke-Click $Dialog.newOkButton
+                $Dialog.newErrorTextBlock.Text | Should -Be 'The passwords do not match.'
+                Invoke-Click $Dialog.newGenerateButton
+                $Dialog.newPasswordTextBox.Text.Length | Should -BeGreaterOrEqual 16
+                $Dialog.newPasswordTextBox.RevealPassword | Should -BeTrue
+                $Dialog.newMustChangeCheckBox.IsChecked | Should -BeTrue
+                Invoke-Click $Dialog.newOkButton
+                Invoke-UiLoop -Until { -not $Ui.Console.NewObjectWindow }
+                Wait-ObjectList $Ui
+                $Ui.objectGrid.SelectedItem.Name | Should -Be 'Zoe Martin' -Because 'the object made is selected'
+                $Ui.objectStatusTextBlock.Text | Should -Be 'Object Zoe Martin has been created.'
+                $User = $Directory.FindAccount('zmartin')
+                $User.UserPrincipalName | Should -Be 'zmartin@corp.contoso.com'
+                $User.GivenName | Should -Be 'Zoey'
+                $User.IsDisabled | Should -BeFalse
+                $User.PasswordLastSet | Should -BeNullOrEmpty -Because 'to change at the next logon'
+            }
+        }
+
+        It 'Makes a group, a computer, a contact and an organizational unit from New, and says a refusal in the window' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            Start-OADUCUsersWindow -Directory $Directory -OnShown {
+                param($Ui)
+                $Make = {
+                    param([string]$Container, $Item, [hashtable]$Values, [string[]]$Check)
+                    & $Ui.OpenContainer $Container
+                    Wait-ObjectList $Ui
+                    Invoke-Click $Item
+                    $Dialog = $Ui.Console.NewObjectWindow.Tag.Ui
+                    foreach ($Name in $Values.Keys) { if ($Values[$Name] -is [bool]) { $Dialog[$Name].IsChecked = $Values[$Name] } else { $Dialog[$Name].Text = $Values[$Name] } }
+                    foreach ($Name in $Check) { $Dialog[$Name].IsChecked = $true }
+                    $Dialog
+                }
+                $Dialog = & $Make 'OU=Groups,OU=Paris,OU=Sites,DC=corp,DC=contoso,DC=com' $Ui.newGroupMenuItem @{ newGroupNameTextBox = 'GU-Paris-Print' } @('newScopeUniversalRadio', 'newTypeDistributionRadio')
+                $Dialog.newGroupSamTextBox.Text | Should -Be 'GU-Paris-Print'
+                Invoke-Click $Dialog.newOkButton
+                Wait-ObjectList $Ui
+                $Group = @($Directory.GetObjects('OU=Groups,OU=Paris,OU=Sites,DC=corp,DC=contoso,DC=com', $false) | Where-Object Name -EQ 'GU-Paris-Print')[0]
+                $Group.Scope | Should -Be ([OADUCGroupScope]::Universal)
+                $Group.IsSecurity | Should -BeFalse
+                $Ui.objectGrid.SelectedItem.Type | Should -Be 'Distribution Group - Universal'
+
+                $Dialog = & $Make 'OU=Workstations,OU=Paris,OU=Sites,DC=corp,DC=contoso,DC=com' $Ui.newComputerMenuItem @{ newComputerNameTextBox = 'par-ws-003' }
+                $Dialog.newComputerSamTextBox.Text | Should -Be 'PAR-WS-003'
+                Invoke-Click $Dialog.newOkButton
+                Wait-ObjectList $Ui
+                $Directory.FindAccount('PAR-WS-003$').Name | Should -Be 'par-ws-003'
+
+                $Dialog = & $Make $Paris $Ui.newContactMenuItem @{ newContactFirstTextBox = 'Ann'; newContactLastTextBox = 'Lee' }
+                $Dialog.newContactFullTextBox.Text | Should -Be 'Ann Lee'
+                $Dialog.newContactDisplayTextBox.Text | Should -Be 'Ann Lee'
+                Invoke-Click $Dialog.newOkButton
+                Wait-ObjectList $Ui
+                $Ui.objectGrid.SelectedItem.Type | Should -Be 'Contact'
+
+                $Dialog = & $Make 'OU=Sites,DC=corp,DC=contoso,DC=com' $Ui.newUnitMenuItem @{ newUnitNameTextBox = 'Lyon' }
+                $Dialog.newUnitProtectCheckBox.IsChecked | Should -BeTrue
+                Invoke-Click $Dialog.newOkButton
+                $Dialog.newErrorTextBlock.Text | Should -BeLike "*An object named 'Lyon' already exists*"
+                $Ui.Console.NewObjectWindow | Should -Not -BeNullOrEmpty -Because 'a refusal keeps the window open'
+                $Dialog.newUnitNameTextBox.Text = 'Bordeaux'
+                Invoke-Click $Dialog.newOkButton
+                Wait-ObjectList $Ui
+                $Ui.Console.NewObjectWindow | Should -BeNullOrEmpty
+                $Sites = @(@($Ui.domainTreeView.ItemsSource)[0].Children | Where-Object Header -EQ 'Sites')[0]
+                @($Sites.Children.Header) | Should -Be @('Bordeaux', 'Lyon', 'Paris') -Because 'the tree read again'
+                @($Ui.objectGrid.ItemsSource.Name) | Should -Contain 'Bordeaux'
+            }
+        }
+
+        It 'Makes nothing for the results of a search, nor in a directory read only' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            Start-OADUCUsersWindow -Directory $Directory -OnShown {
+                param($Ui)
+                Wait-ObjectList $Ui
+                $Ui.searchTextBox.Text = 'martin'
+                & $Ui.Search
+                Invoke-UiLoop -Until { $Ui.Console.Search -and $Ui.Console.Search.Done }
+                & $Ui.ShowNewObject User
+                $Ui.Console.NewObjectWindow | Should -BeNullOrEmpty
+                $Ui.objectStatusTextBlock.Text | Should -Be 'Select the container to create the object in, in the tree.'
+            }
+            $Directory.IsReadOnly = $true
+            Start-OADUCUsersWindow -Directory $Directory -OnShown {
+                param($Ui)
+                $Ui.newButton.IsEnabled | Should -BeFalse
+                Wait-ObjectList $Ui
+                & $Ui.ShowNewObject Group
+                $Ui.Console.NewObjectWindow | Should -BeNullOrEmpty
+            }
+        }
+
         It 'Says why a search cannot be made' {
             $Directory = [OADUCLdapDirectory]::new('corp.contoso.com', 'DC=corp,DC=contoso,DC=com', 'dc1.corp.contoso.com', 'Samba AD')
             Mock Read-OADUCContainerObject { }

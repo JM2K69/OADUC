@@ -170,6 +170,28 @@
     'Contact created' = 'Contact créé'
     'Organizational unit created' = 'Unité d''organisation créée'
 
+    # --- New: the objects made in a container ----------------------------------------------------
+    'New' = 'Nouveau'
+    'Create an object in the container selected in the tree' = 'Créer un objet dans le conteneur sélectionné dans l''arborescence'
+    'New Object' = 'Nouvel objet'
+    'New Object - {0}' = 'Nouvel objet - {0}'
+    'Create in: {0}' = 'Créer dans : {0}'
+    'Select the container to create the object in, in the tree.' = 'Sélectionnez dans l''arborescence le conteneur où créer l''objet.'
+    'Object {0} has been created.' = 'L''objet {0} a été créé.'
+    'First name:' = 'Prénom :'
+    'Last name:' = 'Nom :'
+    'Full name:' = 'Nom complet :'
+    'Display name:' = 'Nom d''affichage :'
+    'Name:' = 'Nom :'
+    'User logon name:' = 'Nom d''ouverture de session de l''utilisateur :'
+    'User logon name (pre-Windows 2000):' = 'Nom d''ouverture de session de l''utilisateur (antérieur à Windows 2000) :'
+    'Password:' = 'Mot de passe :'
+    'Group name:' = 'Nom du groupe :'
+    'Group name (pre-Windows 2000):' = 'Nom de groupe (antérieur à Windows 2000) :'
+    'Computer name:' = 'Nom de l''ordinateur :'
+    'Computer name (pre-Windows 2000):' = 'Nom de l''ordinateur (antérieur à Windows 2000) :'
+    'Protect container from accidental deletion' = 'Protéger le conteneur contre une suppression accidentelle'
+
     # --- Launcher (Start-OADUC) ---------------------------------------------------------------------
     'OADUC' = 'OADUC'
     'Choose a console' = 'Choisissez une console'

@@ -63,7 +63,9 @@ function Initialize-OADUCUsersListView {
         $objectEmptyTextBlock.Text = Get-OADUCText 'There are no items to show in this view.'
         $objectEmptyTextBlock.IsVisible = $rows.Count -eq 0
         $objectCountTextBlock.Text = Get-OADUCText '{0} object(s)' $rows.Count
-        $objectStatusTextBlock.Text = $problem
+        # What a change said (an object made), once its container is read again.
+        $objectStatusTextBlock.Text = if ($problem) { $problem } else { "$($console.StatusAfterRead)" }
+        $console.StatusAfterRead = $null
         # The object found by a search, opened from its results: selected in the list.
         if ($console.SelectAfterRead) {
             $chosen = @($rows | Where-Object { [string]::Equals($_.Item.DistinguishedName, $console.SelectAfterRead, [System.StringComparison]::OrdinalIgnoreCase) })
