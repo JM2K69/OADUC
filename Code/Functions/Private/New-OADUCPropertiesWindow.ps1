@@ -6,6 +6,11 @@
     value, which can be selected and copied; an option of an account: a check box; the objects a
     page lists (Members, Member Of, the direct reports): their name and folder, the primary group
     said under them. Opened beside the console, owned by it: it closes with it.
+
+    With the directory (-Directory) that can be changed, the pages Members and Member Of have Add
+    and Remove, as in Active Directory Users and Computers: Add the objects or the groups chosen
+    (New-OADUCSelectObjectWindow), Remove those selected once confirmed; the page is read again,
+    a refusal said under the pages.
 #>
 
 function Get-OADUCPropertiesWindowXaml {
@@ -36,22 +41,26 @@ $(Get-OADUCWindowResourceXaml)
         </Grid>
         <!-- The pages on the left, their content on the right -->
         <TabControl Grid.Row='1' Name='propertyTabs' TabStripPlacement='Left'/>
-        <Button Grid.Row='2' Name='propertiesCloseButton' Content='Close' HorizontalAlignment='Right' MinWidth='96'
-                HorizontalContentAlignment='Center' Margin='0,12,0,0'/>
+        <Grid Grid.Row='2' ColumnDefinitions='*,Auto' Margin='0,12,0,0'>
+            <TextBlock Grid.Column='0' Name='propertiesErrorTextBlock' TextWrapping='Wrap' VerticalAlignment='Center' Margin='0,0,12,0' Foreground='#C42B1C' IsVisible='False'/>
+            <Button Grid.Column='1' Name='propertiesCloseButton' Content='Close' MinWidth='96' HorizontalContentAlignment='Center'/>
+        </Grid>
     </Grid>
 </Window>
 "@
 }
 
 # The window of the properties of $Sheet, its tabs built, not shown: the console shows it owned by
-# its window. $Type, $IconData and $IconBrush: those of the row of the object in the list.
+# its window. $Type, $IconData and $IconBrush: those of the row of the object in the list;
+# $Directory: the one of the object, for Add and Remove of its members and groups.
 function New-OADUCPropertiesWindow {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)] [OADUCPropertySheet]$Sheet,
         [string]$Type,
         [string]$IconData,
-        [string]$IconBrush
+        [string]$IconBrush,
+        [OADUCDirectory]$Directory
     )
 
     $xaml = Get-OADUCPropertiesWindowXaml
@@ -71,6 +80,11 @@ function New-OADUCPropertiesWindow {
         })
 
     $secondary = [Avalonia.Controls.ResourceNodeExtensions]::GetResourceObservable($properties, 'SecondaryTextBrush', $null)
+    # The state of the window in its Tag and in that of its buttons (no closure): the pages that can
+    # be changed, their lists.
+    $state = @{ Window = $properties; Ui = $ui; Directory = $Directory; DistinguishedName = $Sheet.DistinguishedName; Name = $Sheet.Name; Lists = @{}; SelectWindow = $null; ActionWindow = $null }
+    $properties.Tag = $state
+    $editable = $Directory -and -not $Directory.IsReadOnly
     foreach ($page in $Sheet.Pages) {
         $panel = [Avalonia.Controls.StackPanel]::new()
         $panel.Spacing = 10
@@ -139,18 +153,34 @@ function New-OADUCPropertiesWindow {
             }
             $list.ItemsSource = [object[]]@($page.Items)
             $panel.Children.Add($list)
-            $primary = @($page.Items | Where-Object IsPrimary)
-            if ($primary.Count) {
-                $note = [Avalonia.Controls.TextBlock]::new()
-                $note.Text = Get-OADUCText 'Primary group: {0}' $primary[0].Name
-                $null = $note.Bind([Avalonia.Controls.TextBlock]::ForegroundProperty, $secondary)
-                $panel.Children.Add($note)
-            }
-            if (-not $page.Items.Count) {
-                $none = [Avalonia.Controls.TextBlock]::new()
-                $none.Text = Get-OADUCText 'None'
-                $null = $none.Bind([Avalonia.Controls.TextBlock]::ForegroundProperty, $secondary)
-                $panel.Children.Add($none)
+            # The primary group, and None: there always, shown when they say something (the page
+            # can be read again).
+            $note = [Avalonia.Controls.TextBlock]::new()
+            $null = $note.Bind([Avalonia.Controls.TextBlock]::ForegroundProperty, $secondary)
+            $panel.Children.Add($note)
+            $none = [Avalonia.Controls.TextBlock]::new()
+            $none.Text = Get-OADUCText 'None'
+            $null = $none.Bind([Avalonia.Controls.TextBlock]::ForegroundProperty, $secondary)
+            $panel.Children.Add($none)
+            $listed = @{ Grid = $list; Note = $note; None = $none; Add = $null; Remove = $null }
+            Update-OADUCPropertiesList -List $listed -Item @($page.Items)
+            if ($editable -and $page.Name -in 'Members', 'Member Of') {
+                $list.SelectionMode = [Avalonia.Controls.DataGridSelectionMode]::Extended
+                $buttons = [Avalonia.Controls.StackPanel]::new()
+                $buttons.Orientation = [Avalonia.Layout.Orientation]::Horizontal
+                $buttons.Spacing = 8
+                foreach ($action in 'Add', 'Remove') {
+                    $button = [Avalonia.Controls.Button]::new()
+                    $button.Content = Get-OADUCText $(if ($action -eq 'Add') { 'Add...' } else { 'Remove' })
+                    $button.MinWidth = 96
+                    $button.Tag = @{ State = $state; Page = $page.Name }
+                    if ($action -eq 'Add') { $button.Add_Click({ param($control) Invoke-OADUCPropertiesAdd -State $control.Tag.State -Page $control.Tag.Page }) }
+                    else { $button.Add_Click({ param($control) Invoke-OADUCPropertiesRemove -State $control.Tag.State -Page $control.Tag.Page }) }
+                    $listed[$action] = $button
+                    $buttons.Children.Add($button)
+                }
+                $panel.Children.Add($buttons)
+                $state.Lists[$page.Name] = $listed
             }
         }
         $scroll = [Avalonia.Controls.ScrollViewer]::new()
@@ -168,4 +198,101 @@ function New-OADUCPropertiesWindow {
     }
     $ui.propertyTabs.SelectedIndex = 0
     $properties
+}
+
+# A list of a page of the properties shown with its objects: the primary group said under it, None
+# when it has none.
+function Update-OADUCPropertiesList {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)] [hashtable]$List,
+        [AllowEmptyCollection()] [object[]]$Item = @()
+    )
+
+    $List.Grid.ItemsSource = [object[]]@($Item)
+    $primary = @($Item | Where-Object IsPrimary)
+    $List.Note.Text = if ($primary.Count) { Get-OADUCText 'Primary group: {0}' $primary[0].Name } else { '' }
+    $List.Note.IsVisible = [bool]$primary.Count
+    $List.None.IsVisible = -not @($Item).Count
+}
+
+# The pages that can be changed read again from the directory.
+function Update-OADUCPropertiesPage {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)] [hashtable]$State)
+
+    $sheet = New-OADUCPropertySheet -Directory $State.Directory -DistinguishedName $State.DistinguishedName
+    foreach ($name in $State.Lists.Keys) {
+        $page = $sheet.GetPage($name)
+        Update-OADUCPropertiesList -List $State.Lists[$name] -Item @(if ($page) { $page.Items })
+    }
+}
+
+# What the pages say: why a change was refused; nothing.
+function Set-OADUCPropertiesError {
+    [CmdletBinding()]
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'A text of a window.')]
+    param([Parameter(Mandatory)] [hashtable]$State, [AllowEmptyString()] [string]$Text)
+
+    $State.Ui.propertiesErrorTextBlock.Text = $Text
+    $State.Ui.propertiesErrorTextBlock.IsVisible = [bool]$Text
+}
+
+# Add of the page Members (the objects to add to the group) or Member Of (the groups to add the
+# object to): the window Select, owned by the window of the properties.
+function Invoke-OADUCPropertiesAdd {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)] [hashtable]$State, [Parameter(Mandatory)] [string]$Page)
+
+    Set-OADUCPropertiesError -State $State -Text ''
+    $members = $Page -eq 'Members'
+    $select = New-OADUCSelectObjectWindow -Directory $State.Directory -Type $(if ($members) { 'User', 'Group', 'Computer', 'Contact' } else { 'Group' }) `
+        -Title (Get-OADUCText $(if ($members) { 'Select Users, Contacts, Computers, or Groups' } else { 'Select Groups' })) `
+        -Message (Get-OADUCText $(if ($members) { 'The objects to add to {0}:' } else { 'The groups to add {0} to:' }) $State.Name) `
+        -Context @{ State = $State; Page = $Page } -OnAccept {
+            param($Chosen, $Context)
+            $directory = $Context.State.Directory
+            $self = $directory.FindObject($Context.State.DistinguishedName)
+            if ($Context.Page -eq 'Members') {
+                $null = $directory.AddGroupMember($self, @($Chosen))
+            } else {
+                $problems = foreach ($group in $Chosen) { try { $null = $directory.AddGroupMember($group, @($self)) } catch { $_.Exception.GetBaseException().Message } }
+                if ($problems) { Update-OADUCPropertiesPage -State $Context.State; throw (@($problems) -join ' ') }
+            }
+            Update-OADUCPropertiesPage -State $Context.State
+        }
+    $State.SelectWindow = $select
+    $select.Show($State.Window)
+}
+
+# Remove of the page Members (the members selected from the group) or Member Of (the object from
+# the groups selected), once confirmed; never the primary group.
+function Invoke-OADUCPropertiesRemove {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)] [hashtable]$State, [Parameter(Mandatory)] [string]$Page)
+
+    Set-OADUCPropertiesError -State $State -Text ''
+    $selected = @($State.Lists[$Page].Grid.SelectedItems | Where-Object { $_ -is [OADUCPropertyItem] })
+    if (-not $selected.Count) { Set-OADUCPropertiesError -State $State -Text (Get-OADUCText 'Select one or more objects in the list.'); return }
+    if (@($selected | Where-Object IsPrimary).Count) {
+        Set-OADUCPropertiesError -State $State -Text (Get-OADUCText 'The primary group cannot be removed: set another primary group first.')
+        return
+    }
+    $message = if ($Page -eq 'Members') { Get-OADUCText 'Do you want to remove the selected member(s) from the group {0}?' $State.Name } else { Get-OADUCText 'Do you want to remove {0} from the selected group(s)?' $State.Name }
+    $confirm = New-OADUCObjectActionWindow -Kind Confirm -Icon 'people' -Title (Get-OADUCText 'Remove') -Message $message -Context @{ State = $State; Page = $Page; Selected = $selected } -OnAccept {
+        param($Answer, $Context)
+        $directory = $Context.State.Directory
+        $self = $directory.FindObject($Context.State.DistinguishedName)
+        try {
+            if ($Context.Page -eq 'Members') {
+                $null = $directory.RemoveGroupMember($self, @($Context.Selected | ForEach-Object { $directory.FindObject($_.DistinguishedName) }))
+            } else {
+                foreach ($item in $Context.Selected) { $null = $directory.RemoveGroupMember($directory.FindObject($item.DistinguishedName), @($self)) }
+            }
+        } finally {
+            Update-OADUCPropertiesPage -State $Context.State
+        }
+    }
+    $State.ActionWindow = $confirm
+    $confirm.Show($State.Window)
 }

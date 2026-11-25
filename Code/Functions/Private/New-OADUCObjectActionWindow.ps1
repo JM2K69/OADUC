@@ -68,7 +68,9 @@ function New-OADUCObjectActionWindow {
         [string]$Name,
         [OADUCDirectory]$Directory,
         [switch]$Advanced,
-        [Parameter(Mandatory)] [scriptblock]$OnAccept
+        [Parameter(Mandatory)] [scriptblock]$OnAccept,
+        # Given to $OnAccept after the answer: what it acts on (it is no closure)
+        [object]$Context
     )
 
     $xaml = Get-OADUCObjectActionWindowXaml
@@ -98,7 +100,7 @@ function New-OADUCObjectActionWindow {
     }
     # The state in the Tag of the window and of its buttons: their handlers find it there (no
     # closure: it would not see the functions of the module).
-    $state = @{ Window = $window; Ui = $ui; Kind = $Kind; OnAccept = $OnAccept; Done = $false }
+    $state = @{ Window = $window; Ui = $ui; Kind = $Kind; OnAccept = $OnAccept; Context = $Context; Done = $false }
     $window.Tag = $state
     $ui.actionOkButton.Tag = $state
     $ui.actionCancelButton.Tag = $state
@@ -133,7 +135,7 @@ function Invoke-OADUCObjectActionOk {
         return
     }
     try {
-        & $State.OnAccept $answer
+        & $State.OnAccept $answer $State.Context
     } catch {
         $ui.actionErrorTextBlock.Text = $_.Exception.GetBaseException().Message
         $ui.actionErrorTextBlock.IsVisible = $true

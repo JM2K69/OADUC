@@ -19,7 +19,7 @@ function Initialize-OADUCUsersPropertiesView {
             Write-OADUCLogEntry -Level Error -Source 'Users and Computers' -Message "The properties of $($Row.Item.DistinguishedName) cannot be read." -ErrorRecord $_
             return
         }
-        $properties = New-OADUCPropertiesWindow -Sheet $sheet -Type $Row.Type -IconData $Row.IconData -IconBrush $Row.IconBrush
+        $properties = New-OADUCPropertiesWindow -Sheet $sheet -Type $Row.Type -IconData $Row.IconData -IconBrush $Row.IconBrush -Directory $console.Directory
         $console.PropertyWindows.Add($properties)
         # Not a closure: a handler that runs once this function has returned finds $console in
         # the scope of the window.

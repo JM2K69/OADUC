@@ -63,8 +63,8 @@ function Start-OADUCUsersWindow {
         ResetPasswordWindow = $null
         # The window New Object open, and the container it makes the object in
         NewObjectWindow = $null; NewObjectContainer = $null
-        # The window of Delete, Rename or Move open, and its object
-        ActionWindow = $null; ActionItem = $null
+        # The window of Delete, Rename or Move open, and its object; the window Select Groups open
+        ActionWindow = $null; ActionItem = $null; SelectWindow = $null
     }
 
     . Initialize-OADUCUsersTreeView
@@ -86,7 +86,8 @@ function Start-OADUCUsersWindow {
             SetAccountEnabled = ${function:Set-ConsoleAccountEnabled}; ShowResetPassword = ${function:Show-ConsoleResetPassword}
             UpdateAccountMenu = ${function:Update-ConsoleAccountMenu}; ShowNewObject = ${function:Show-ConsoleNewObject}
             UpdateObjectMenu = ${function:Update-ConsoleObjectMenu}; UpdateTreeMenu = ${function:Update-ConsoleTreeMenu}
-            ShowDelete = ${function:Show-ConsoleDelete}; ShowRename = ${function:Show-ConsoleRename}; ShowMove = ${function:Show-ConsoleMove} }
+            ShowDelete = ${function:Show-ConsoleDelete}; ShowRename = ${function:Show-ConsoleRename}; ShowMove = ${function:Show-ConsoleMove}
+            ShowAddToGroup = ${function:Show-ConsoleAddToGroup} }
         foreach ($controlName in $ui.Keys) { $controls[$controlName] = $ui[$controlName] }
         [Avalonia.Threading.Dispatcher]::UIThread.Post([System.Action] {
                 try { & $OnShown $controls } catch { $onShownState.Error = $_ } finally { $window.Close() }

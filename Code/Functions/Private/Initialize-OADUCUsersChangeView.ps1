@@ -1,10 +1,11 @@
 <#
-    Move, Delete and Rename of the console of the users and computers (Start-OADUCUsersWindow), as
-    the menus of Active Directory Users and Computers, for the object of the row of the list or the
+    Move, Delete, Rename and Add to a group of the console of the users and computers
+    (Start-OADUCUsersWindow), as the menus of Active Directory Users and Computers, for the object of the row of the list or the
     container right-clicked in the tree (New-OADUCObjectActionWindow): Delete asks to confirm, then
     again for a container that holds objects (deleted with them), and for an object protected from
     accidental deletion whether to clear its protection first; Rename asks the new name; Move the
-    container, in the tree of the domain. Once done, the container is listed again (the one renamed
+    container, in the tree of the domain; Add to a group the groups for the objects of the rows
+    selected (New-OADUCSelectObjectWindow). Once done, the container is listed again (the one renamed
     or moved followed), the object selected; the list says it under it.
 
     The menus of the list and of the tree are set when they open (each view its items), their
@@ -26,6 +27,33 @@ function Initialize-OADUCUsersChangeView {
         $writable = $console.Directory -and -not $console.Directory.IsReadOnly
         $changes = [bool]($writable -and $Item -and -not ($Item -is [OADUCContainer] -and $Item.Kind -in [OADUCContainerKind]::Domain, [OADUCContainerKind]::Builtin))
         foreach ($name in 'Move', 'Delete', 'Rename') { (Get-Variable -Name "$($Prefix)$($name)MenuItem" -ValueOnly).IsVisible = $changes }
+        if ($Prefix -eq 'object') { $objectAddToGroupMenuItem.IsVisible = [bool]($writable -and @(Get-ConsoleListMember).Count) }
+    }
+
+    # The objects of the rows selected a group can hold: users, groups, computers, contacts.
+    function Get-ConsoleListMember {
+        @($objectGrid.SelectedItems | Where-Object { $_ -is [AvaloniaObjectRow] -and ($_.Item -is [OADUCUser] -or $_.Item -is [OADUCGroup] -or $_.Item -is [OADUCComputer] -or $_.Item -is [OADUCContact]) } | ForEach-Object Item)
+    }
+
+    # Add to a group: the groups to add the objects of the rows selected to.
+    function Show-ConsoleAddToGroup {
+        $members = @(Get-ConsoleListMember)
+        if (-not $members.Count) { return }
+        $objectStatusTextBlock.Text = ''
+        $names = (@($members.Name) | Select-Object -First 3) -join ', '
+        if ($members.Count -gt 3) { $names += ', ...' }
+        $select = New-OADUCSelectObjectWindow -Directory $console.Directory -Type Group -Title (Get-OADUCText 'Select Groups') `
+            -Message (Get-OADUCText 'The groups to add {0} to:' $names) -Context $members -OnAccept {
+                param($Chosen, $Context)
+                $problems = foreach ($group in $Chosen) {
+                    try { $null = $console.Directory.AddGroupMember($group, @($Context)) } catch { $_.Exception.GetBaseException().Message }
+                }
+                if ($problems) { throw (@($problems) -join ' ') }
+                $objectStatusTextBlock.Text = Get-OADUCText 'The Add to Group operation was successfully completed.'
+            }
+        $console.SelectWindow = $select
+        $select.add_Closed({ param($closed) if ([object]::ReferenceEquals($console.SelectWindow, $closed)) { $console.SelectWindow = $null } })
+        $select.Show($window)
     }
 
     # The menu of the list as it opens; $false when it has nothing to show.
@@ -153,6 +181,7 @@ function Initialize-OADUCUsersChangeView {
     $objectMoveMenuItem.Add_Click({ $item = Get-ConsoleListChangeItem; if ($item) { Show-ConsoleMove -Item $item } })
     $objectDeleteMenuItem.Add_Click({ $item = Get-ConsoleListChangeItem; if ($item) { Show-ConsoleDelete -Item $item } })
     $objectRenameMenuItem.Add_Click({ $item = Get-ConsoleListChangeItem; if ($item) { Show-ConsoleRename -Item $item } })
+    $objectAddToGroupMenuItem.Add_Click({ Show-ConsoleAddToGroup })
     $treeMoveMenuItem.Add_Click({ $item = Get-ConsoleTreeNewContainer; if ($item) { Show-ConsoleMove -Item $item } })
     $treeDeleteMenuItem.Add_Click({ $item = Get-ConsoleTreeNewContainer; if ($item) { Show-ConsoleDelete -Item $item } })
     $treeRenameMenuItem.Add_Click({ $item = Get-ConsoleTreeNewContainer; if ($item) { Show-ConsoleRename -Item $item } })

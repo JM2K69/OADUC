@@ -623,7 +623,8 @@ InModuleScope -ModuleName OADUC {
                     $Attributes = @((Get-TestPageControl $Tabs.Items[5])[0].Children | ForEach-Object Text)
                     $Attributes | Should -Contain 'objectClass :' -Because 'the names of the attributes as they are'
                     $Attributes | Should -Contain 'top; group'
-                    (Get-TestPageControl $Tabs.Items[1])[-1].Text | Should -Be 'Aucun' -Because 'Domain Admins has no member in the sample'
+                    (Get-TestPageControl $Tabs.Items[1])[2].Text | Should -Be 'Aucun' -Because 'Domain Admins has no member in the sample'
+                    (Get-TestPageControl $Tabs.Items[1])[2].IsVisible | Should -BeTrue
                 }
             } finally { $null = Set-OADUCLanguage -Language 'en-US' }
         }
@@ -952,6 +953,105 @@ InModuleScope -ModuleName OADUC {
                 Wait-ObjectList $Ui
                 $Ui.containerPathTextBlock.Text | Should -Be 'OU=Workstations,OU=Servers,DC=corp,DC=contoso,DC=com' -Because 'the container moved is followed'
                 $Ui.objectStatusTextBlock.Text | Should -Be 'Object Workstations has been moved.'
+            }
+        }
+
+        It 'Adds the objects of the rows selected to the groups chosen from Add to a group, and says a refusal in the window' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            $Share = 'CN=GL-Paris-Share-RW,OU=Groups,OU=Paris,OU=Sites,DC=corp,DC=contoso,DC=com'
+            Start-OADUCUsersWindow -Directory $Directory -OnShown {
+                param($Ui)
+                & $Ui.OpenContainer $Paris
+                Wait-ObjectList $Ui
+                $Ui.objectGrid.SelectedItems.Clear()
+                foreach ($Name in 'Bob Durand', 'Claire Petit') { $Ui.objectGrid.SelectedItems.Add(@($Ui.objectGrid.ItemsSource | Where-Object Name -EQ $Name)[0]) }
+                & $Ui.UpdateObjectMenu | Should -BeTrue
+                $Ui.objectAddToGroupMenuItem.IsVisible | Should -BeTrue
+                Invoke-Click $Ui.objectAddToGroupMenuItem
+                $Select = $Ui.Console.SelectWindow
+                $Select.Title | Should -Be 'Select Groups'
+                $Select.Owner | Should -Be $Ui.Window
+                $Dialog = $Select.Tag.Ui
+                $Dialog.selectMessageTextBlock.Text | Should -Be 'The groups to add Bob Durand, Claire Petit to:'
+                @($Dialog.selectGrid.ItemsSource | Where-Object { $_.Item -isnot [OADUCGroup] }) | Should -BeNullOrEmpty -Because 'groups only'
+                $Dialog.selectSearchTextBox.Text = 'GL-Paris'
+                Invoke-OADUCSelectObjectFind -State $Select.Tag
+                @($Dialog.selectGrid.ItemsSource.Name) | Should -Be @('GL-Paris-Share-RW')
+                Invoke-Click $Dialog.selectOkButton
+                $Dialog.selectStatusTextBlock.Text | Should -Be 'Select one or more objects in the list.'
+                $Dialog.selectGrid.SelectedItems.Add(@($Dialog.selectGrid.ItemsSource)[0])
+                Invoke-Click $Dialog.selectOkButton
+                Invoke-UiLoop -Until { -not $Ui.Console.SelectWindow }
+                $Ui.objectStatusTextBlock.Text | Should -Be 'The Add to Group operation was successfully completed.'
+                $Directory.FindObject('bdurand').MemberOf | Should -Contain $Share
+                $Directory.FindObject('cpetit').MemberOf | Should -Contain $Share
+
+                & $Ui.OpenContainer 'OU=Groups,OU=Paris,OU=Sites,DC=corp,DC=contoso,DC=com'
+                Wait-ObjectList $Ui
+                $Ui.objectGrid.SelectedItem = @($Ui.objectGrid.ItemsSource | Where-Object Name -EQ 'GL-Paris-Share-RW')[0]
+                & $Ui.ShowAddToGroup
+                $Dialog = $Ui.Console.SelectWindow.Tag.Ui
+                $Dialog.selectSearchTextBox.Text = 'Domain Admins'
+                Invoke-OADUCSelectObjectFind -State $Ui.Console.SelectWindow.Tag
+                $Dialog.selectGrid.SelectedItems.Add(@($Dialog.selectGrid.ItemsSource)[0])
+                Invoke-Click $Dialog.selectOkButton
+                $Dialog.selectStatusTextBlock.Text | Should -BeLike '*a global group holds users, computers and global groups*'
+                $Ui.Console.SelectWindow | Should -Not -BeNullOrEmpty -Because 'a refusal keeps the window open'
+            }
+        }
+
+        It 'Adds and removes members in the pages Members and Member Of of the properties, never the primary group' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            Start-OADUCUsersWindow -Directory $Directory -OnShown {
+                param($Ui)
+                & $Ui.OpenContainer 'OU=Groups,OU=Paris,OU=Sites,DC=corp,DC=contoso,DC=com'
+                Wait-ObjectList $Ui
+                & $Ui.ShowProperties @($Ui.objectGrid.ItemsSource | Where-Object Name -EQ 'GL-Paris-Share-RW')[0]
+                $State = $Ui.Console.PropertyWindows[0].Tag
+                @($State.Lists.Keys | Sort-Object) | Should -Be @('Member Of', 'Members')
+                $Members = $State.Lists['Members']
+                @($Members.Grid.ItemsSource.Name) | Should -Be @('Alice Martin')
+                Invoke-Click $Members.Add
+                $Select = $State.SelectWindow.Tag
+                $State.SelectWindow.Title | Should -Be 'Select Users, Contacts, Computers, or Groups'
+                $Select.Ui.selectSearchTextBox.Text = 'bob'
+                Invoke-OADUCSelectObjectFind -State $Select
+                $Select.Ui.selectGrid.SelectedItems.Add(@($Select.Ui.selectGrid.ItemsSource)[0])
+                Invoke-Click $Select.Ui.selectOkButton
+                @($Members.Grid.ItemsSource.Name) | Should -Be @('Alice Martin', 'Bob Durand') -Because 'the page read again'
+                Invoke-Click $Members.Remove
+                $State.Ui.propertiesErrorTextBlock.Text | Should -Be 'Select one or more objects in the list.'
+                $Members.Grid.SelectedItems.Add(@($Members.Grid.ItemsSource | Where-Object Name -EQ 'Alice Martin')[0])
+                Invoke-Click $Members.Remove
+                $State.ActionWindow.Tag.Ui.actionMessageTextBlock.Text | Should -Be 'Do you want to remove the selected member(s) from the group GL-Paris-Share-RW?'
+                Invoke-Click $State.ActionWindow.Tag.Ui.actionOkButton
+                @($Members.Grid.ItemsSource.Name) | Should -Be @('Bob Durand')
+                $Directory.FindObject('amartin').MemberOf | Should -Not -Contain 'CN=GL-Paris-Share-RW,OU=Groups,OU=Paris,OU=Sites,DC=corp,DC=contoso,DC=com'
+
+                & $Ui.OpenContainer $Paris
+                Wait-ObjectList $Ui
+                & $Ui.ShowProperties @($Ui.objectGrid.ItemsSource | Where-Object Name -EQ 'Bob Durand')[0]
+                $State = @($Ui.Console.PropertyWindows | Where-Object { $_.Tag.Name -eq 'Bob Durand' })[0].Tag
+                $MemberOf = $State.Lists['Member Of']
+                $MemberOf.Grid.SelectedItems.Add(@($MemberOf.Grid.ItemsSource | Where-Object IsPrimary)[0])
+                Invoke-Click $MemberOf.Remove
+                $State.Ui.propertiesErrorTextBlock.Text | Should -Be 'The primary group cannot be removed: set another primary group first.'
+                Invoke-Click $MemberOf.Add
+                $Select = $State.SelectWindow.Tag
+                $Select.Ui.selectSearchTextBox.Text = 'Paris - All'
+                Invoke-OADUCSelectObjectFind -State $Select
+                $Select.Ui.selectGrid.SelectedItems.Add(@($Select.Ui.selectGrid.ItemsSource)[0])
+                Invoke-Click $Select.Ui.selectOkButton
+                @($MemberOf.Grid.ItemsSource.Name) | Should -Contain 'Paris - All'
+                $MemberOf.Note.Text | Should -Be 'Primary group: Domain Users'
+            }
+            $Directory.IsReadOnly = $true
+            Start-OADUCUsersWindow -Directory $Directory -OnShown {
+                param($Ui)
+                & $Ui.OpenContainer $Paris
+                Wait-ObjectList $Ui
+                & $Ui.ShowProperties @($Ui.objectGrid.ItemsSource | Where-Object Name -EQ 'Bob Durand')[0]
+                $Ui.Console.PropertyWindows[0].Tag.Lists.Count | Should -Be 0 -Because 'nothing is changed in a directory read only'
             }
         }
 

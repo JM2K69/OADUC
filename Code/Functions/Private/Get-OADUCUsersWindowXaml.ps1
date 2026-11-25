@@ -218,6 +218,9 @@ $(Get-OADUCWindowResourceXaml)
                                     <MenuItem Name='objectResetPasswordMenuItem' Header='Reset Password...'>
                                         <MenuItem.Icon><PathIcon Data='{StaticResource Icon.key}'/></MenuItem.Icon>
                                     </MenuItem>
+                                    <MenuItem Name='objectAddToGroupMenuItem' Header='Add to a group...'>
+                                        <MenuItem.Icon><PathIcon Data='{StaticResource Icon.people}'/></MenuItem.Icon>
+                                    </MenuItem>
                                     <Separator Name='objectChangeSeparator'/>
                                     <MenuItem Name='objectMoveMenuItem' Header='Move...'>
                                         <MenuItem.Icon><PathIcon Data='{StaticResource Icon.folder}'/></MenuItem.Icon>

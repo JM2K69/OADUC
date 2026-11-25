@@ -217,6 +217,23 @@
     'Select the container to move it to.' = 'Sélectionnez le conteneur où le déplacer.'
     'Type the new name.' = 'Tapez le nouveau nom.'
 
+    # --- The members of the groups ----------------------------------------------------------------
+    'Add to a group...' = 'Ajouter à un groupe...'
+    'Add...' = 'Ajouter...'
+    'Remove' = 'Supprimer'
+    'Select' = 'Sélectionner'
+    'Select Groups' = 'Sélectionner des groupes'
+    'Select Users, Contacts, Computers, or Groups' = 'Sélectionner des utilisateurs, des contacts, des ordinateurs ou des groupes'
+    'Enter the beginning of a name' = 'Entrez le début d''un nom'
+    'The first {0} objects found: type the beginning of a name.' = 'Les {0} premiers objets trouvés : tapez le début d''un nom.'
+    'Select one or more objects in the list.' = 'Sélectionnez un ou plusieurs objets dans la liste.'
+    'The groups to add {0} to:' = 'Les groupes auxquels ajouter {0} :'
+    'The objects to add to {0}:' = 'Les objets à ajouter à {0} :'
+    'The Add to Group operation was successfully completed.' = 'L''opération Ajouter au groupe a réussi.'
+    'The primary group cannot be removed: set another primary group first.' = 'Le groupe principal ne peut pas être supprimé : définissez d''abord un autre groupe principal.'
+    'Do you want to remove the selected member(s) from the group {0}?' = 'Voulez-vous supprimer le ou les membres sélectionnés du groupe {0} ?'
+    'Do you want to remove {0} from the selected group(s)?' = 'Voulez-vous supprimer {0} du ou des groupes sélectionnés ?'
+
     # --- Launcher (Start-OADUC) ---------------------------------------------------------------------
     'OADUC' = 'OADUC'
     'Choose a console' = 'Choisissez une console'
