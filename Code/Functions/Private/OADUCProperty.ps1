@@ -3,7 +3,8 @@
     them: read when they are asked for (one base search of the object, every attribute), then
     turned into pages by the kind of the object (New-OADUCPropertyPage): General, Address, Account,
     Profile, Telephones, Organization, Member Of, Members, Managed By, Operating System, Location,
-    Object, and Attributes in the advanced view. Read only: the changes come with the actions. The
+    Object, and Attributes in the advanced view. Read only: the window of the properties changes the
+    members (Add, Remove of the pages Members and Member Of) through the directory. The
     labels are the English texts, translated by the window; the values that are words (Never,
     Global...) are in the language of the interface.
     The pages are kept free of any Avalonia type, so that they can be tested without a window.

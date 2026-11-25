@@ -7,9 +7,8 @@ Import-Module OADUC
 Start-OADUC
 ```
 
-[Le lanceur](../features/launcher.md) a une tuile pour chaque console d'OADUC : pour l'instant le
-**Journal d'audit** ; la console des utilisateurs et des ordinateurs arrive avec le lot suivant. Un
-clic ouvre la console sur le domaine de l'ordinateur, dans la langue choisie dans sa liste. Chaque
+[Le lanceur](../features/launcher.md) a une tuile pour chaque console d'OADUC : **Utilisateurs et
+ordinateurs** et le **Journal d'audit**. Un clic ouvre la console sur le domaine de l'ordinateur, dans la langue choisie dans sa liste. Chaque
 console est aussi une commande, qui prend les paramètres que la tuile ne donne pas, comme
 ci-dessous.
 
@@ -31,6 +30,23 @@ Show-OADUCAuditLog -Language fr-FR       # une console seule, en français
 
 Sans `-Language`, le lanceur démarre sur la langue choisie la dernière fois, sinon sur la langue de
 la session, en anglais quand OADUC n'en a pas de traduction.
+
+## Les utilisateurs et les ordinateurs
+
+La tuile **Utilisateurs et ordinateurs**, ou sa commande, ouvre la console du domaine, comme
+Utilisateurs et ordinateurs Active Directory : l'arborescence du domaine, les objets d'un conteneur,
+la recherche, les propriétés d'un objet, et les actions dans le menu d'un clic droit : Nouveau,
+Réinitialiser le mot de passe, Déplacer, Supprimer, Renommer, Ajouter à un groupe...
+
+```powershell
+Show-OADUCUsersAndComputers                              # le domaine de l'ordinateur
+Show-OADUCUsersAndComputers -Server dc.hardenbox.labo    # Linux : d'abord un ticket Kerberos (kinit)
+```
+
+![La console des utilisateurs et des ordinateurs](../assets/screenshots/05-users-computers.fr.png)
+
+Sur un ordinateur hors domaine, elle affiche le domaine d'exemple d'OADUC, en démonstration : ses
+modifications restent en mémoire. Voir [Utilisateurs et ordinateurs](../features/users-and-computers.md).
 
 ## Le journal d'audit
 

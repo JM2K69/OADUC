@@ -16,19 +16,28 @@ tourne.
 | Fichier | Couvre |
 |---|---|
 | `OADUC.AccessControl.tests.ps1` | les descripteurs de sécurité : lus et réécrits octet pour octet, leur SDDL, les SID en octets et retour |
+| `OADUC.Account.tests.ps1` | les actions sur un compte : activé, désactivé, déverrouillé, son mot de passe réinitialisé (comme la stratégie du compte le demande, jamais écrit dans les journaux), en mémoire, en LDAP (les requêtes simulées) et par les commandes |
 | `OADUC.AddOn.tests.ps1` | les [add-ons](add-ons.md) : trouvés et chargés une fois, refusés (un autre contrat, un autre OADUC), en échec ; leurs versions et les mises à jour d'OADUC ; les points d'accroche `BeforeChange` et `AuditEntry` ; la langue de l'interface |
 | `OADUC.Audit.tests.ps1` | le journal d'audit : une modification écrite une fois acceptée par le domaine, le journal du système d'abord, le chaînage des lignes, la vérification du tier et du propriétaire, les lignes de HGPM laissées de côté, `Audit.Enabled`, l'export en CSV ; `Audit.Path` ; le journal central, un dossier par tier (les liaisons Python de Samba sous Linux, simulées) ; l'import du journal d'une console ; les permissions du partage |
 | `OADUC.AvaloniaInstall.tests.ps1` | le runtime Avalonia : ses paquets et fichiers épinglés, où il est cherché, son installation (un paquet ou un fichier qui n'est pas celui épinglé, `OADUC_AVALONIA_NO_DOWNLOAD`, `OADUC_NUGET_SOURCE`, trois essais), les vérifications avant son chargement |
 | `OADUC.Configuration.tests.ps1` | la configuration du domaine : les valeurs par défaut, les clés du domaine, une configuration laissée de côté et pourquoi, les réglages qu'une console plus récente a écrits, ceux des add-ons, enregistrée et relue, dans le partage SYSVOL ; un administrateur du domaine reconnu aux SID de ses groupes |
-| `OADUC.Gui.tests.ps1` | les vraies fenêtres (`-OnShown`) : le lanceur (ses tuiles, une console dans un processus à elle, **À propos**, le thème de chaque fenêtre et d'un autre processus, la boucle de chaque fenêtre, sa langue), la fenêtre du journal d'audit, une erreur qu'aucun gestionnaire n'a traitée, les opérations en arrière-plan |
-| `OADUC.Ldap.tests.ps1` | `smb.conf` et `krb5.conf`, la plateforme, l'annuaire lu en LDAP (à partir d'entrées, sans serveur : l'arbre des conteneurs, leur sorte, ce que le compte peut y créer), l'émulateur PDC, le service d'annuaire, les commandes du système, les erreurs LDAP ; et face à un contrôleur de domaine |
+| `OADUC.GroupMember.tests.ps1` | les membres des groupes : les étendues, un groupe pas dans lui-même, le groupe principal gardé, en mémoire, en LDAP et par les commandes |
+| `OADUC.Gui.tests.ps1` | les vraies fenêtres (`-OnShown`) : le lanceur (ses tuiles, une console dans un processus à elle, **À propos**, le thème de chaque fenêtre et d'un autre processus, la boucle de chaque fenêtre, sa langue), la console des utilisateurs et des ordinateurs (l'arborescence, la liste, la recherche, les propriétés, les menus d'un clic droit, Nouveau, Réinitialiser le mot de passe, Déplacer, Supprimer, Renommer, Ajouter à un groupe, les membres dans les propriétés, un annuaire en lecture seule), la fenêtre du journal d'audit, une erreur qu'aucun gestionnaire n'a traitée, les opérations en arrière-plan |
+| `OADUC.Ldap.tests.ps1` | `smb.conf` et `krb5.conf`, la plateforme, l'annuaire lu en LDAP (à partir d'entrées, sans serveur : l'arbre des conteneurs, leur sorte, ce que le compte peut y créer), l'émulateur PDC, le service d'annuaire, les commandes du système, les erreurs LDAP ; et face à un contrôleur de domaine, ses modifications dans `OU=OADUC Tests` |
 | `OADUC.Localization.tests.ps1` | les textes de l'interface : chaque texte du code et du XAML traduit dans chaque fichier de `Resources/Strings`, avec les mêmes valeurs, les fenêtres lues une fois traduites ; la langue choisie |
 | `OADUC.Log.tests.ps1` | le journal technique (`Log.Level`, un fichier par jour, sa rétention, une commande qui échoue), le journal du système (les identifiants d'événement, `logger` sous Linux, `Log.SystemLog` désactivé), la rétention du journal d'audit |
+| `OADUC.NewObject.tests.ps1` | les objets de Nouveau : leurs noms et noms d'ouverture de session, un nom ou un compte en double refusé, un utilisateur supprimé de nouveau quand son mot de passe est refusé, la protection contre la suppression accidentelle d'une unité d'organisation |
+| `OADUC.Object.tests.ps1` | les objets d'un conteneur et d'une recherche, à partir d'entrées LDAP : leur classe, leur type tel qu'Utilisateurs et ordinateurs Active Directory le nomme, leur état |
+| `OADUC.ObjectChange.tests.ps1` | Renommer, Déplacer, Supprimer et la protection contre la suppression accidentelle : l'arbre qui suit, un conteneur pas sous lui-même, un conteneur qui contient des objets supprimé avec `-Recursive` seulement, un objet protégé refusé |
+| `OADUC.Password.tests.ps1` | le générateur : les caractères et les mots tirés, la complexité d'un domaine, les noms du compte écartés, les listes de mots, les réglages `Password.*` |
+| `OADUC.PasswordPolicy.tests.ps1` | les stratégies de mot de passe : celle du domaine, les PSO et celle qui s'applique (directement, par les groupes, la règle de Windows et de Samba), la réponse du contrôleur de domaine |
+| `OADUC.Property.tests.ps1` | les pages des propriétés de chaque sorte d'objet, leurs valeurs, les membres d'un grand groupe lus par tranches |
 | `OADUC.Public.tests.ps1` | le manifeste, les commandes exportées, `-WhatIf` et `-Confirm` sur les commandes qui écrivent, l'aide de chaque commande et sa page sur le site de la documentation |
 | `OADUC.Release.tests.ps1` | la construction reproductible, le paquet d'une release (`SHA256SUMS`, signature, catalogue), les règles des workflows |
 | `OADUC.StatusBar.tests.ps1` | les éléments de la barre d'état, la version d'OADUC et sa pastille |
 | `OADUC.Update.tests.ps1` | les versions d'OADUC, `Test-OADUCUpdate` (la Gallery simulée), la vérification à l'import |
 | `OADUC.WellKnownSid.tests.ps1` | les comptes bien connus : leur table, les noms saisis |
+| `OADUC.WindowCode.tests.ps1` | le code des fenêtres : aucun contrôle nommé réaffecté dans une vue, où il est une variable de la fenêtre |
 
 `Fixtures/LdapDirectory.ps1` fabrique des entrées LDAP sans serveur ; `OADUCTextKey.ps1` trouve les
 textes du code et du XAML pour les tests de localisation.
@@ -54,9 +63,10 @@ Invoke-ScriptAnalyzer -Path ./Code -Recurse -Settings ./PSScriptAnalyzerSettings
 ## Face à un contrôleur de domaine
 
 Les tests *Get-OADUCDirectory against a domain controller* (`OADUC.Ldap.tests.ps1`) tournent quand
-`OADUC_TEST_LDAP_SERVER` nomme un contrôleur de domaine. Ils lisent le domaine, n'écrivent rien, et
-attendent un administrateur du domaine : sous Windows l'identité de la session, sous Linux un
-ticket Kerberos.
+`OADUC_TEST_LDAP_SERVER` nomme un contrôleur de domaine. Ils lisent le domaine, et attendent un
+administrateur du domaine : sous Windows l'identité de la session, sous Linux un ticket Kerberos.
+Ils n'écrivent que sous l'unité d'organisation `OADUC Tests` du domaine (jamais un objet du
+Tier 0) : chaque test y crée une unité d'organisation à lui, et la supprime une fois fini.
 
 ```powershell
 $env:OADUC_TEST_LDAP_SERVER = 'dc.contoso.com'      # Windows : l'identité de la session

@@ -2,8 +2,9 @@
 
 Chaque commande a sa page, son aide avec ses paramètres et ses exemples (en anglais) : cliquez sur
 son nom. `Get-Help <commande> -Full` donne la même aide dans PowerShell, et `Get-Help <commande> -Online`
-ouvre sa page. Les commandes qui écrivent (la configuration du domaine, le partage et les fichiers du
-journal d'audit, la source d'événements) acceptent `-WhatIf` et `-Confirm`.
+ouvre sa page. Les commandes qui écrivent (les objets du domaine, la configuration du domaine, le
+partage et les fichiers du journal d'audit, la source d'événements) acceptent `-WhatIf` et
+`-Confirm`.
 
 ## Le domaine
 
@@ -149,8 +150,8 @@ Sans `-Directory` ni `-Server`, la configuration du dernier domaine lu. Chaque r
 `-Directory` (venant de `Get-OADUCDirectory`) ou `-Server` donne le domaine, dont la configuration
 donne le dossier du journal (`Audit.Path`), ses tiers et sa rétention ; sans eux, le domaine de
 l'ordinateur est lu. Le partage du journal d'audit de HGPM peut servir : OADUC y écrit ses propres
-fichiers (`...-oaduc.jsonl`). Les actions de cette version : `SaveConfiguration`,
-`InitializeAuditShare`, `PurgeAuditLog`.
+fichiers (`...-oaduc.jsonl`). Les actions sont celles du
+[journal d'audit](../features/audit-log.md#les-modifications).
 
 ```powershell
 $Directory = Get-OADUCDirectory -Server dc.hardenbox.labo
@@ -162,7 +163,7 @@ Get-OADUCAuditLog -Path \\files\ad-audit -After (Get-Date).AddDays(-7) | Format-
 
 | Commande | Fait |
 |---|---|
-| [`Start-OADUC`](commands/start-oaduc.md) `[-Language]` | ouvre le lanceur : une tuile par console d'OADUC ; pour l'instant le journal d'audit |
+| [`Start-OADUC`](commands/start-oaduc.md) `[-Language]` | ouvre le lanceur : une tuile par console d'OADUC : les utilisateurs et les ordinateurs, le journal d'audit |
 | [`Get-OADUCInterfaceLanguage`](commands/get-oaducinterfacelanguage.md) `[-ListAvailable]` | la langue de l'interface des consoles (`en-US`, `fr-FR`), pour les textes d'un add-on |
 
 ## Les add-ons

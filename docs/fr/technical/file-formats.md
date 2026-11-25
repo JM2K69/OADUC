@@ -127,11 +127,11 @@ Une ligne, montrée ici sur plusieurs lignes (dans le fichier, c'est une seule l
 | `Account` | le compte de l'annuaire qui a fait la modification (`DOMAINE\nom`) ; l'utilisateur de la session quand l'annuaire n'en a pas |
 | `AccountSid` | le SID de ce compte, lu avec ses groupes quand il y a un journal central ; `null` sinon |
 | `Computer` | l'ordinateur d'où la modification a été faite |
-| `Action` | quoi : `SaveConfiguration`, `InitializeAuditShare`, `PurgeAuditLog` dans cette version |
+| `Action` | quoi : une action du [journal d'audit](../features/audit-log.md#les-modifications) (`SaveConfiguration`, `NewUser`, `MoveObject`, `AddGroupMember`...) |
 | `Target` | sur quoi : le nom distinctif d'un objet, le chemin de la configuration, le dossier du journal |
-| `ObjectClass`, `ObjectName` | la classe (`user`, `group`, `computer`, `organizationalUnit`) et le nom de l'objet modifié ; `null` pour une autre modification |
+| `ObjectClass`, `ObjectName` | la classe (`user`, `group`, `computer`, `contact`, `organizationalUnit`...) et le nom de l'objet modifié ; `null` pour une autre modification |
 | `Tier` | le tier du compte dans le journal central ; `null` sans journal central |
-| `Details` | comment : ce que la modification a posé (`Removed` pour la configuration, les groupes des rôles pour le partage, les mois archivés pour la rétention), et ce qu'ajoutent les add-ons (leur point d'accroche `AuditEntry`) |
+| `Details` | comment : ce que la modification a posé (`Removed` pour la configuration, les groupes des rôles pour le partage, les mois archivés pour la rétention, `UserAccountControl` avant et après pour un compte, `From` et `To` pour un objet renommé ou déplacé, les `Members` ajoutés ou retirés, les attributs d'un nouvel objet, jamais un mot de passe), et ce qu'ajoutent les add-ons (leur point d'accroche `AuditEntry`) |
 | `ImportedBy`, `ImportedBySid`, `ImportedFrom` | seulement dans les lignes écrites par `Import-OADUCAuditLog` : le compte qui a importé la ligne, son SID, et le fichier d'où elle vient ; une telle ligne n'a pas de `AccountSid` |
 
 `Seq` et `PrevHash` sont en tête de la ligne. La première ligne d'un fichier a le `Seq` 1, et

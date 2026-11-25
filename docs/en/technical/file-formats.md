@@ -123,11 +123,11 @@ A line, shown here on several lines (in the file it is one line):
 | `Account` | the account of the directory that made the change (`DOMAIN\name`); the user of the session when the directory has none |
 | `AccountSid` | the SID of that account, read with its groups when there is a central log; `null` otherwise |
 | `Computer` | the computer the change was made from |
-| `Action` | what: `SaveConfiguration`, `InitializeAuditShare`, `PurgeAuditLog` in this version |
+| `Action` | what: an action of [the audit log](../features/audit-log.md#the-changes) (`SaveConfiguration`, `NewUser`, `MoveObject`, `AddGroupMember`...) |
 | `Target` | on what: the distinguished name of an object, the path of the configuration, the folder of the log |
-| `ObjectClass`, `ObjectName` | the class (`user`, `group`, `computer`, `organizationalUnit`) and the name of the object changed; `null` for another change |
+| `ObjectClass`, `ObjectName` | the class (`user`, `group`, `computer`, `contact`, `organizationalUnit`...) and the name of the object changed; `null` for another change |
 | `Tier` | the tier of the account in the central log; `null` without a central log |
-| `Details` | how: what the change set (`Removed` for the configuration, the groups of the roles for the share, the months archived for the retention), and what the add-ons add (their hook `AuditEntry`) |
+| `Details` | how: what the change set (`Removed` for the configuration, the groups of the roles for the share, the months archived for the retention, `UserAccountControl` before and after for an account, `From` and `To` for an object renamed or moved, the `Members` added or removed, the attributes of a new object, never a password), and what the add-ons add (their hook `AuditEntry`) |
 | `ImportedBy`, `ImportedBySid`, `ImportedFrom` | only in the lines `Import-OADUCAuditLog` wrote: the account that imported the line, its SID, and the file it came from; such a line has no `AccountSid` |
 
 `Seq` and `PrevHash` are first in the line. The first line of a file has `Seq` 1, and each line

@@ -83,7 +83,11 @@ The rest waits for its first use:
 kind `Domain`, `OrganizationalUnit`, `Container` or `Builtin`), as Active Directory Users and
 Computers shows them. Its methods find and list the containers (`FindContainer`, `GetContainers`),
 add them (`AddContainer`, `AddOrganizationalUnit`), sort them by name (`SortContainers`), and read
-and write the configuration of the domain (`ReadConfigurationFile`, `WriteConfigurationFile`).
+and write the configuration of the domain (`ReadConfigurationFile`, `WriteConfigurationFile`). The
+objects of a container are read when they are asked for (`GetObjects`, `FindObjects`,
+`ReadAttributes`), and changed as Active Directory Users and Computers changes them: `NewObject`,
+`NewOrganizationalUnit`, `SetAccountEnabled`, `UnlockAccount`, `ResetPassword`, `RenameObject`,
+`MoveObject`, `RemoveObject`, `SetDeletionProtection`, `AddGroupMember`, `RemoveGroupMember`.
 
 A change goes through a hidden `AssertWritable` first: refused when the directory is read only
 (`IsReadOnly`), then asked to the add-ons (`BeforeChange`). A hidden `Load*` / `Save*` method
@@ -97,7 +101,8 @@ then does the work.
   refuse a change (`Invoke-OADUCAddOnBeforeChange`), and the change goes to the audit log.
 
 So the commands are the same code for a domain and for the tests, and a change refused leaves the
-domain as it was. In this version the only change is the configuration of the domain.
+domain as it was. In memory, a change does what a domain controller would: a SID after the last
+one, no name twice in a container, the groups of an object moved or deleted following it.
 
 `OADUCLdapDirectory` also keeps where it comes from: the domain controller (`Server`), its
 directory service (`ServerType`: `Samba AD` or `Active Directory`), the version of Samba

@@ -6,11 +6,11 @@ en PowerShell 7 avec une interface [Avalonia](https://avaloniaui.net/). Elle fon
 **Windows et Linux**, et travaille aussi bien avec les domaines **Samba AD** qu'avec ceux
 d'**Active Directory**.
 
-!!! warning "Une version alpha : les fondations"
+!!! warning "Une version alpha : les fondations et la première console"
     OADUC 0.1.0-alpha a ses fondations (lot 0) : l'accès au domaine, sa configuration, les
-    journaux, le journal d'audit, les add-ons, les mises à jour et le lanceur. La console des
-    utilisateurs et des ordinateurs arrive avec le lot suivant : voir [la feuille de
-    route](#feuille-de-route).
+    journaux, le journal d'audit, les add-ons, les mises à jour et le lanceur ; et la console des
+    utilisateurs et des ordinateurs (lot 1). LAPS arrive avec le lot suivant : voir [la feuille
+    de route](#feuille-de-route).
 
 ![Le lanceur](assets/screenshots/01-launcher.fr.png)
 
@@ -21,14 +21,22 @@ même auteur pour Samba AD et Active Directory. Ses fondations ont été copiée
 adaptées aux objets de l'annuaire : le fichier `NOTICE` du module dit lesquelles. Les deux sont sous licence Apache 2.0. Les deux peuvent écrire leur journal
 d'audit sur le même partage ([à côté de HGPM](features/audit-log.md#a-cote-de-hgpm)).
 
-## Ce qu'apporte le lot 0
+## Ce qu'il apporte
 
 <div class="grid cards" markdown>
+
+- **Utilisateurs et ordinateurs**
+
+    La console du domaine, comme Utilisateurs et ordinateurs Active Directory : l'arborescence, les
+    objets, la recherche, les propriétés ; Nouveau, les comptes et leurs mots de passe (générés
+    aussi longs que leur PSO le demande), Déplacer, Supprimer, Renommer, les membres des groupes,
+    dans les menus d'un clic droit.
+    [Utilisateurs et ordinateurs](features/users-and-computers.md)
 
 - **Le lanceur**
 
     `Start-OADUC` : une tuile pour chaque console d'OADUC, dans la langue et le thème choisis pour
-    toutes. Pour l'instant une tuile : le journal d'audit.
+    toutes : les utilisateurs et les ordinateurs, le journal d'audit.
     [Le lanceur](features/launcher.md)
 
 - **Journal d'audit**
@@ -84,8 +92,8 @@ d'audit sur le même partage ([à côté de HGPM](features/audit-log.md#a-cote-d
 | Lot | Contenu | |
 |---|---|---|
 | 0 | Les fondations : la plateforme, LDAP, SYSVOL, la configuration du domaine, les journaux, les langues, le journal d'audit, les add-ons, les mises à jour, le lanceur | cette version |
-| 1 | La console des utilisateurs et des ordinateurs, comme Utilisateurs et ordinateurs Active Directory (dsa.msc) : l'arborescence des unités d'organisation et des conteneurs, les objets, la recherche, leurs propriétés et leurs actions | la suivante |
-| 2 | LAPS | |
+| 1 | La console des utilisateurs et des ordinateurs, comme Utilisateurs et ordinateurs Active Directory (dsa.msc) : l'arborescence des unités d'organisation et des conteneurs, les objets, la recherche, leurs propriétés et leurs actions | cette version |
+| 2 | LAPS | la suivante |
 | 3 | La délégation par rôles (RBAC) : l'éditeur d'ACL et la délégation de HGPM | |
 | 4 | Le DNS, en LDAP | |
 | 5 | Le DHCP : Windows Server, Kea (REST), ISC dhcpd | |

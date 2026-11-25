@@ -64,8 +64,9 @@ de nouveau. Mettez d'abord toutes les consoles à jour, puis réglez `Console.Mi
 |---|---|---|
 | `View.ShowUnmanaged` | `$true` | chaque compte voit tout le domaine, comme Utilisateurs et ordinateurs Active Directory : ce qu'il ne gère pas (ses délégations) est grisé, en lecture seule ; `$false` : il ne voit que ce qu'il gère |
 
-Aucune console de cette version ne le lit encore : il est pour la console des utilisateurs et
-ordinateurs, qui vient avec les prochaines versions.
+Aucune console ne le lit encore : la console des utilisateurs et des ordinateurs montre tout le
+domaine, et le contrôleur de domaine refuse ce que le compte ne peut pas modifier. Il arrive avec la
+délégation par rôles (lot 3), qui dit ce qu'un compte gère.
 
 ## Password
 

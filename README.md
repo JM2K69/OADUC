@@ -12,8 +12,9 @@ domain, in the spirit of Active Directory Users and Computers, written in PowerS
 
 **Documentation: <https://jm2k69.github.io/OADUC/en/>** ([français](https://jm2k69.github.io/OADUC/fr/))
 
-OADUC is in alpha (0.1.0): its foundation is done, the consoles of the domain come with the next
-versions. It is not on the PowerShell Gallery yet.
+OADUC is in alpha (0.1.0): its foundation and the console of the users and computers are done;
+LAPS, the delegation, DNS and DHCP come with the next versions. It is not on the PowerShell Gallery
+yet.
 
 ![The launcher of OADUC](docs/assets/screenshots/01-launcher.png)
 
@@ -24,7 +25,7 @@ OADUC is built in lots:
 | Lot | What | State |
 |---|---|---|
 | 0 | The foundation: LDAP (Windows and Samba domain controllers, from Windows and Linux, Kerberos or LDAPS), SYSVOL, the configuration of the domain, the technical log and the log of the system, the languages (English, French), the audit log, the add-ons, the updates, the directory of a domain in PowerShell classes, the security descriptors and the well-known accounts; the launcher and the audit log window | 0.1.0-alpha |
-| 1 | The users and computers console, as Active Directory Users and Computers (dsa.msc): the tree of the organizational units and containers, the objects, the search, their properties and actions | to come |
+| 1 | The users and computers console, as Active Directory Users and Computers (dsa.msc): the tree of the organizational units and containers, the objects, the search, their properties and actions | 0.1.0-alpha |
 | 2 | LAPS | to come |
 | 3 | The delegation by roles (RBAC): the editor of the permissions of an object, the delegation | to come |
 | 4 | DNS, over LDAP | to come |
@@ -32,6 +33,12 @@ OADUC is built in lots:
 
 What version 0.1.0 has:
 
+- **Users and Computers**: `Show-OADUCUsersAndComputers`, the console of the domain as Active
+  Directory Users and Computers: the tree of the organizational units and containers, the objects
+  of a container read when it is selected, the search, the properties of an object; New (users,
+  groups, computers, contacts, organizational units), Enable, Disable and Reset Password (a
+  password generated as long as the PSO of the account asks), Move, Delete (the protection from
+  accidental deletion), Rename, the members of the groups; in the menus of a right-click.
 - **The directory of a domain**: `Get-OADUCDirectory` reads the domain, its organizational units,
   its containers and its builtin domain as Active Directory Users and Computers shows them, with
   the rights of the account (the classes of objects it may create in each container).
@@ -45,7 +52,7 @@ What version 0.1.0 has:
   SIEM.
 - **Add-ons**: modules `OADUC.<name>` that give the logo of the windows, refuse a change (a ticket
   first) or complete the lines of the audit log.
-- **Launcher**: `Start-OADUC`, a tile for each console; for now the audit log.
+- **Launcher**: `Start-OADUC`, a tile for each console: the users and computers, the audit log.
 
 Everything is also a PowerShell command (`Get-OADUCDirectory`, `Get-OADUCConfiguration`,
 `Get-OADUCAuditLog`...): see the

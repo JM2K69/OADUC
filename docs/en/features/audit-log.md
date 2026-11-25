@@ -13,7 +13,7 @@ Show-OADUCAuditLog -Server dc.hardenbox.labo -Language fr-FR
 
 ![The audit log](../assets/screenshots/03-audit-log.png)
 
-## The changes
+## The changes { #the-changes }
 
 | Column | |
 |---|---|
@@ -39,14 +39,21 @@ Show-OADUCAuditLog -Server dc.hardenbox.labo -Language fr-FR
 
 ![The details of a change](../assets/screenshots/04-audit-log-details.png)
 
-The actions of this version are those of the foundation; the changes of the objects of the
-directory come with the consoles of the next lots.
+The actions of the foundation, then those of the [users and computers](users-and-computers.md),
+from the console or its commands:
 
 | Action | Shown as | Written by |
 |---|---|---|
 | `SaveConfiguration` | Configuration saved | the configuration of the domain written (`Save-OADUCAddOnConfiguration`) |
 | `InitializeAuditShare` | Share of the audit log prepared | `Initialize-OADUCAuditShare` |
 | `PurgeAuditLog` | Old months of the audit log archived | `Invoke-OADUCAuditRetention` |
+| `EnableAccount`, `DisableAccount` | Account enabled, Account disabled | Enable Account, Disable Account; `Enable-OADUCAccount`, `Disable-OADUCAccount` |
+| `UnlockAccount` | Account unlocked | Reset Password, the account unlocked; `Unlock-OADUCAccount` |
+| `ResetPassword` | Password reset | Reset Password; `Set-OADUCAccountPassword`; never the password |
+| `NewUser`, `NewGroup`, `NewComputer`, `NewContact`, `NewOrganizationalUnit` | User created, Group created, Computer created, Contact created, Organizational unit created | New; `New-OADUCUser`, `New-OADUCGroup`... |
+| `RenameObject`, `MoveObject`, `RemoveObject` | Object renamed, Object moved, Object deleted | Rename, Move, Delete; `Rename-OADUCObject`, `Move-OADUCObject`, `Remove-OADUCObject` |
+| `SetDeletionProtection` | Protection from accidental deletion changed | Delete of an object protected; `Set-OADUCObject` |
+| `AddGroupMember`, `RemoveGroupMember` | Members added to a group, Members removed from a group | Add to a group, Members, Member Of; `Add-OADUCGroupMember`, `Remove-OADUCGroupMember` |
 
 ## Where the log is { #where-the-log-is }
 

@@ -23,7 +23,8 @@ nav = [
   ] },
   { "Fonctionnalités" = [
     "features/launcher.md",
-    # Les outils du lanceur ; les consoles du domaine viennent avec les lots suivants.
+    # Les consoles du domaine, puis les outils du lanceur.
+    "features/users-and-computers.md",
     { "Outils" = [
       "features/audit-log.md",
     ] },

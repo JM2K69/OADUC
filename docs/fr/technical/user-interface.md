@@ -99,6 +99,38 @@ vivent dans la portée de la fenêtre tant qu'elle est ouverte.
     d'une boucle, l'entrée d'une fenêtre du thème) ; un gestionnaire qui appelle le module n'est
     pas une closure.
 
+## La console des utilisateurs et des ordinateurs { #la-console-des-utilisateurs-et-des-ordinateurs }
+
+`Start-OADUCUsersWindow`, derrière `Show-OADUCUsersAndComputers`, est trop grande pour une seule
+fonction : ses vues y sont chargées par dot-sourcing (`Initialize-OADUCUsers*View.ps1` : l'en-tête
+et la barre d'état, l'arborescence, la liste, la recherche, les propriétés, les comptes, Nouveau,
+et Déplacer, Supprimer, Renommer et Ajouter à un groupe), si bien que leurs fonctions et leurs
+gestionnaires vivent dans sa portée, où chaque contrôle nommé est une variable de son nom. Leur
+état est dans une seule table, `$console` : un gestionnaire qui affecte une variable ne modifie que
+sa propre copie.
+
+- **Lu une fois dessiné** : les objets d'un conteneur, une recherche, les propriétés sont lus dans
+  une action postée une fois que la fenêtre a dessiné le clic (`Dispatcher.UIThread.Post`) : un
+  contrôleur de domaine lointain ne retient pas le clic, et une lecture qu'un autre clic a rendue
+  inutile est abandonnée. Ce qu'une modification dit dans l'état de la liste attend la liste relue
+  (`StatusAfterRead`, `SelectAfterRead`).
+- **Les menus d'un clic droit** sont préparés à leur ouverture (`Opening`), pour ce qui a été
+  cliqué : les éléments que l'objet et le compte permettent, les séparateurs entre ceux affichés ;
+  un menu sans rien à afficher ne s'ouvre pas. Les mêmes fonctions (`UpdateObjectMenu`,
+  `UpdateTreeMenu`) sont appelées par les tests, car `ContextMenu.Open()` ne déclenche pas
+  `Opening`.
+- **Les fenêtres des actions** sont créées par des fonctions à elles, possédées par la console :
+  `New-OADUCPropertiesWindow`, `New-OADUCNewObjectWindow`, `New-OADUCResetPasswordWindow`,
+  `New-OADUCObjectActionWindow` (Supprimer, Renommer, Déplacer), `New-OADUCSelectObjectWindow`
+  (Sélectionner des groupes, Sélectionner des utilisateurs, des contacts, des ordinateurs ou des
+  groupes). Leur état est dans le `Tag` de la fenêtre et de ses boutons, jamais dans une closure :
+  un gestionnaire le trouve dans le contrôle qui l'a déclenché. OK appelle le bloc que la console a
+  donné (`-OnAccept`) avec la réponse et un contexte (`-Context`) ; une erreur du bloc est dite dans
+  la fenêtre, qui reste ouverte ; sinon elle se ferme.
+- **Un texte saisi** est suivi par `PropertyChanged` de `TextBox.TextProperty` : `TextChanged`
+  arrive plus tard, après le gestionnaire qui a modifié le texte d'une autre zone (les noms de
+  Nouvel objet qui se suivent).
+
 ## La boucle d'une fenêtre
 
 Avalonia préparé avec `SetupWithoutStarting()` ne fait tourner aucune boucle de messages de
@@ -176,8 +208,9 @@ fait encore tourner d'opération : ses tests le font tourner dans une fenêtre �
 
 ## Tests de la fenêtre
 
-`Start-OADUCLauncherWindow -OnShown { param($Ui) ... }` (et `Start-OADUCAuditLogWindow`, les
-fonctions privées derrière `Start-OADUC` et `Show-OADUCAuditLog`) ouvre la vraie fenêtre et
+`Start-OADUCLauncherWindow -OnShown { param($Ui) ... }` (et `Start-OADUCUsersWindow`,
+`Start-OADUCAuditLogWindow`, les fonctions privées derrière `Start-OADUC`,
+`Show-OADUCUsersAndComputers` et `Show-OADUCAuditLog`) ouvre la vraie fenêtre et
 exécute le bloc une fois qu'elle est affichée, avec ses contrôles par nom : les tests de
 l'interface cliquent, saisissent et vérifient ce que montre la fenêtre, puis la fenêtre se ferme,
 et une erreur du bloc est l'erreur de l'appel. Ils tournent sous Windows et dans la session X d'un

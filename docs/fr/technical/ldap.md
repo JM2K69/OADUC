@@ -110,8 +110,11 @@ imbriqués compris, de son `tokenGroups` (`Get-OADUCAccountGroupSid`).
 flags** (`SecurityDescriptorFlagControl`, `1.2.840.113556.1.4.801`) : seules les parties demandées
 (propriétaire, groupe, DACL), si bien que la SACL, qui demande un privilège, n'est jamais demandée.
 Le descripteur est lu et écrit par la console elle-même
-([descripteurs de sécurité](security-descriptors.md)). Les commandes de cette version n'en lisent
-pas encore.
+([descripteurs de sécurité](security-descriptors.md)). La protection contre la suppression
+accidentelle lit la DACL de l'objet et de son conteneur, et la réécrit avec le même contrôle (la
+DACL seule) : une entrée explicite qui refuse à Tout le monde *Supprimer* et *Supprimer
+l'arborescence* sur l'objet, *Supprimer tous les objets enfants* sur son conteneur, comme le fait
+Utilisateurs et ordinateurs Active Directory.
 
 ## Noms des SID
 

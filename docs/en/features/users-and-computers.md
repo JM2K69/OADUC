@@ -1,0 +1,204 @@
+# Users and Computers
+
+`Show-OADUCUsersAndComputers` (or the **Users and Computers** tile of `Start-OADUC`) opens the
+console of the users and computers of a domain, as Active Directory Users and Computers (dsa.msc):
+the tree of the domain on the left, the containers and objects of the selected container on the
+right. It works with Samba AD and Active Directory, from Windows and Linux, over LDAP.
+
+```powershell
+Show-OADUCUsersAndComputers                                  # the domain of the computer
+Show-OADUCUsersAndComputers -Server dc.hardenbox.labo        # Linux: a Kerberos ticket first (kinit)
+Show-OADUCUsersAndComputers -Server dc.contoso.com -Credential (Get-Credential) -UseSsl
+```
+
+![The console of the users and computers](../assets/screenshots/05-users-computers.png)
+
+The domain is read before the window opens: `-Server`, else the domain of the computer, from its
+PDC emulator. When it cannot be read, the window says why, and **Refresh** tries again. The status
+bar gives this computer, its domain, the domain controller read and the account it was read with,
+and the version of OADUC.
+
+## The tree and the list
+
+- **The tree**: the domain, its organizational units and containers (`CN=Users`,
+  `CN=Computers`...), the builtin domain. The selected container is listed on the right.
+- **The list**: the containers and the objects of the selected container, by name: its users,
+  groups, computers, contacts and other objects, their type as Active Directory Users and Computers
+  names it (*Security Group - Global*...) and their description; a disabled account is greyed. A
+  double-click opens a container, or the properties of an object.
+- The objects of a container are read when it is selected, one level, never the whole domain at
+  once: a domain of many objects opens as fast as a small one.
+- **Advanced Features** shows the containers and objects kept for the advanced view (`CN=System`
+  and what is in it, `LostAndFound`...), and the page **Attributes** of the properties.
+- **Refresh** (F5) reads the domain again, the container selected and the advanced view kept.
+
+## Find { #find }
+
+The text above the list (Ctrl+F) finds the users, groups, computers and contacts of the selected
+container and of those below it whose name begins with it, as Find of Active Directory Users and
+Computers: the name, the display name, the given name, the surname or the account; "Alice Martin"
+finds the given name and the surname together. The list of the types narrows it. Enter finds,
+**Clear** or Escape goes back to the container.
+
+The objects found are listed with their folder, the first 1000. **Open the folder**, in the menu of
+the list, opens the container of an object found, the object selected.
+
+![Find](../assets/screenshots/06-users-computers-search.png)
+
+## The properties { #properties }
+
+A double-click on an object, or **Properties** in its menu, opens its properties in a window of
+their own, beside the console, its pages listed on the left, as the property pages of Active
+Directory Users and Computers for its kind: General, Address, Account (its logon names and its
+options), Profile, Telephones, Organization, Member Of (its primary group said under it), Members,
+Managed By, Operating System, Location, Object, and Attributes, every attribute and its values, in
+the advanced view. They are read when the window opens; several can be open at once, and they
+close with the console.
+
+![The properties of a user](../assets/screenshots/07-users-computers-properties.png)
+
+The pages **Members** of a group and **Member Of** of an object have **Add...** and **Remove**:
+Add chooses the objects, or the groups, in the window Select (their name begins with the text, the
+first 200, several at once); Remove takes the selected rows out, once confirmed. The page is read
+again. A group holds what its scope lets it, and an account is not removed from its primary group:
+the window says why under the pages.
+
+![The members of a group](../assets/screenshots/08-users-computers-members.png)
+
+## The actions
+
+The actions are in the menus of the console, as in Active Directory Users and Computers: a
+right-click on a container of the tree, or on an object of the list, opens the menu of what was
+clicked, with what the account may do there. Once done, the container is listed again, the object
+selected, and the list says it under it; a refusal is said there too, and in the
+[technical log](audit-log.md#technical-log).
+
+| Menu | Of | Does |
+|---|---|---|
+| **New** | a container of the tree; in the list, an organizational unit, else the container listed | User, Group, Computer, Contact, Organizational unit: those the account may create there (none in `Builtin`) |
+| **Properties** | an object, a container | its properties |
+| **Open the folder** | an object found | its container, the object selected |
+| **Enable Account**, **Disable Account** | a user, a computer | the one the account needs |
+| **Reset Password...** | a user | the window Reset Password |
+| **Add to a group...** | the objects of the rows selected | the groups chosen in the window Select |
+| **Move...** | an object, a container | to a container chosen in the tree of the domain |
+| **Delete** | an object, a container | once confirmed |
+| **Rename** | an object, a container | its new name |
+
+### New { #new }
+
+**New** opens the window New Object, as the wizards of Active Directory Users and Computers on one
+page, for the container right-clicked:
+
+- **a user**: its first name and its last name; its full name, its logon name and its
+  pre-Windows 2000 name follow from them until they are typed. Its password is typed twice, or
+  **generated**: at least as long as the password policy of the domain asks, without the names of
+  the account, **Copy** and **Show the password** to keep it. The account is enabled when it has a
+  password; *User must change password at next logon*, *Password never expires*, *Account is
+  disabled*.
+- **a group**: its name, its pre-Windows 2000 name, its scope (Domain Local, Global, Universal) and
+  its type (Security, Distribution).
+- **a computer**: its name and its pre-Windows 2000 name, before it joins the domain.
+- **a contact**: a person with no account: its first name, its last name, its full name and its
+  display name.
+- **an organizational unit**: its name, *Protect container from accidental deletion* checked by
+  default.
+
+A name already in the container, an account name already used or a password the policy refuses
+is said in the window, which stays open; nothing is left half made.
+
+![A new user](../assets/screenshots/09-users-computers-new-user.png)
+
+### Reset Password { #reset-password }
+
+**Reset Password...** of a user, as in Active Directory Users and Computers: the new password typed
+twice, *User must change password at next logon*, *Unlock the user's account* with the lockout
+status read on the domain controller. Above them, the policy of the user: its fine-grained password
+policy (PSO) when one applies, else the policy of the domain.
+
+**Generate** draws a password, or a passphrase, as the
+[configuration](../reference/configuration.md#password) asks, at least as long as the policy of the
+user asks and without the names of the account; **Copy** puts it on the clipboard, and **Show the
+password** shows it. The domain controller checks the password: a refusal is said in the window,
+which stays open.
+
+![Reset Password](../assets/screenshots/10-users-computers-reset-password.png)
+
+### Move, Delete, Rename { #move-delete-rename }
+
+- **Move...** chooses the container in the tree of the domain; not a container below the one
+  moved.
+- **Delete** asks to confirm; for a container that holds objects, asks again: they are deleted with
+  it. An object **protected from accidental deletion** is not deleted: the console asks whether to
+  clear its protection first.
+- **Rename** asks the new name of the object or the container.
+
+The domain controller keeps the links: the groups follow an object renamed or moved. The console
+reads the container again, following the one renamed or moved.
+
+![Move](../assets/screenshots/11-users-computers-move.png)
+
+### Add to a group { #add-to-a-group }
+
+**Add to a group...** adds the objects of the rows selected (several with Ctrl or Shift) to the
+groups chosen in the window Select. Those already members are left.
+
+![Select Groups](../assets/screenshots/12-users-computers-select-groups.png)
+
+## A directory read only, the sample { #read-only }
+
+- A directory read only (`$Directory.IsReadOnly = $true`) shows no action: no New, no account
+  action, no Move, Delete or Rename, no Add or Remove in the properties.
+- When the computer is in no domain and no `-Server` is given, the console shows **the sample
+  domain of OADUC** (`corp.contoso.com`), as a demonstration: a banner says so. Its changes are
+  kept in memory, never written to a domain. `-Directory` shows a domain already read, or one read
+  from a file ([`Import-OADUCDirectory`](../reference/commands/import-oaducdirectory.md)).
+
+```powershell
+$sample = Import-OADUCDirectory -Path (Join-Path (Split-Path (Get-Module OADUC).Path) 'Samples' 'Directory.sample.json')
+Show-OADUCUsersAndComputers -Directory $sample -Language fr-FR
+```
+
+## Who may do what
+
+The console does what the account it reads the domain with may do: the domain controller decides.
+**New** lists only the objects the account may create in the container
+(`allowedChildClassesEffective`); a change the domain controller refuses (*insufficient
+rights*, a password too short...) is said with the reason. An [add-on](../technical/add-ons.md)
+may refuse a change before it is made (`BeforeChange`): a ticket of change asked, for instance.
+
+## The audit log
+
+Each change the domain accepts goes to the [audit log](audit-log.md): who, when, from which
+computer, on which object, and what it set (the members added, the container a moved object came
+from...). The commands do the same.
+
+| Action | Shown as |
+|---|---|
+| `EnableAccount`, `DisableAccount`, `UnlockAccount` | Account enabled, Account disabled, Account unlocked |
+| `ResetPassword` | Password reset (never the password) |
+| `NewUser`, `NewGroup`, `NewComputer`, `NewContact`, `NewOrganizationalUnit` | User created, Group created... |
+| `RenameObject`, `MoveObject`, `RemoveObject` | Object renamed, Object moved, Object deleted |
+| `SetDeletionProtection` | Protection from accidental deletion changed |
+| `AddGroupMember`, `RemoveGroupMember` | Members added to a group, Members removed from a group |
+
+## The same, from the command line
+
+Each action of the console is a command, for scripts:
+
+| Console | Command |
+|---|---|
+| The objects of a container, Find | [`Get-OADUCObject`](../reference/commands/get-oaducobject.md), [`Find-OADUCObject`](../reference/commands/find-oaducobject.md) |
+| Properties | [`Get-OADUCObjectProperty`](../reference/commands/get-oaducobjectproperty.md) |
+| New | [`New-OADUCUser`](../reference/commands/new-oaducuser.md), [`New-OADUCGroup`](../reference/commands/new-oaducgroup.md), [`New-OADUCComputer`](../reference/commands/new-oaduccomputer.md), [`New-OADUCContact`](../reference/commands/new-oaduccontact.md), [`New-OADUCOrganizationalUnit`](../reference/commands/new-oaducorganizationalunit.md) |
+| Enable, Disable Account; unlock | [`Enable-OADUCAccount`](../reference/commands/enable-oaducaccount.md), [`Disable-OADUCAccount`](../reference/commands/disable-oaducaccount.md), [`Unlock-OADUCAccount`](../reference/commands/unlock-oaducaccount.md) |
+| Reset Password, Generate | [`Set-OADUCAccountPassword`](../reference/commands/set-oaducaccountpassword.md), [`New-OADUCPassword`](../reference/commands/new-oaducpassword.md), [`Get-OADUCResultantPasswordPolicy`](../reference/commands/get-oaducresultantpasswordpolicy.md) |
+| Move, Delete, Rename, the protection | [`Move-OADUCObject`](../reference/commands/move-oaducobject.md), [`Remove-OADUCObject`](../reference/commands/remove-oaducobject.md), [`Rename-OADUCObject`](../reference/commands/rename-oaducobject.md), [`Set-OADUCObject`](../reference/commands/set-oaducobject.md) |
+| Add to a group, Members, Member Of | [`Add-OADUCGroupMember`](../reference/commands/add-oaducgroupmember.md), [`Remove-OADUCGroupMember`](../reference/commands/remove-oaducgroupmember.md) |
+
+```powershell
+$domain = Get-OADUCDirectory -Server dc.hardenbox.labo
+Find-OADUCObject -Directory $domain -Name 'martin' -Type User | Disable-OADUCAccount -Directory $domain -WhatIf
+Set-OADUCAccountPassword -Directory $domain -Identity amartin -Generate -ChangePasswordAtLogon -Unlock
+Add-OADUCGroupMember -Directory $domain -Identity 'GL-Paris-Share-RW' -Members amartin, bdurand
+```

@@ -14,19 +14,28 @@ Each test file imports the built module: never build again while a suite runs.
 | File | Covers |
 |---|---|
 | `OADUC.AccessControl.tests.ps1` | security descriptors: read and written back byte for byte, their SDDL, SIDs to bytes and back |
+| `OADUC.Account.tests.ps1` | the actions on an account: enabled, disabled, unlocked, its password reset (as the policy of the account asks, never written to the logs), in memory, over LDAP (the requests mocked) and by the commands |
 | `OADUC.AddOn.tests.ps1` | the [add-ons](add-ons.md): found and loaded once, refused (another contract, another OADUC), failed; their versions and the updates of OADUC; the hooks `BeforeChange` and `AuditEntry`; the language of the interface |
 | `OADUC.Audit.tests.ps1` | the audit log: a change written once the domain accepted it, the log of the system first, the chain of the lines, the check of the tier and the owner, the lines of HGPM left out, `Audit.Enabled`, the export to CSV; `Audit.Path`; the central log, a folder per tier (the Python bindings of Samba on Linux, mocked); the import of the log of a console; the permissions of the share |
 | `OADUC.AvaloniaInstall.tests.ps1` | the Avalonia runtime: its pinned packages and files, where it is looked for, its install (a package or a file not the one pinned, `OADUC_AVALONIA_NO_DOWNLOAD`, `OADUC_NUGET_SOURCE`, three tries), the checks before it is loaded |
 | `OADUC.Configuration.tests.ps1` | the configuration of the domain: the defaults, the keys of the domain, a configuration left out and why, the settings a newer console wrote, those of the add-ons, saved and read again, in the SYSVOL share; an administrator of the domain known by the SIDs of its groups |
-| `OADUC.Gui.tests.ps1` | the real windows (`-OnShown`): the launcher (its tiles, a console in a process of its own, **About**, the theme of every window and of another process, the loop of each window, its language), the audit log window, an error no handler caught, the operations in the background |
-| `OADUC.Ldap.tests.ps1` | `smb.conf` and `krb5.conf`, the platform, the directory read over LDAP (from entries, without a server: the tree of the containers, their kind, what the account may create), the PDC emulator, the directory service, the commands of the system, the LDAP errors; and against a domain controller |
+| `OADUC.GroupMember.tests.ps1` | the members of the groups: the scopes, a group not in itself, the primary group kept, in memory, over LDAP and by the commands |
+| `OADUC.Gui.tests.ps1` | the real windows (`-OnShown`): the launcher (its tiles, a console in a process of its own, **About**, the theme of every window and of another process, the loop of each window, its language), the console of the users and computers (the tree, the list, the search, the properties, the menus of a right-click, New, Reset Password, Move, Delete, Rename, Add to a group, the members in the properties, a directory read only), the audit log window, an error no handler caught, the operations in the background |
+| `OADUC.Ldap.tests.ps1` | `smb.conf` and `krb5.conf`, the platform, the directory read over LDAP (from entries, without a server: the tree of the containers, their kind, what the account may create), the PDC emulator, the directory service, the commands of the system, the LDAP errors; and against a domain controller, its changes in `OU=OADUC Tests` |
 | `OADUC.Localization.tests.ps1` | the texts of the interface: each text of the code and of the XAML translated in each file of `Resources/Strings`, with the same values, the windows parsed once translated; the language chosen |
 | `OADUC.Log.tests.ps1` | the technical log (`Log.Level`, a file per day, its retention, a command that fails), the log of the system (the event IDs, `logger` on Linux, `Log.SystemLog` off), the retention of the audit log |
+| `OADUC.NewObject.tests.ps1` | the objects of New: their names and logon names, a name or an account twice refused, a user deleted again when its password is refused, the protection from accidental deletion of an organizational unit |
+| `OADUC.Object.tests.ps1` | the objects of a container and of a search, from LDAP entries: their class, their type as Active Directory Users and Computers names it, their state |
+| `OADUC.ObjectChange.tests.ps1` | Rename, Move, Delete and the protection from accidental deletion: the tree following, a container not below itself, a container that holds objects deleted with `-Recursive` only, an object protected refused |
+| `OADUC.Password.tests.ps1` | the generator: the characters and the words drawn, the complexity of a domain, the names of the account left out, the lists of words, the settings `Password.*` |
+| `OADUC.PasswordPolicy.tests.ps1` | the password policies: the policy of the domain, the PSO and which one applies (directly, through the groups, the rule of Windows and of Samba), the answer of the domain controller |
+| `OADUC.Property.tests.ps1` | the pages of the properties of each kind of object, their values, the members of a large group read range by range |
 | `OADUC.Public.tests.ps1` | the manifest, the commands exported, `-WhatIf` and `-Confirm` on the commands that write, the help of each command and its page on the documentation site |
 | `OADUC.Release.tests.ps1` | the build reproducible, the package of a release (`SHA256SUMS`, signature, catalog), the rules of the workflows |
 | `OADUC.StatusBar.tests.ps1` | the items of the status bar, the version of OADUC and its dot |
 | `OADUC.Update.tests.ps1` | the versions of OADUC, `Test-OADUCUpdate` (the Gallery mocked), the check at the import |
 | `OADUC.WellKnownSid.tests.ps1` | the well-known accounts: their table, the names typed |
+| `OADUC.WindowCode.tests.ps1` | the code of the windows: no named control assigned again in a view, where it is a variable of the window |
 
 `Fixtures/LdapDirectory.ps1` makes LDAP entries without a server; `OADUCTextKey.ps1` finds the
 texts of the code and of the XAML for the localization tests.
@@ -52,8 +61,10 @@ Invoke-ScriptAnalyzer -Path ./Code -Recurse -Settings ./PSScriptAnalyzerSettings
 ## Against a domain controller
 
 The tests *Get-OADUCDirectory against a domain controller* (`OADUC.Ldap.tests.ps1`) run when
-`OADUC_TEST_LDAP_SERVER` names a domain controller. They read the domain, write nothing, and expect
-an administrator of the domain: on Windows the identity of the session, on Linux a Kerberos ticket.
+`OADUC_TEST_LDAP_SERVER` names a domain controller. They read the domain, and expect an
+administrator of the domain: on Windows the identity of the session, on Linux a Kerberos ticket.
+They write only below the organizational unit `OADUC Tests` of the domain (never an object of Tier
+0): each test makes an organizational unit of its own there, and deletes it once done.
 
 ```powershell
 $env:OADUC_TEST_LDAP_SERVER = 'dc.contoso.com'      # Windows: the identity of the session

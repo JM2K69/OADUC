@@ -62,8 +62,9 @@ first, then set `Console.MinimumVersion`.
 |---|---|---|
 | `View.ShowUnmanaged` | `$true` | every account sees the whole domain, as Active Directory Users and Computers: what it does not manage (its delegations) is greyed, read only; `$false`: it sees only what it manages |
 
-No console of this version reads it yet: it is for the users and computers console, which comes
-with the next versions.
+No console reads it yet: the console of the users and computers shows the whole domain, and the
+domain controller refuses what the account may not change. It comes with the delegation by roles
+(lot 3), which says what an account manages.
 
 ## Password
 

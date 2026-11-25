@@ -13,7 +13,7 @@ Show-OADUCAuditLog -Server dc.hardenbox.labo -Language fr-FR
 
 ![Le journal d'audit](../assets/screenshots/03-audit-log.fr.png)
 
-## Les modifications
+## Les modifications { #les-modifications }
 
 | Colonne | |
 |---|---|
@@ -39,14 +39,21 @@ Show-OADUCAuditLog -Server dc.hardenbox.labo -Language fr-FR
 
 ![Les détails d'une modification](../assets/screenshots/04-audit-log-details.fr.png)
 
-Les actions de cette version sont celles des fondations ; les modifications des objets de
-l'annuaire arrivent avec les consoles des lots suivants.
+Les actions des fondations, puis celles des [utilisateurs et ordinateurs](users-and-computers.md),
+depuis la console ou ses commandes :
 
 | Action | Affichée comme | Écrite par |
 |---|---|---|
 | `SaveConfiguration` | Configuration enregistrée | la configuration du domaine écrite (`Save-OADUCAddOnConfiguration`) |
 | `InitializeAuditShare` | Partage du journal d'audit préparé | `Initialize-OADUCAuditShare` |
 | `PurgeAuditLog` | Anciens mois du journal d'audit archivés | `Invoke-OADUCAuditRetention` |
+| `EnableAccount`, `DisableAccount` | Compte activé, Compte désactivé | Activer le compte, Désactiver le compte ; `Enable-OADUCAccount`, `Disable-OADUCAccount` |
+| `UnlockAccount` | Compte déverrouillé | Réinitialiser le mot de passe, le compte déverrouillé ; `Unlock-OADUCAccount` |
+| `ResetPassword` | Mot de passe réinitialisé | Réinitialiser le mot de passe ; `Set-OADUCAccountPassword` ; jamais le mot de passe |
+| `NewUser`, `NewGroup`, `NewComputer`, `NewContact`, `NewOrganizationalUnit` | Utilisateur créé, Groupe créé, Ordinateur créé, Contact créé, Unité d'organisation créée | Nouveau ; `New-OADUCUser`, `New-OADUCGroup`... |
+| `RenameObject`, `MoveObject`, `RemoveObject` | Objet renommé, Objet déplacé, Objet supprimé | Renommer, Déplacer, Supprimer ; `Rename-OADUCObject`, `Move-OADUCObject`, `Remove-OADUCObject` |
+| `SetDeletionProtection` | Protection contre la suppression accidentelle modifiée | Supprimer un objet protégé ; `Set-OADUCObject` |
+| `AddGroupMember`, `RemoveGroupMember` | Membres ajoutés à un groupe, Membres retirés d'un groupe | Ajouter à un groupe, Membres, Membre de ; `Add-OADUCGroupMember`, `Remove-OADUCGroupMember` |
 
 ## Où est le journal { #ou-est-le-journal }
 

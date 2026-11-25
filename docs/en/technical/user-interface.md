@@ -92,6 +92,34 @@ while it is open.
     private functions of the module. OADUC keeps closures for data (the token of a loop, the entry
     of a window of the theme); a handler that calls the module is not a closure.
 
+## The console of the users and computers { #the-console-of-the-users-and-computers }
+
+`Start-OADUCUsersWindow`, behind `Show-OADUCUsersAndComputers`, is too large for one function: its
+views are dot-sourced into it (`Initialize-OADUCUsers*View.ps1`: the header and the status bar, the
+tree, the list, the search, the properties, the accounts, New, and Move, Delete, Rename and Add to a
+group), so their functions and handlers live in its scope, where each named control is a variable
+of its name. Their state is in one hashtable, `$console`: a handler that assigns a variable changes
+its own copy only.
+
+- **Read when drawn**: the objects of a container, a search, the properties are read in an action
+  posted once the window drew the click (`Dispatcher.UIThread.Post`): a domain controller far away
+  does not hold the click, and a reading another click made useless is left. What a change says in
+  the status of the list waits for the list read again (`StatusAfterRead`, `SelectAfterRead`).
+- **The menus of a right-click** are set when they open (`Opening`), for what was clicked: the
+  items the object and the account allow, the separators between those shown; a menu with nothing
+  to show does not open. The same functions (`UpdateObjectMenu`, `UpdateTreeMenu`) are called by
+  the tests, as `ContextMenu.Open()` raises no `Opening`.
+- **The windows of the actions** are made by functions of their own, owned by the console:
+  `New-OADUCPropertiesWindow`, `New-OADUCNewObjectWindow`, `New-OADUCResetPasswordWindow`,
+  `New-OADUCObjectActionWindow` (Delete, Rename, Move), `New-OADUCSelectObjectWindow` (Select
+  Groups, Select Users, Contacts, Computers, or Groups). Their state is in the `Tag` of the window
+  and of its buttons, never in a closure: a handler finds it in the control that raised it. OK
+  calls the block the console gave (`-OnAccept`) with the answer and a context (`-Context`); an
+  error of the block is said in the window, which stays open; else it closes.
+- **A text typed** is followed through `PropertyChanged` of `TextBox.TextProperty`: `TextChanged`
+  comes later, after the handler that changed the text of another box (the names of New Object
+  that follow one another).
+
 ## The loop of a window
 
 Avalonia set up with `SetupWithoutStarting()` runs no message loop by itself: each window runs its
@@ -164,8 +192,9 @@ a window of their own.
 
 ## Tests of the window
 
-`Start-OADUCLauncherWindow -OnShown { param($Ui) ... }` (and `Start-OADUCAuditLogWindow`, the
-private functions behind `Start-OADUC` and `Show-OADUCAuditLog`) opens the real window and runs the
+`Start-OADUCLauncherWindow -OnShown { param($Ui) ... }` (and `Start-OADUCUsersWindow`,
+`Start-OADUCAuditLogWindow`, the private functions behind `Start-OADUC`,
+`Show-OADUCUsersAndComputers` and `Show-OADUCAuditLog`) opens the real window and runs the
 block once it is shown, with its controls by name: the GUI tests click, type and check what the
 window shows, then the window closes, and an error of the block is the error of the call. They run
 on Windows and in the X session of a Linux computer (Xvfb in the CI), and are skipped when the

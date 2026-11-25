@@ -109,8 +109,10 @@ included, from its `tokenGroups` (`Get-OADUCAccountGroupSid`).
 control** (`SecurityDescriptorFlagControl`, `1.2.840.113556.1.4.801`): only the parts asked
 (owner, group, DACL), so that the SACL, which needs a privilege, is never asked for. The
 descriptor is parsed and written by the console itself
-([security descriptors](security-descriptors.md)). The commands of this version do not read one
-yet.
+([security descriptors](security-descriptors.md)). The protection from accidental deletion reads
+the DACL of the object and of its container, and writes it back with the same control (the DACL
+only): an explicit entry that denies Everyone *Delete* and *Delete subtree* on the object, *Delete
+all child objects* on its container, as Active Directory Users and Computers does.
 
 ## Names of SIDs
 

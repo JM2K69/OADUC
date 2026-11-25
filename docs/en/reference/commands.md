@@ -2,8 +2,8 @@
 
 Each command has its page, its help with its parameters and examples: click its name.
 `Get-Help <command> -Full` gives the same help in PowerShell, and `Get-Help <command> -Online` opens its
-page. The commands that write (the configuration of the domain, the share and the files of the audit
-log, the event source) support `-WhatIf` and `-Confirm`.
+page. The commands that write (the objects of the domain, the configuration of the domain, the share
+and the files of the audit log, the event source) support `-WhatIf` and `-Confirm`.
 
 ## The domain
 
@@ -147,8 +147,7 @@ the [configuration reference](configuration.md).
 `-Directory` (from `Get-OADUCDirectory`) or `-Server` gives the domain, whose configuration gives the
 folder of the log (`Audit.Path`), its tiers and its retention; without them, the domain of the
 computer is read. The share of the audit log of HGPM can be used: OADUC writes files of its own
-(`...-oaduc.jsonl`). The actions of this version: `SaveConfiguration`, `InitializeAuditShare`,
-`PurgeAuditLog`.
+(`...-oaduc.jsonl`). The actions are those of [the audit log](../features/audit-log.md#the-changes).
 
 ```powershell
 $Directory = Get-OADUCDirectory -Server dc.hardenbox.labo
@@ -160,7 +159,7 @@ Get-OADUCAuditLog -Path \\files\ad-audit -After (Get-Date).AddDays(-7) | Format-
 
 | Command | Does |
 |---|---|
-| [`Start-OADUC`](commands/start-oaduc.md) `[-Language]` | opens the launcher: a tile for each console of OADUC; for now the audit log |
+| [`Start-OADUC`](commands/start-oaduc.md) `[-Language]` | opens the launcher: a tile for each console of OADUC: the users and computers, the audit log |
 | [`Get-OADUCInterfaceLanguage`](commands/get-oaducinterfacelanguage.md) `[-ListAvailable]` | the language of the interface of the consoles (`en-US`, `fr-FR`), for the texts of an add-on |
 
 ## The add-ons

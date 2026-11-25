@@ -84,7 +84,11 @@ type `Domain`, `OrganizationalUnit`, `Container` ou `Builtin`), comme les montre
 ordinateurs Active Directory. Ses méthodes trouvent et listent les conteneurs (`FindContainer`,
 `GetContainers`), les ajoutent (`AddContainer`, `AddOrganizationalUnit`), les trient par nom
 (`SortContainers`), et lisent et écrivent la configuration du domaine (`ReadConfigurationFile`,
-`WriteConfigurationFile`).
+`WriteConfigurationFile`). Les objets d'un conteneur sont lus quand ils sont demandés
+(`GetObjects`, `FindObjects`, `ReadAttributes`), et modifiés comme Utilisateurs et ordinateurs
+Active Directory les modifie : `NewObject`, `NewOrganizationalUnit`, `SetAccountEnabled`,
+`UnlockAccount`, `ResetPassword`, `RenameObject`, `MoveObject`, `RemoveObject`,
+`SetDeletionProtection`, `AddGroupMember`, `RemoveGroupMember`.
 
 Une modification passe d'abord par une méthode cachée `AssertWritable` : refusée quand l'annuaire
 est en lecture seule (`IsReadOnly`), puis demandée aux add-ons (`BeforeChange`). Une méthode cachée
@@ -99,8 +103,9 @@ est en lecture seule (`IsReadOnly`), puis demandée aux add-ons (`BeforeChange`)
   dans le journal d'audit.
 
 Les commandes sont donc le même code pour un domaine et pour les tests, et une modification
-refusée laisse le domaine tel qu'il était. Dans cette version, la seule modification est la
-configuration du domaine.
+refusée laisse le domaine tel qu'il était. En mémoire, une modification fait ce que ferait un
+contrôleur de domaine : un SID après le dernier, pas deux fois le même nom dans un conteneur, les
+groupes d'un objet déplacé ou supprimé qui le suivent.
 
 `OADUCLdapDirectory` garde aussi d'où il vient : le contrôleur de domaine (`Server`), son service
 d'annuaire (`ServerType` : `Samba AD` ou `Active Directory`), la version de Samba

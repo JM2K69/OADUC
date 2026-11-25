@@ -7,9 +7,8 @@ Import-Module OADUC
 Start-OADUC
 ```
 
-[The launcher](../features/launcher.md) has a tile for each console of OADUC: for now the
-**Audit Log**; the console of the users and computers comes with the next lot. A click opens the
-console on the domain of the computer, in the language chosen in its list. Each console is also a
+[The launcher](../features/launcher.md) has a tile for each console of OADUC: **Users and
+Computers** and the **Audit Log**. A click opens the console on the domain of the computer, in the language chosen in its list. Each console is also a
 command, which takes the parameters the tile does not give, as below.
 
 The first time a window opens, OADUC downloads and installs the Avalonia runtime of the computer,
@@ -30,6 +29,23 @@ Show-OADUCAuditLog -Language fr-FR       # a console alone, in French
 
 Without `-Language`, the launcher starts on the language last chosen, else on the language of the
 session, in English when OADUC has no translation for it.
+
+## The users and computers
+
+The tile **Users and Computers**, or its command, opens the console of the domain, as Active
+Directory Users and Computers: the tree of the domain, the objects of a container, the search, the
+properties of an object, and the actions in the menu of a right-click: New, Reset Password, Move,
+Delete, Rename, Add to a group...
+
+```powershell
+Show-OADUCUsersAndComputers                              # the domain of the computer
+Show-OADUCUsersAndComputers -Server dc.hardenbox.labo    # Linux: a Kerberos ticket first (kinit)
+```
+
+![The console of the users and computers](../assets/screenshots/05-users-computers.png)
+
+On a computer in no domain, it shows the sample domain of OADUC, as a demonstration: its changes
+stay in memory. See [Users and Computers](../features/users-and-computers.md).
 
 ## The audit log
 

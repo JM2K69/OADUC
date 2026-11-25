@@ -5,10 +5,10 @@ a domain, in the spirit of Active Directory Users and Computers, written in Powe
 [Avalonia](https://avaloniaui.net/) interface. It runs on **Windows and Linux**, and works with
 **Samba AD** and **Windows Active Directory** domains alike.
 
-!!! warning "An alpha version: the foundation"
+!!! warning "An alpha version: the foundation and the first console"
     OADUC 0.1.0-alpha has its foundation (lot 0): the access to the domain, its configuration,
-    the logs, the audit log, the add-ons, the updates and the launcher. The console of the users
-    and computers comes with the next lot: see [the roadmap](#roadmap).
+    the logs, the audit log, the add-ons, the updates and the launcher; and the console of the
+    users and computers (lot 1). LAPS comes with the next lot: see [the roadmap](#roadmap).
 
 ![The launcher](assets/screenshots/01-launcher.png)
 
@@ -19,14 +19,21 @@ the same author for Samba AD and Active Directory. Its foundation was copied fro
 and changed for the objects of the directory: the file `NOTICE` of the module says what. Both are under the Apache License 2.0. Both can write their audit log on
 the same share ([beside HGPM](features/audit-log.md#beside-hgpm)).
 
-## What lot 0 brings
+## What it brings
 
 <div class="grid cards" markdown>
+
+- **Users and Computers**
+
+    The console of the domain, as Active Directory Users and Computers: the tree, the objects, the
+    search, the properties; New, the accounts and their passwords (generated as long as their PSO
+    asks), Move, Delete, Rename, the members of the groups, in the menus of a right-click.
+    [Users and Computers](features/users-and-computers.md)
 
 - **The launcher**
 
     `Start-OADUC`: a tile for each console of OADUC, in the language and the theme chosen for all
-    of them. For now one tile: the audit log.
+    of them: the users and computers, the audit log.
     [The launcher](features/launcher.md)
 
 - **Audit log**
@@ -81,8 +88,8 @@ the same share ([beside HGPM](features/audit-log.md#beside-hgpm)).
 | Lot | What | |
 |---|---|---|
 | 0 | The foundation: the platform, LDAP, SYSVOL, the configuration of the domain, the logs, the languages, the audit log, the add-ons, the updates, the launcher | this version |
-| 1 | The console of the users and computers, as Active Directory Users and Computers (dsa.msc): the tree of the organizational units and containers, the objects, the search, their properties and actions | next |
-| 2 | LAPS | |
+| 1 | The console of the users and computers, as Active Directory Users and Computers (dsa.msc): the tree of the organizational units and containers, the objects, the search, their properties and actions | this version |
+| 2 | LAPS | next |
 | 3 | The delegation by roles (RBAC): the ACL editor and the delegation of HGPM | |
 | 4 | DNS, over LDAP | |
 | 5 | DHCP: Windows Server, Kea (REST), ISC dhcpd | |

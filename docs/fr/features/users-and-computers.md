@@ -1,0 +1,212 @@
+# Utilisateurs et ordinateurs
+
+`Show-OADUCUsersAndComputers` (ou la tuile **Utilisateurs et ordinateurs** de `Start-OADUC`) ouvre
+la console des utilisateurs et des ordinateurs d'un domaine, comme Utilisateurs et ordinateurs
+Active Directory (dsa.msc) : l'arborescence du domaine à gauche, les conteneurs et les objets du
+conteneur sélectionné à droite. Elle fonctionne avec Samba AD et Active Directory, depuis Windows
+et Linux, par LDAP.
+
+```powershell
+Show-OADUCUsersAndComputers                                  # le domaine de l'ordinateur
+Show-OADUCUsersAndComputers -Server dc.hardenbox.labo        # Linux : un ticket Kerberos d'abord (kinit)
+Show-OADUCUsersAndComputers -Server dc.contoso.com -Credential (Get-Credential) -UseSsl
+```
+
+![La console des utilisateurs et des ordinateurs](../assets/screenshots/05-users-computers.fr.png)
+
+Le domaine est lu avant l'ouverture de la fenêtre : `-Server`, sinon le domaine de l'ordinateur,
+depuis son émulateur PDC. Quand il ne peut pas être lu, la fenêtre dit pourquoi, et **Actualiser**
+réessaie. La barre d'état donne cet ordinateur, son domaine, le contrôleur de domaine lu et le
+compte avec lequel il a été lu, et la version d'OADUC.
+
+## L'arborescence et la liste
+
+- **L'arborescence** : le domaine, ses unités d'organisation et ses conteneurs (`CN=Users`,
+  `CN=Computers`...), le domaine intégré (Builtin). Le conteneur sélectionné est listé à droite.
+- **La liste** : les conteneurs et les objets du conteneur sélectionné, par nom : ses
+  utilisateurs, groupes, ordinateurs, contacts et autres objets, leur type tel qu'Utilisateurs et
+  ordinateurs Active Directory le nomme (*Groupe de sécurité - Global*...) et leur description ; un
+  compte désactivé est grisé. Un double-clic ouvre un conteneur, ou les propriétés d'un objet.
+- Les objets d'un conteneur sont lus quand il est sélectionné, sur un niveau, jamais tout le
+  domaine d'un coup : un domaine de nombreux objets s'ouvre aussi vite qu'un petit.
+- **Fonctionnalités avancées** affiche les conteneurs et les objets réservés à l'affichage avancé
+  (`CN=System` et ce qu'il contient, `LostAndFound`...), et la page **Attributs** des propriétés.
+- **Actualiser** (F5) relit le domaine, en gardant le conteneur sélectionné et l'affichage avancé.
+
+## Rechercher { #rechercher }
+
+Le texte au-dessus de la liste (Ctrl+F) recherche les utilisateurs, groupes, ordinateurs et
+contacts du conteneur sélectionné et de ceux en dessous dont le nom commence par lui, comme
+Rechercher d'Utilisateurs et ordinateurs Active Directory : le nom, le nom d'affichage, le prénom,
+le nom de famille ou le compte ; « Alice Martin » trouve le prénom et le nom ensemble. La liste
+des types la restreint. Entrée recherche, **Effacer** ou Échap revient au conteneur.
+
+Les objets trouvés sont listés avec leur dossier, les 1000 premiers. **Ouvrir le dossier**, dans
+le menu de la liste, ouvre le conteneur d'un objet trouvé, l'objet sélectionné.
+
+![Rechercher](../assets/screenshots/06-users-computers-search.fr.png)
+
+## Les propriétés { #proprietes }
+
+Un double-clic sur un objet, ou **Propriétés** dans son menu, ouvre ses propriétés dans une
+fenêtre à elles, à côté de la console, ses pages listées à gauche, comme les pages de propriétés
+d'Utilisateurs et ordinateurs Active Directory pour son type : Général, Adresse, Compte (ses noms
+d'ouverture de session et ses options), Profil, Téléphones, Organisation, Membre de (son groupe
+principal indiqué dessous), Membres, Géré par, Système d'exploitation, Emplacement, Objet, et
+Attributs, chaque attribut et ses valeurs, dans l'affichage avancé. Elles sont lues à l'ouverture
+de la fenêtre ; plusieurs peuvent être ouvertes à la fois, et elles se ferment avec la console.
+
+![Les propriétés d'un utilisateur](../assets/screenshots/07-users-computers-properties.fr.png)
+
+Les pages **Membres** d'un groupe et **Membre de** d'un objet ont **Ajouter...** et
+**Supprimer** : Ajouter choisit les objets, ou les groupes, dans la fenêtre Sélectionner (leur nom
+commence par le texte, les 200 premiers, plusieurs à la fois) ; Supprimer retire les lignes
+sélectionnées, après confirmation. La page est relue. Un groupe contient ce que son étendue lui
+permet, et un compte n'est pas retiré de son groupe principal : la fenêtre dit pourquoi sous les
+pages.
+
+![Les membres d'un groupe](../assets/screenshots/08-users-computers-members.fr.png)
+
+## Les actions
+
+Les actions sont dans les menus de la console, comme dans Utilisateurs et ordinateurs Active
+Directory : un clic droit sur un conteneur de l'arborescence, ou sur un objet de la liste, ouvre le
+menu de ce qui a été cliqué, avec ce que le compte peut y faire. Une fois fait, le conteneur est
+relisté, l'objet sélectionné, et la liste le dit dessous ; un refus y est dit aussi, et dans le
+[journal technique](audit-log.md#journal-technique).
+
+| Menu | De | Fait |
+|---|---|---|
+| **Nouveau** | un conteneur de l'arborescence ; dans la liste, une unité d'organisation, sinon le conteneur listé | Utilisateur, Groupe, Ordinateur, Contact, Unité d'organisation : ceux que le compte peut y créer (aucun dans `Builtin`) |
+| **Propriétés** | un objet, un conteneur | ses propriétés |
+| **Ouvrir le dossier** | un objet trouvé | son conteneur, l'objet sélectionné |
+| **Activer le compte**, **Désactiver le compte** | un utilisateur, un ordinateur | celle dont le compte a besoin |
+| **Réinitialiser le mot de passe...** | un utilisateur | la fenêtre Réinitialiser le mot de passe |
+| **Ajouter à un groupe...** | les objets des lignes sélectionnées | les groupes choisis dans la fenêtre Sélectionner |
+| **Déplacer...** | un objet, un conteneur | vers un conteneur choisi dans l'arborescence du domaine |
+| **Supprimer** | un objet, un conteneur | après confirmation |
+| **Renommer** | un objet, un conteneur | son nouveau nom |
+
+### Nouveau { #nouveau }
+
+**Nouveau** ouvre la fenêtre Nouvel objet, comme les assistants d'Utilisateurs et ordinateurs
+Active Directory sur une page, pour le conteneur cliqué :
+
+- **un utilisateur** : son prénom et son nom ; son nom complet, son nom d'ouverture de session et
+  son nom antérieur à Windows 2000 en découlent tant qu'ils ne sont pas tapés. Son mot de passe est
+  tapé deux fois, ou **généré** : au moins aussi long que la stratégie de mot de passe du domaine
+  le demande, sans les noms du compte, **Copier** et **Afficher le mot de passe** pour le garder.
+  Le compte est activé quand il a un mot de passe ; *L'utilisateur doit changer le mot de passe à
+  la prochaine ouverture de session*, *Le mot de passe n'expire jamais*, *Le compte est
+  désactivé*.
+- **un groupe** : son nom, son nom antérieur à Windows 2000, son étendue (Domaine local, Global,
+  Universel) et son type (Sécurité, Distribution).
+- **un ordinateur** : son nom et son nom antérieur à Windows 2000, avant qu'il rejoigne le
+  domaine.
+- **un contact** : une personne sans compte : son prénom, son nom, son nom complet et son nom
+  d'affichage.
+- **une unité d'organisation** : son nom, *Protéger le conteneur contre une suppression
+  accidentelle* coché par défaut.
+
+Un nom déjà dans le conteneur, un nom de compte déjà utilisé ou un mot de passe que la stratégie
+refuse est dit dans la fenêtre, qui reste ouverte ; rien n'est laissé à moitié créé.
+
+![Un nouvel utilisateur](../assets/screenshots/09-users-computers-new-user.fr.png)
+
+### Réinitialiser le mot de passe { #reinitialiser-le-mot-de-passe }
+
+**Réinitialiser le mot de passe...** d'un utilisateur, comme dans Utilisateurs et ordinateurs
+Active Directory : le nouveau mot de passe tapé deux fois, *L'utilisateur doit changer le mot de
+passe à la prochaine ouverture de session*, *Déverrouiller le compte de l'utilisateur* avec l'état
+de verrouillage lu sur le contrôleur de domaine. Au-dessus, la stratégie de l'utilisateur : sa
+stratégie de mot de passe affinée (PSO) quand une s'applique, sinon celle du domaine.
+
+**Générer** tire un mot de passe, ou une phrase de passe, comme la
+[configuration](../reference/configuration.md#password) le demande, au moins aussi long que la
+stratégie de l'utilisateur le demande et sans les noms du compte ; **Copier** le met dans le
+presse-papiers, et **Afficher le mot de passe** l'affiche. Le contrôleur de domaine vérifie le mot
+de passe : un refus est dit dans la fenêtre, qui reste ouverte.
+
+![Réinitialiser le mot de passe](../assets/screenshots/10-users-computers-reset-password.fr.png)
+
+### Déplacer, supprimer, renommer { #deplacer-supprimer-renommer }
+
+- **Déplacer...** choisit le conteneur dans l'arborescence du domaine ; pas un conteneur sous
+  celui qui est déplacé.
+- **Supprimer** demande confirmation ; pour un conteneur qui contient des objets, redemande : ils
+  sont supprimés avec lui. Un objet **protégé contre la suppression accidentelle** n'est pas
+  supprimé : la console demande s'il faut d'abord retirer sa protection.
+- **Renommer** demande le nouveau nom de l'objet ou du conteneur.
+
+Le contrôleur de domaine garde les liens : les groupes suivent un objet renommé ou déplacé. La
+console relit le conteneur, en suivant celui qui a été renommé ou déplacé.
+
+![Déplacer](../assets/screenshots/11-users-computers-move.fr.png)
+
+### Ajouter à un groupe { #ajouter-a-un-groupe }
+
+**Ajouter à un groupe...** ajoute les objets des lignes sélectionnées (plusieurs avec Ctrl ou Maj)
+aux groupes choisis dans la fenêtre Sélectionner. Ceux qui sont déjà membres sont laissés.
+
+![Sélectionner des groupes](../assets/screenshots/12-users-computers-select-groups.fr.png)
+
+## Un annuaire en lecture seule, l'exemple { #lecture-seule }
+
+- Un annuaire en lecture seule (`$Directory.IsReadOnly = $true`) n'affiche aucune action : ni
+  Nouveau, ni action sur les comptes, ni Déplacer, Supprimer ou Renommer, ni Ajouter ou Supprimer
+  dans les propriétés.
+- Quand l'ordinateur n'est dans aucun domaine et qu'aucun `-Server` n'est donné, la console affiche
+  **le domaine d'exemple d'OADUC** (`corp.contoso.com`), en démonstration : un bandeau le dit. Ses
+  modifications sont gardées en mémoire, jamais écrites dans un domaine. `-Directory` affiche un
+  domaine déjà lu, ou un domaine lu depuis un fichier
+  ([`Import-OADUCDirectory`](../reference/commands/import-oaducdirectory.md)).
+
+```powershell
+$sample = Import-OADUCDirectory -Path (Join-Path (Split-Path (Get-Module OADUC).Path) 'Samples' 'Directory.sample.json')
+Show-OADUCUsersAndComputers -Directory $sample -Language fr-FR
+```
+
+## Qui peut faire quoi
+
+La console fait ce que le compte avec lequel elle lit le domaine peut faire : le contrôleur de
+domaine décide. **Nouveau** ne liste que les objets que le compte peut créer dans le conteneur
+(`allowedChildClassesEffective`) ; une modification que le contrôleur de domaine refuse (*droits
+insuffisants*, un mot de passe trop court...) est dite avec sa raison. Un
+[add-on](../technical/add-ons.md) peut refuser une modification avant qu'elle soit faite
+(`BeforeChange`) : un ticket de changement exigé, par exemple.
+
+## Le journal d'audit
+
+Chaque modification que le domaine accepte va dans le [journal d'audit](audit-log.md) : qui,
+quand, depuis quel ordinateur, sur quel objet, et ce qu'elle a fixé (les membres ajoutés, le
+conteneur d'où vient un objet déplacé...). Les commandes font de même.
+
+| Action | Affichée comme |
+|---|---|
+| `EnableAccount`, `DisableAccount`, `UnlockAccount` | Compte activé, Compte désactivé, Compte déverrouillé |
+| `ResetPassword` | Mot de passe réinitialisé (jamais le mot de passe) |
+| `NewUser`, `NewGroup`, `NewComputer`, `NewContact`, `NewOrganizationalUnit` | Utilisateur créé, Groupe créé... |
+| `RenameObject`, `MoveObject`, `RemoveObject` | Objet renommé, Objet déplacé, Objet supprimé |
+| `SetDeletionProtection` | Protection contre la suppression accidentelle modifiée |
+| `AddGroupMember`, `RemoveGroupMember` | Membres ajoutés à un groupe, Membres retirés d'un groupe |
+
+## La même chose, en ligne de commande
+
+Chaque action de la console est une commande, pour les scripts :
+
+| Console | Commande |
+|---|---|
+| Les objets d'un conteneur, Rechercher | [`Get-OADUCObject`](../reference/commands/get-oaducobject.md), [`Find-OADUCObject`](../reference/commands/find-oaducobject.md) |
+| Propriétés | [`Get-OADUCObjectProperty`](../reference/commands/get-oaducobjectproperty.md) |
+| Nouveau | [`New-OADUCUser`](../reference/commands/new-oaducuser.md), [`New-OADUCGroup`](../reference/commands/new-oaducgroup.md), [`New-OADUCComputer`](../reference/commands/new-oaduccomputer.md), [`New-OADUCContact`](../reference/commands/new-oaduccontact.md), [`New-OADUCOrganizationalUnit`](../reference/commands/new-oaducorganizationalunit.md) |
+| Activer, désactiver le compte ; déverrouiller | [`Enable-OADUCAccount`](../reference/commands/enable-oaducaccount.md), [`Disable-OADUCAccount`](../reference/commands/disable-oaducaccount.md), [`Unlock-OADUCAccount`](../reference/commands/unlock-oaducaccount.md) |
+| Réinitialiser le mot de passe, Générer | [`Set-OADUCAccountPassword`](../reference/commands/set-oaducaccountpassword.md), [`New-OADUCPassword`](../reference/commands/new-oaducpassword.md), [`Get-OADUCResultantPasswordPolicy`](../reference/commands/get-oaducresultantpasswordpolicy.md) |
+| Déplacer, supprimer, renommer, la protection | [`Move-OADUCObject`](../reference/commands/move-oaducobject.md), [`Remove-OADUCObject`](../reference/commands/remove-oaducobject.md), [`Rename-OADUCObject`](../reference/commands/rename-oaducobject.md), [`Set-OADUCObject`](../reference/commands/set-oaducobject.md) |
+| Ajouter à un groupe, Membres, Membre de | [`Add-OADUCGroupMember`](../reference/commands/add-oaducgroupmember.md), [`Remove-OADUCGroupMember`](../reference/commands/remove-oaducgroupmember.md) |
+
+```powershell
+$domain = Get-OADUCDirectory -Server dc.hardenbox.labo
+Find-OADUCObject -Directory $domain -Name 'martin' -Type User | Disable-OADUCAccount -Directory $domain -WhatIf
+Set-OADUCAccountPassword -Directory $domain -Identity amartin -Generate -ChangePasswordAtLogon -Unlock
+Add-OADUCGroupMember -Directory $domain -Identity 'GL-Paris-Share-RW' -Members amartin, bdurand
+```

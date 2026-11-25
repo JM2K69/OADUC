@@ -13,15 +13,28 @@ function Show-OADUCUsersAndComputers {
         - The objects of a container are read when it is selected, one level, never the whole
           domain at once (Get-OADUCObject): a domain of many objects opens as fast as a small one.
         - Advanced Features shows the containers and objects kept for the advanced view (CN=System
-          and what is in it, LostAndFound...), read the first time.
+          and what is in it, LostAndFound...), read the first time, and the page Attributes of the
+          properties.
         - Refresh (F5) reads the domain again, the container selected and the advanced view kept.
+        - The search above the list (Ctrl+F) finds the users, groups, computers and contacts of the
+          container and below it whose name begins with the text (Find-OADUCObject), listed with
+          their folder; Open the folder opens the container of one.
+        - A double-click on an object, or Properties, opens its properties in a window of their own
+          (Get-OADUCObjectProperty); the pages Members and Member Of have Add and Remove.
+        - The actions are in the menu of a right-click on a container of the tree or an object of
+          the list, as in Active Directory Users and Computers: New (User, Group, Computer, Contact,
+          Organizational unit, those the account may create there), Enable Account, Disable
+          Account, Reset Password (a password generated as long as the policy of the user asks),
+          Add to a group, Move, Delete (once confirmed; the protection from accidental deletion),
+          Rename. Each change goes to the audit log; a directory read only shows none.
         - The status bar gives this computer, its domain, the domain controller read and the account
           it was read with, and the version of OADUC.
 
         The domain is read before the window opens (-Server, else the domain of the computer, from
         its PDC emulator); -Directory gives one already read. When the computer is in no domain and
-        no -Server is given, the sample domain of OADUC is shown, as a demonstration. When the domain
-        cannot be read, the window says why, and Refresh tries again.
+        no -Server is given, the sample domain of OADUC is shown, as a demonstration: its changes
+        stay in memory. When the domain cannot be read, the window says why, and Refresh tries
+        again.
 
         Hosted on Avalonia UI under PowerShell 7.4+, as Start-OADUC; the call blocks until the
         window is closed.
