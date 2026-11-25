@@ -428,5 +428,20 @@ InModuleScope -ModuleName OADUC {
             & $Field $Group 'General' 'Group scope' | Should -Be (Get-OADUCText 'Global')
             & $Field $Group 'General' 'Group type' | Should -Be (Get-OADUCText 'Security')
         }
+
+        It 'Reads the password policies of the domain, and generates passwords as long as the policy of an account asks' {
+            $Store = Get-OADUCPasswordPolicyStore -Directory $Directory
+            $Store | Should -BeOfType ([OADUCLdapPasswordPolicyStore])
+            $Store.DomainPolicy.MinPasswordLength | Should -BeGreaterThan 0
+            [object]::ReferenceEquals((Get-OADUCPasswordPolicyStore -Directory $Directory), $Store) | Should -BeTrue -Because 'read once'
+            (Get-OADUCDefaultPasswordPolicy -Directory $Directory).MinPasswordLength | Should -Be $Store.DomainPolicy.MinPasswordLength
+            @(Get-OADUCFineGrainedPasswordPolicy -Directory $Directory).Count | Should -Be $Store.Policies.Count
+            $Administrator = @(Get-OADUCObject -Directory $Directory -Container "CN=Users,$($Directory.Domain.DistinguishedName)" -Type User | Where-Object { $_.ObjectSid -like '*-500' })[0]
+            $Resultant = Get-OADUCResultantPasswordPolicy -Directory $Directory -Identity $Administrator.DistinguishedName
+            $Resultant.Source | Should -Be 'DomainController' -Because 'the domain controller says which PSO it applies (msDS-ResultantPSO)'
+            $Resultant.Settings.MinPasswordLength | Should -BeGreaterThan 0
+            (New-OADUCPassword -Directory $Directory -Identity $Administrator.DistinguishedName).Length | Should -BeGreaterOrEqual $Resultant.Settings.MinPasswordLength
+            (New-OADUCPassword -Directory $Directory -Kind Passphrase).Length | Should -BeGreaterOrEqual $Store.DomainPolicy.MinPasswordLength
+        }
     }
 }

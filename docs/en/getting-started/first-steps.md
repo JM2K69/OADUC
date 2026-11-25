@@ -115,6 +115,21 @@ $sheet.GetPage('Account').Fields | Format-Table Label, Value, Checked
 $sheet.GetPage('Member Of').Items | Format-Table Name, Folder, IsPrimary
 ```
 
+`New-OADUCPassword` generates a password of random characters, or a passphrase of English or French
+words (`-Kind Passphrase`), drawn by the cryptographic random generator. Each meets the complexity of
+a domain; with `-Directory`, it is at least as long as the password policy of the domain asks, and
+with `-AccountName` it holds no part of the names of the account. The defaults are the settings
+`Password.*` of the [configuration](../reference/configuration.md#password).
+
+```powershell
+New-OADUCPassword
+New-OADUCPassword -Kind Passphrase -Language fr-FR
+New-OADUCPassword -Directory $domain -AccountName 'amartin', 'Alice Martin' -Count 5
+# As long as the fine-grained password policy (PSO) of the account asks
+New-OADUCPassword -Directory $domain -Identity 'adm-t0-amartin'
+Get-OADUCResultantPasswordPolicy -Directory $domain -Identity 'adm-t0-amartin'
+```
+
 Each object says what it is (`ObjectClass`) and what the list needs: a user its account
 (`SamAccountName`, `UserPrincipalName`), whether it is disabled or locked out (`IsDisabled`,
 `LockoutTime`), its last logon (`LastLogon`, up to two weeks behind); a group its scope and type

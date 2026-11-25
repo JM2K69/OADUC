@@ -67,6 +67,20 @@ de nouveau. Mettez d'abord toutes les consoles à jour, puis réglez `Console.Mi
 Aucune console de cette version ne le lit encore : il est pour la console des utilisateurs et
 ordinateurs, qui vient avec les prochaines versions.
 
+## Password
+
+Les mots de passe qu'OADUC génère : `New-OADUCPassword`, ainsi que la réinitialisation d'un mot de
+passe et les nouveaux comptes de la console. Chacun respecte la complexité d'un domaine et a au
+moins la longueur minimale de sa stratégie de mot de passe, quels que soient ces paramètres.
+
+| Paramètre | Défaut | |
+|---|---|---|
+| `Password.Kind` | `Password` | ce qui est généré : `Password`, des caractères aléatoires, ou `Passphrase`, des mots de la langue de l'interface (anglais ou français) avec une majuscule, séparés par des tirets, suivis d'un chiffre |
+| `Password.Length` | `16` | caractères d'un mot de passe, de 8 à 256 ; la longueur minimale du domaine quand elle est plus grande |
+| `Password.Words` | `6` | mots d'une phrase de passe, de 3 à 20, chacun pris dans une liste de 2048 (11 bits par mot) |
+| `Password.Symbols` | `$true` | un mot de passe contient des symboles (`!#%&*+-=?@_`), pas seulement des lettres et des chiffres |
+| `Password.ExcludeAmbiguous` | `$true` | les caractères qui se ressemblent sont exclus : `0` et `O`, `1`, `l` et `I` |
+
 ## AddOns
 
 Les réglages des [add-ons](../technical/add-ons.md) pour le domaine : une table par add-on, nommée

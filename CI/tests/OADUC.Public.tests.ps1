@@ -17,7 +17,7 @@ Describe 'Module manifest' {
 
     It 'Exports only the public functions' {
         (Get-Module OADUC).ExportedCommands.Keys | Sort-Object |
-            Should -Be @('Find-OADUCObject', 'Get-OADUCAddOnConfiguration', 'Get-OADUCAuditLog', 'Get-OADUCConfiguration', 'Get-OADUCDirectory', 'Get-OADUCInterfaceLanguage', 'Get-OADUCObject', 'Get-OADUCObjectProperty', 'Import-OADUCAuditLog', 'Import-OADUCDirectory', 'Initialize-OADUCAuditShare', 'Invoke-OADUCAuditRetention', 'Register-OADUCAddOn', 'Register-OADUCEventSource', 'Save-OADUCAddOnConfiguration', 'Show-OADUCAuditLog', 'Show-OADUCUsersAndComputers', 'Start-OADUC', 'Test-OADUCUpdate')
+            Should -Be @('Find-OADUCObject', 'Get-OADUCAddOnConfiguration', 'Get-OADUCAuditLog', 'Get-OADUCConfiguration', 'Get-OADUCDefaultPasswordPolicy', 'Get-OADUCDirectory', 'Get-OADUCFineGrainedPasswordPolicy', 'Get-OADUCInterfaceLanguage', 'Get-OADUCObject', 'Get-OADUCObjectProperty', 'Get-OADUCResultantPasswordPolicy', 'Import-OADUCAuditLog', 'Import-OADUCDirectory', 'Initialize-OADUCAuditShare', 'Invoke-OADUCAuditRetention', 'New-OADUCPassword', 'Register-OADUCAddOn', 'Register-OADUCEventSource', 'Save-OADUCAddOnConfiguration', 'Show-OADUCAuditLog', 'Show-OADUCUsersAndComputers', 'Start-OADUC', 'Test-OADUCUpdate')
         (Get-Module OADUC).ExportedVariables.Count | Should -Be 0
     }
 
@@ -56,7 +56,9 @@ Describe 'Module manifest' {
 Describe 'Commands that write' {
     It '<Command> supports -WhatIf and -Confirm' -ForEach @(
         (Import-PowerShellDataFile -Path (Join-Path $PSScriptRoot '..' '..' 'OADUC' 'OADUC.psd1')).FunctionsToExport |
-            Where-Object { $_ -match '^(New|Set|Remove|Restore|Save|Add|Move|Reset|Enable|Disable|Unlock|Initialize)-' -or $_ -in 'Import-OADUCAuditLog', 'Invoke-OADUCAuditRetention' } | ForEach-Object { @{ Command = $_ } }
+            Where-Object { $_ -match '^(New|Set|Remove|Restore|Save|Add|Move|Reset|Enable|Disable|Unlock|Initialize)-' -or $_ -in 'Import-OADUCAuditLog', 'Invoke-OADUCAuditRetention' } |
+            # New-OADUCPassword generates a text: it writes nothing.
+            Where-Object { $_ -ne 'New-OADUCPassword' } | ForEach-Object { @{ Command = $_ } }
     ) {
         (Get-Command $Command).Parameters.Keys | Should -Contain 'WhatIf'
         (Get-Command $Command).Parameters.Keys | Should -Contain 'Confirm'

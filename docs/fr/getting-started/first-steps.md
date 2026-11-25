@@ -119,6 +119,22 @@ $sheet.GetPage('Account').Fields | Format-Table Label, Value, Checked
 $sheet.GetPage('Member Of').Items | Format-Table Name, Folder, IsPrimary
 ```
 
+`New-OADUCPassword` génère un mot de passe de caractères aléatoires, ou une phrase de passe de mots
+anglais ou français (`-Kind Passphrase`), tirés par le générateur aléatoire cryptographique. Chacun
+respecte la complexité d'un domaine ; avec `-Directory`, il est au moins aussi long que la stratégie
+de mot de passe du domaine le demande, et avec `-AccountName` il ne contient aucune partie des noms
+du compte. Les valeurs par défaut sont les paramètres `Password.*` de la
+[configuration](../reference/configuration.md#password).
+
+```powershell
+New-OADUCPassword
+New-OADUCPassword -Kind Passphrase -Language fr-FR
+New-OADUCPassword -Directory $domain -AccountName 'amartin', 'Alice Martin' -Count 5
+# Aussi long que la stratégie de mot de passe affinée (PSO) du compte le demande
+New-OADUCPassword -Directory $domain -Identity 'adm-t0-amartin'
+Get-OADUCResultantPasswordPolicy -Directory $domain -Identity 'adm-t0-amartin'
+```
+
 Chaque objet dit ce qu'il est (`ObjectClass`) et ce dont la liste a besoin : un utilisateur son
 compte (`SamAccountName`, `UserPrincipalName`), s'il est désactivé ou verrouillé (`IsDisabled`,
 `LockoutTime`), sa dernière connexion (`LastLogon`, jusqu'à deux semaines de retard) ; un groupe son

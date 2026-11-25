@@ -33,6 +33,15 @@ security (true by default), builtin, mail, managedBy, memberOf;
 computer: samAccountName, dnsHostName, operatingSystem,
 operatingSystemVersion, disabled, domainController, memberOf;
 contact: displayName, givenName, surname, mail, memberOf } ]
+passwordPolicy       the password policy of the domain: { minPasswordLength,
+passwordHistoryCount, complexityEnabled,
+reversibleEncryptionEnabled, minPasswordAgeDays,
+maxPasswordAgeDays, lockoutThreshold, lockoutDurationMinutes,
+lockoutObservationWindowMinutes }; those of a new domain by default
+passwordPolicies     the fine-grained password policies (PSO): [ { name (required),
+precedence (required), id, the settings of passwordPolicy,
+description, protectedFromAccidentalDeletion, appliesTo (account
+names or distinguished names of users and groups) } ]
 
 A sample is shipped with the module: Samples/Directory.sample.json.
 

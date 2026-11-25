@@ -65,6 +65,20 @@ first, then set `Console.MinimumVersion`.
 No console of this version reads it yet: it is for the users and computers console, which comes
 with the next versions.
 
+## Password
+
+The passwords OADUC generates: `New-OADUCPassword`, and the reset of a password and the new accounts
+of the console. Each one meets the complexity of a domain and has at least the minimum length of its
+password policy, whatever these settings say.
+
+| Setting | Default | |
+|---|---|---|
+| `Password.Kind` | `Password` | what is generated: `Password`, random characters, or `Passphrase`, words of the language of the interface (English or French) capitalized, separated by dashes, with a digit at the end |
+| `Password.Length` | `16` | characters of a password, from 8 to 256; the minimum length of the domain when it asks more |
+| `Password.Words` | `6` | words of a passphrase, from 3 to 20, each of a list of 2048 (11 bits a word) |
+| `Password.Symbols` | `$true` | a password holds symbols (`!#%&*+-=?@_`), not only letters and digits |
+| `Password.ExcludeAmbiguous` | `$true` | the characters that look alike are left out: `0` and `O`, `1`, `l` and `I` |
+
 ## AddOns
 
 The settings of the [add-ons](../technical/add-ons.md) for the domain: a table per add-on, named

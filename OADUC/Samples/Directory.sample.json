@@ -3,6 +3,21 @@
     "netBiosName": "CORP",
     "domainSid": "S-1-5-21-1004336348-1177238915-682003330",
     "description": "The sample domain of OADUC: the tiers of HardenAD, two sites.",
+    "passwordPolicy": {
+        "minPasswordLength": 10, "passwordHistoryCount": 24, "complexityEnabled": true, "reversibleEncryptionEnabled": false,
+        "minPasswordAgeDays": 1, "maxPasswordAgeDays": 90,
+        "lockoutThreshold": 10, "lockoutDurationMinutes": 30, "lockoutObservationWindowMinutes": 30
+    },
+    "passwordPolicies": [
+        {
+            "name": "PSO - Tier 0 Admins", "id": "6c1d8e2a-4f3b-4a5c-9d7e-0b1a2c3d4e01", "precedence": 10,
+            "minPasswordLength": 20, "passwordHistoryCount": 24, "complexityEnabled": true, "reversibleEncryptionEnabled": false,
+            "minPasswordAgeDays": 1, "maxPasswordAgeDays": 180,
+            "lockoutThreshold": 5, "lockoutDurationMinutes": 0, "lockoutObservationWindowMinutes": 30,
+            "description": "The administrators of Tier 0", "protectedFromAccidentalDeletion": true,
+            "appliesTo": [ "GG-Tier0-Admins" ]
+        }
+    ],
     "containers": [
         {
             "name": "Builtin",
@@ -150,7 +165,10 @@
                             "rid": 1101,
                             "givenName": "Alice",
                             "surname": "Martin",
-                            "description": "Administrator of Tier 0"
+                            "description": "Administrator of Tier 0",
+                            "memberOf": [
+                                "CN=GG-Tier0-Admins,OU=Groups,OU=Tier 0,DC=corp,DC=contoso,DC=com"
+                            ]
                         }
                     ]
                 },

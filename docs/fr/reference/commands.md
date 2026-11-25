@@ -26,6 +26,23 @@ Get-OADUCObject -Directory $Directory -Container "CN=Users,$($Directory.Domain.D
 $Directory.GetContainers() | Get-OADUCObject -Directory $Directory -Type Computer | Format-Table Name, OperatingSystem, IsDisabled
 ```
 
+## Les mots de passe
+
+| Commande | Fait |
+|---|---|
+| [`New-OADUCPassword`](commands/new-oaducpassword.md) `[-Kind] [-Length] [-WordCount] [-NoSymbol] [-AccountName] [-Language] [-Count] [-AsSecureString] [-Directory]` | génère un mot de passe de caractères aléatoires ou une phrase de passe de mots (anglais ou français), qui respecte la complexité d'un domaine et la longueur minimale de sa stratégie de mot de passe, sans les noms du compte |
+| [`Get-OADUCDefaultPasswordPolicy`](commands/get-oaducdefaultpasswordpolicy.md) `[-Directory] [-Server] [-Credential] [-UseSsl]` | la stratégie de mot de passe du domaine (son objet domaine) : ce qui s'applique aux comptes auxquels aucun PSO ne s'applique |
+| [`Get-OADUCFineGrainedPasswordPolicy`](commands/get-oaducfinegrainedpasswordpolicy.md) `[[-Name]] [-Directory] [-Server] [-Credential] [-UseSsl]` | les stratégies de mot de passe affinées (PSO) du domaine, par ordre de priorité, avec leurs paramètres et les utilisateurs et groupes auxquels elles s'appliquent ; en lecture seule |
+| [`Get-OADUCResultantPasswordPolicy`](commands/get-oaducresultantpasswordpolicy.md) `-Identity [-Directory] [-Server] [-Credential] [-UseSsl]` | quel PSO s'applique à un utilisateur, et pourquoi pas les autres, comme « Afficher les paramètres de mot de passe résultants » du Centre d'administration Active Directory ; le contrôleur de domaine a le dernier mot (msDS-ResultantPSO) |
+
+Avec `-Identity`, `New-OADUCPassword` donne un mot de passe au moins aussi long que le PSO du compte
+le demande : le générateur de la console fait de même pour une réinitialisation ou un nouveau compte.
+
+```powershell
+Get-OADUCResultantPasswordPolicy -Directory $Directory -Identity amartin
+New-OADUCPassword -Directory $Directory -Identity amartin
+```
+
 ## La configuration
 
 | Commande | Fait |

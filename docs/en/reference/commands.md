@@ -26,6 +26,23 @@ Get-OADUCObject -Directory $Directory -Container "CN=Users,$($Directory.Domain.D
 $Directory.GetContainers() | Get-OADUCObject -Directory $Directory -Type Computer | Format-Table Name, OperatingSystem, IsDisabled
 ```
 
+## The passwords
+
+| Command | Does |
+|---|---|
+| [`New-OADUCPassword`](commands/new-oaducpassword.md) `[-Kind] [-Length] [-WordCount] [-NoSymbol] [-AccountName] [-Language] [-Count] [-AsSecureString] [-Directory]` | generates a password of random characters or a passphrase of words (English or French), meeting the complexity of a domain and the minimum length of its password policy, without the names of the account |
+| [`Get-OADUCDefaultPasswordPolicy`](commands/get-oaducdefaultpasswordpolicy.md) `[-Directory] [-Server] [-Credential] [-UseSsl]` | the password policy of the domain (its domain object): what applies to the accounts no PSO applies to |
+| [`Get-OADUCFineGrainedPasswordPolicy`](commands/get-oaducfinegrainedpasswordpolicy.md) `[[-Name]] [-Directory] [-Server] [-Credential] [-UseSsl]` | the fine-grained password policies (PSO) of the domain, by order of priority, with their settings and the users and groups they apply to; read only |
+| [`Get-OADUCResultantPasswordPolicy`](commands/get-oaducresultantpasswordpolicy.md) `-Identity [-Directory] [-Server] [-Credential] [-UseSsl]` | which PSO applies to a user, and why the others do not, as "View resultant password settings" of the Active Directory Administrative Center; the domain controller has the last word (msDS-ResultantPSO) |
+
+With `-Identity`, `New-OADUCPassword` gives a password at least as long as the PSO of the account
+asks: the generator of the console does the same for a reset or a new account.
+
+```powershell
+Get-OADUCResultantPasswordPolicy -Directory $Directory -Identity amartin
+New-OADUCPassword -Directory $Directory -Identity amartin
+```
+
 ## The configuration
 
 | Command | Does |

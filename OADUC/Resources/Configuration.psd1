@@ -73,6 +73,23 @@
         ShowUnmanaged = $true
     }
 
+    # The passwords OADUC generates (New-OADUCPassword, the reset of a password, a new account): a
+    # password of random characters or a passphrase of words, always meeting the complexity of a
+    # domain, at least as long as its password policy asks.
+    Password = @{
+        # What is generated: Password (random characters) or Passphrase (words of the language of
+        # the interface, separated by dashes, with a digit).
+        Kind = 'Password'
+        # Characters of a password; the minimum length of the domain when it asks more.
+        Length = 16
+        # Words of a passphrase, each of a list of 2048 (11 bits a word).
+        Words = 6
+        # A password holds symbols (!#%&*+-=?@_), not only letters and digits.
+        Symbols = $true
+        # The characters that look alike are left out: 0 and O, 1, l and I.
+        ExcludeAmbiguous = $true
+    }
+
     # The settings of the add-ons (Register-OADUCAddOn): a table per add-on, by its name without
     # OADUC. (Contoso for OADUC.Contoso). OADUC keeps them as they are, each add-on checks its own;
     # the Settings window does not show them, and keeps them when it saves.

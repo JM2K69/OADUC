@@ -1,0 +1,241 @@
+<#
+    The password policies of a domain, as the generator of the passwords needs them: the password
+    policy of the domain (the attributes of its domain object) and the fine-grained password
+    policies (password settings objects, PSO): msDS-PasswordSettings objects of
+    CN=Password Settings Container,CN=System,<domain>, each with its precedence, its settings and
+    the users and groups it directly applies to (msDS-PSOAppliesTo). An account no PSO applies to
+    has the password policy of the domain. Windows and Samba AD (4.9 and later, functional level 2008
+    or more) have the same schema: the PSOs are read over LDAP, from Windows and Linux.
+
+    The model of HGPM (its PSO Manager), read only here: OADUCPasswordPolicyStore holds them in
+    memory (a directory of a JSON description, the tests); OADUCLdapPasswordPolicyStore reads them
+    from the domain controller of a directory (Get-OADUCPasswordPolicyStore).
+#>
+
+class OADUCPasswordPolicy {
+    [string]$Name
+    [string]$DistinguishedName
+    # objectGUID: of two PSOs with the same precedence, the smaller one wins
+    [guid]$Id
+    # The PSO with the lowest precedence wins; 0 for the password policy of the domain
+    [int]$Precedence
+    [int]$MinPasswordLength
+    [int]$PasswordHistoryCount
+    [bool]$ComplexityEnabled
+    [bool]$ReversibleEncryptionEnabled
+    [TimeSpan]$MinPasswordAge
+    # Zero: the passwords never expire
+    [TimeSpan]$MaxPasswordAge
+    # 0: the accounts are never locked out
+    [int]$LockoutThreshold
+    # Zero: locked out until an administrator unlocks the account
+    [TimeSpan]$LockoutDuration
+    [TimeSpan]$LockoutObservationWindow
+    [string]$Description
+    [bool]$ProtectedFromAccidentalDeletion
+    # Distinguished names of the users and groups it directly applies to
+    [System.Collections.Generic.List[string]]$AppliesTo
+    # The password policy of the domain, not a PSO
+    [bool]$IsDefault
+    # The account of the console can change it (allowedAttributesEffective)
+    [bool]$CanEdit = $true
+    [Nullable[datetime]]$Modified
+
+    OADUCPasswordPolicy() {
+        $this.AppliesTo = [System.Collections.Generic.List[string]]::new()
+    }
+
+    # The settings of a new domain, and of a new PSO in the Active Directory Administrative Center.
+    static [OADUCPasswordPolicy] NewDefault() {
+        $Policy = [OADUCPasswordPolicy]::new()
+        $Policy.MinPasswordLength = 7
+        $Policy.PasswordHistoryCount = 24
+        $Policy.ComplexityEnabled = $true
+        $Policy.MinPasswordAge = [TimeSpan]::FromDays(1)
+        $Policy.MaxPasswordAge = [TimeSpan]::FromDays(42)
+        $Policy.LockoutDuration = [TimeSpan]::FromMinutes(30)
+        $Policy.LockoutObservationWindow = [TimeSpan]::FromMinutes(30)
+        return $Policy
+    }
+
+    # The order of priority of the domain controllers: the lowest precedence, then the smallest
+    # objectGUID.
+    static [int] Compare([OADUCPasswordPolicy]$A, [OADUCPasswordPolicy]$B) {
+        $Result = $A.Precedence.CompareTo($B.Precedence)
+        if ($Result -eq 0) { $Result = $A.Id.CompareTo($B.Id) }
+        return $Result
+    }
+
+    # It directly applies to this account (distinguished names compared as the directory does).
+    [bool] AppliesDirectlyTo([string]$DistinguishedName) {
+        foreach ($Subject in $this.AppliesTo) {
+            if ([string]::Equals($Subject, $DistinguishedName, [System.StringComparison]::OrdinalIgnoreCase)) { return $true }
+        }
+        return $false
+    }
+
+    [string] ToString() { return $this.Name }
+}
+
+# A user or a group, as the fine-grained password policies see it.
+class OADUCPasswordAccount {
+    [string]$Name
+    [string]$SamAccountName
+    [string]$DistinguishedName
+    # User or Group
+    [string]$Kind
+    [string]$Sid
+    # Groups: Global, DomainLocal or Universal, security or distribution, built-in (groupType)
+    [string]$GroupScope
+    [bool]$IsSecurityGroup
+    [bool]$IsBuiltin
+    # Distinguished names of its groups (memberOf), its primary group apart
+    [string[]]$MemberOf = @()
+    [string]$PrimaryGroup
+
+    # Scope and kind of a group from its groupType.
+    [void] SetGroupType([int]$GroupType) {
+        $this.GroupScope = if ($GroupType -band 0x2) { 'Global' } elseif ($GroupType -band 0x8) { 'Universal' } else { 'DomainLocal' }
+        $this.IsSecurityGroup = ($GroupType -band 0x80000000) -ne 0
+        $this.IsBuiltin = ($GroupType -band 0x1) -ne 0
+    }
+
+    [string] ToString() { return $this.Name }
+}
+
+class OADUCPasswordPolicyStore {
+    [string]$DomainName
+    [string]$DomainDistinguishedName
+    # Where the policies come from
+    [string]$Source = 'in memory'
+    # Account the domain was read with; $null in memory
+    [string]$Account
+    # By order of priority
+    [System.Collections.Generic.List[OADUCPasswordPolicy]]$Policies
+    # The password policy of the domain: the accounts no PSO applies to
+    [OADUCPasswordPolicy]$DomainPolicy
+    # The groups that pass a PSO on to their members: 'GlobalSecurity' as Windows domain controllers
+    # (global security groups), 'Security' as Samba AD (security groups but the built-in ones)
+    [string]$GroupRule = 'GlobalSecurity'
+    # In memory: the users and groups, by distinguished name
+    hidden [System.Collections.Generic.Dictionary[string, OADUCPasswordAccount]]$Accounts
+
+    OADUCPasswordPolicyStore([string]$DomainName) {
+        if ([string]::IsNullOrWhiteSpace($DomainName)) { throw 'The domain name is required.' }
+        $this.DomainName = $DomainName
+        $this.DomainDistinguishedName = (($DomainName.Split('.') | ForEach-Object { "DC=$_" }) -join ',')
+        $this.Policies = [System.Collections.Generic.List[OADUCPasswordPolicy]]::new()
+        $this.Accounts = [System.Collections.Generic.Dictionary[string, OADUCPasswordAccount]]::new([System.StringComparer]::OrdinalIgnoreCase)
+        $this.DomainPolicy = [OADUCPasswordPolicy]::NewDefault()
+        $this.DomainPolicy.Name = 'Default domain password policy'
+        $this.DomainPolicy.IsDefault = $true
+        $this.DomainPolicy.CanEdit = $false
+    }
+
+    # A PSO applied to this group reaches its members.
+    [bool] PassesPasswordPolicy([OADUCPasswordAccount]$Group) {
+        if ($Group.Kind -ne 'Group' -or -not $Group.IsSecurityGroup) { return $false }
+        if ($this.GroupRule -eq 'Security') { return -not $Group.IsBuiltin }
+        return $Group.GroupScope -eq 'Global'
+    }
+
+    [string] GetContainer() {
+        return "CN=Password Settings Container,CN=System,$($this.DomainDistinguishedName)"
+    }
+
+    [OADUCPasswordPolicy] FindPolicy([string]$Name) {
+        foreach ($Policy in $this.Policies) {
+            if ([string]::Equals($Policy.Name, $Name, [System.StringComparison]::OrdinalIgnoreCase)) { return $Policy }
+        }
+        return $null
+    }
+
+    [void] SortPolicies() {
+        $this.Policies.Sort([System.Comparison[OADUCPasswordPolicy]] { param($A, $B) [OADUCPasswordPolicy]::Compare($A, $B) })
+    }
+
+    # Reads the policies again from where they come from (nothing to read in memory).
+    [void] Refresh() {}
+
+    # The users and groups whose name, account name or display name starts with $Text (all of
+    # them with an empty text), by name.
+    [OADUCPasswordAccount[]] FindAccounts([string]$Text) {
+        $Found = foreach ($Item in $this.Accounts.Values) {
+            if (-not $Text -or $Item.Name -like "$Text*" -or $Item.SamAccountName -like "$Text*") { $Item }
+        }
+        return [OADUCPasswordAccount[]]@($Found | Sort-Object Name)
+    }
+
+    # A user or a group by its distinguished name; $null when the domain has none.
+    [OADUCPasswordAccount] GetAccount([string]$DistinguishedName) {
+        $Item = $null
+        if ($this.Accounts.TryGetValue($DistinguishedName, [ref]$Item)) { return $Item }
+        return $null
+    }
+
+    # A user or a group by its distinguished name, its account name (DOMAIN\name too) or its name.
+    [OADUCPasswordAccount] ResolveAccount([string]$Identity) {
+        if ($Identity -match '^[A-Za-z]+=.+,(?i:DC)=') {
+            $Found = $this.GetAccount($Identity)
+            if (-not $Found) { throw "No user or group $Identity in $($this.DomainName)." }
+            return $Found
+        }
+        $Name = ($Identity -split '\\')[-1]
+        $Matching = @($this.FindAccounts($Name) | Where-Object { $_.SamAccountName -eq $Name -or $_.Name -eq $Name })
+        $Exact = @($Matching | Where-Object SamAccountName -EQ $Name)
+        # Found by a search: read again with its groups.
+        if ($Exact.Count -eq 1) { return $this.GetAccount($Exact[0].DistinguishedName) }
+        if ($Matching.Count -eq 1) { return $this.GetAccount($Matching[0].DistinguishedName) }
+        if ($Matching.Count -gt 1) { throw "Several users or groups are named '$Identity' in $($this.DomainName): give the distinguished name." }
+        throw "No user or group named '$Identity' in $($this.DomainName)."
+    }
+
+    # The PSO the domain controller applies to a user (msDS-ResultantPSO): its distinguished name,
+    # '' for the policy of the domain; $null when there is no domain controller to ask (an [object]:
+    # a [string] method would turn $null into '').
+    [object] GetServerResultant([OADUCPasswordAccount]$Account) { return $null }
+}
+
+# The password policies read from the domain controller of a directory over LDAP
+# (Get-OADUCPasswordPolicyStore).
+class OADUCLdapPasswordPolicyStore : OADUCPasswordPolicyStore {
+    # Domain controller the policies are read from
+    [string]$Server
+    # 'Samba AD' or 'Active Directory' (Windows)
+    [string]$ServerType
+    # How to connect again
+    hidden [OADUCLdapDirectory]$Directory
+
+    OADUCLdapPasswordPolicyStore([OADUCLdapDirectory]$Directory) : base($Directory.DomainName) {
+        $this.Directory = $Directory
+        $this.DomainDistinguishedName = $Directory.Domain.DistinguishedName
+        $this.Server = $Directory.Server
+        $this.ServerType = $Directory.ServerType
+        $this.Account = $Directory.Account
+        $this.Source = $Directory.Source
+        $this.GroupRule = if ($Directory.ServerType -eq 'Samba AD') { 'Security' } else { 'GlobalSecurity' }
+    }
+
+    [void] Refresh() {
+        Read-OADUCDomainPasswordPolicy -Store $this
+    }
+
+    [OADUCPasswordAccount[]] FindAccounts([string]$Text) {
+        $Connection = New-OADUCDirectoryConnection -Directory $this.Directory
+        try { return [OADUCPasswordAccount[]]@(Find-OADUCDomainPasswordAccount -Connection $Connection -DomainDistinguishedName $this.DomainDistinguishedName -Text $Text) }
+        finally { $Connection.Dispose() }
+    }
+
+    [OADUCPasswordAccount] GetAccount([string]$DistinguishedName) {
+        $Connection = New-OADUCDirectoryConnection -Directory $this.Directory
+        try { return Get-OADUCDomainPasswordAccount -Connection $Connection -DistinguishedName $DistinguishedName }
+        finally { $Connection.Dispose() }
+    }
+
+    [object] GetServerResultant([OADUCPasswordAccount]$Account) {
+        if ($Account.Kind -ne 'User') { return $null }
+        $Connection = New-OADUCDirectoryConnection -Directory $this.Directory
+        try { return Get-OADUCDomainResultantPasswordPolicy -Connection $Connection -DistinguishedName $Account.DistinguishedName }
+        finally { $Connection.Dispose() }
+    }
+}

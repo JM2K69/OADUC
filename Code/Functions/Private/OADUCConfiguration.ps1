@@ -194,6 +194,14 @@ function Test-OADUCConfiguration {
     foreach ($name in 'Readers', 'Purgers') {
         if ("$($Configuration.Audit[$name])" -match '[";|=+*?<>]') { "Audit.$name holds names of groups separated by commas." }
     }
+    if ($Configuration.Password.Kind -notin 'Password', 'Passphrase') { "Password.Kind must be Password or Passphrase, not '$($Configuration.Password.Kind)'." }
+    foreach ($range in @(@('Length', 8, 256), @('Words', 3, 20))) {
+        $number = 0
+        if (-not [int]::TryParse("$($Configuration.Password[$range[0]])", [ref]$number) -or $number -lt $range[1] -or $number -gt $range[2]) { "Password.$($range[0]) must be a number from $($range[1]) to $($range[2])." }
+    }
+    foreach ($name in 'Symbols', 'ExcludeAmbiguous') {
+        if ($Configuration.Password[$name] -isnot [bool]) { "Password.$name must be `$true or `$false." }
+    }
     $minimum = "$($Configuration.Console.MinimumVersion)".Trim()
     if ($minimum -and $minimum -notmatch '^\d+\.\d+(\.\d+)?$') { "Console.MinimumVersion must be a version of OADUC (0.2.0), not '$minimum'." }
     # A table per add-on, by its name; what is in it is the add-on's.

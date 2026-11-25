@@ -26,6 +26,15 @@ function Import-OADUCDirectory {
                                  computer: samAccountName, dnsHostName, operatingSystem,
                                  operatingSystemVersion, disabled, domainController, memberOf;
                                  contact: displayName, givenName, surname, mail, memberOf } ]
+            passwordPolicy       the password policy of the domain: { minPasswordLength,
+                                 passwordHistoryCount, complexityEnabled,
+                                 reversibleEncryptionEnabled, minPasswordAgeDays,
+                                 maxPasswordAgeDays, lockoutThreshold, lockoutDurationMinutes,
+                                 lockoutObservationWindowMinutes }; those of a new domain by default
+            passwordPolicies     the fine-grained password policies (PSO): [ { name (required),
+                                 precedence (required), id, the settings of passwordPolicy,
+                                 description, protectedFromAccidentalDeletion, appliesTo (account
+                                 names or distinguished names of users and groups) } ]
 
         A sample is shipped with the module: Samples/Directory.sample.json.
     .PARAMETER Path
@@ -136,5 +145,10 @@ function Import-OADUCDirectory {
     }
     & $add $directory.Domain $data.organizationalUnits
     $directory.SortContainers()
+    # The password policy of the domain and its PSOs, read when they are asked for
+    # (Get-OADUCPasswordPolicyStore): once the accounts they apply to are there.
+    if ($data.passwordPolicy -or $data.passwordPolicies) {
+        $directory.PasswordPolicyData = @{ Domain = $data.passwordPolicy; Policies = @($data.passwordPolicies) }
+    }
     $directory
 }

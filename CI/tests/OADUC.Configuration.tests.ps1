@@ -57,6 +57,10 @@ InModuleScope -ModuleName OADUC {
             @{ Case = 'has a relative folder of the audit log'; Content = "@{ Audit = @{ Path = 'audit' } }"; Message = "*Audit.Path must be a full path (a share: \\server\ad-audit), not 'audit'*" }
             @{ Case = 'has a group name a tier cannot hold'; Content = "@{ Audit = @{ Tiers = @{ Tier1 = 'Admins;Tier1' } } }"; Message = '*Audit.Tiers.Tier1 holds names of groups separated by commas*' }
             @{ Case = 'shows what is not managed with a text'; Content = "@{ View = @{ ShowUnmanaged = 'no' } }"; Message = '*View.ShowUnmanaged must be $true or $false*' }
+            @{ Case = 'generates another kind of password'; Content = "@{ Password = @{ Kind = 'Pin' } }"; Message = "*Password.Kind must be Password or Passphrase, not 'Pin'*" }
+            @{ Case = 'generates passwords too short'; Content = "@{ Password = @{ Length = 6 } }"; Message = '*Password.Length must be a number from 8 to 256*' }
+            @{ Case = 'generates passphrases of too few words'; Content = "@{ Password = @{ Words = 2 } }"; Message = '*Password.Words must be a number from 3 to 20*' }
+            @{ Case = 'says the symbols with a text'; Content = "@{ Password = @{ Symbols = 'yes' } }"; Message = '*Password.Symbols must be $true or $false*' }
             @{ Case = 'runs code'; Content = "@{ Log = @{ Level = (Get-Date) } }"; Message = ' it is not PowerShell data: Cannot generate a PowerShell object for a ScriptBlock evaluating dynamic expressions*' }
             @{ Case = 'is not PowerShell data'; Content = "@{ Log = "; Message = " it is not PowerShell data: The file 'Configuration.psd1' could not be parsed*" }
         ) {

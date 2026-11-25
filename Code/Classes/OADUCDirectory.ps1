@@ -277,6 +277,12 @@ class OADUCDirectory {
         return $this.LoadDistinguishedNameBySid($Sid)
     }
 
+    # The password policies of the domain (an OADUCPasswordPolicyStore), read once by
+    # Get-OADUCPasswordPolicyStore: its policy and its fine-grained password policies (PSO).
+    hidden [object]$PasswordPolicyStore
+    # In memory: the password policy and the PSOs of the JSON description (Import-OADUCDirectory)
+    hidden [hashtable]$PasswordPolicyData
+
     # The containers of the advanced view (CN=System and what is in it, LostAndFound...), added
     # to the tree, flagged advanced: read once, the first time the advanced view is shown. In
     # memory, the directory has them already.
