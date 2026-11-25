@@ -394,5 +394,16 @@ InModuleScope -ModuleName OADUC {
             @($Controllers | Where-Object { $_.DnsHostName -eq $Directory.Server }).Count | Should -Be 1 -Because 'the domain controller read from is one of them'
             @(Get-OADUCObject -Directory $Directory -Container $DomainDn) | Where-Object { $_.ObjectClass -in 'organizationalUnit', 'container', 'builtinDomain' } | Should -BeNullOrEmpty -Because 'the containers are those of the tree'
         }
+
+        It 'Finds the objects of the domain by ambiguous name resolution: the types asked, the first ones only' {
+            $Groups = @(Find-OADUCObject -Directory $Directory -Name 'Domain' -Type Group)
+            @($Groups | Where-Object { $_.ObjectSid -like '*-512' }).Count | Should -Be 1 -Because 'Domain Admins'
+            @($Groups | Where-Object { $_ -isnot [OADUCGroup] }) | Should -BeNullOrEmpty
+            $Administrator = @(Find-OADUCObject -Directory $Directory -Name 'Administrator' -Type User | Where-Object { $_.ObjectSid -like '*-500' })
+            $Administrator.Count | Should -Be 1
+            $Administrator[0].DistinguishedName | Should -BeLike "*,CN=Users,$($Directory.Domain.DistinguishedName)"
+            @(Find-OADUCObject -Directory $Directory -Name 'Domain' -First 1 -WarningAction SilentlyContinue).Count | Should -Be 1
+            @(Find-OADUCObject -Directory $Directory -SearchBase "OU=Domain Controllers,$($Directory.Domain.DistinguishedName)" -Type Computer | Where-Object IsDomainController).Count | Should -BeGreaterThan 0
+        }
     }
 }

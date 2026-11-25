@@ -2,7 +2,8 @@
     Private implementation of Show-OADUCUsersAndComputers: the console of the users and computers,
     as Active Directory Users and Computers (dsa.msc). The tree of the domain on the left, the
     containers and objects of the selected container on the right, read when it is selected;
-    Advanced Features shows those kept for the advanced view; Refresh (F5) reads the domain again.
+    the search of the objects of the container and below it; Advanced Features shows those kept for
+    the advanced view; Refresh (F5) reads the domain again.
 
     The views of the window are dot-sourced (Initialize-OADUCUsers*View): their functions and
     handlers live in the scope of this function, where each named control of the XAML is a
@@ -47,14 +48,18 @@ function Start-OADUCUsersWindow {
     $logoImage.Source = New-OADUCLogoBitmap
 
     # Directory: the domain shown; Tree: its root node; Container: the container listed; Reading:
-    # the reading of its objects, posted; VersionItems: the version of OADUC, read once.
+    # the reading of its objects, posted; Mode: Container or Search (its search in Search, the
+    # objects found at most in SearchLimit); SelectAfterRead: the DN of an object to select once
+    # its container is listed; VersionItems: the version of OADUC, read once.
     $console = @{
         Directory = $Directory; DirectoryError = $DirectoryError; DomainParameters = $DomainParameters
         Advanced = $false; Tree = $null; Container = $null; Reading = $null; VersionItems = @(Get-OADUCVersionStatusItem)
+        Mode = 'Container'; Search = $null; SearchLimit = 1000; SelectAfterRead = $null
     }
 
     . Initialize-OADUCUsersTreeView
     . Initialize-OADUCUsersListView
+    . Initialize-OADUCUsersSearchView
     . Initialize-OADUCUsersToolbarView
 
     Update-ConsoleHeader
@@ -63,7 +68,7 @@ function Start-OADUCUsersWindow {
 
     $onShownState = @{ Error = $null }
     if ($OnShown) {
-        $controls = @{ Window = $window; Console = $console; OpenContainer = ${function:Open-ConsoleContainer}; Refresh = ${function:Invoke-ConsoleRefresh} }
+        $controls = @{ Window = $window; Console = $console; OpenContainer = ${function:Open-ConsoleContainer}; Refresh = ${function:Invoke-ConsoleRefresh}; Search = ${function:Start-ConsoleSearch} }
         foreach ($controlName in $ui.Keys) { $controls[$controlName] = $ui[$controlName] }
         [Avalonia.Threading.Dispatcher]::UIThread.Post([System.Action] {
                 try { & $OnShown $controls } catch { $onShownState.Error = $_ } finally { $window.Close() }

@@ -94,6 +94,16 @@ Get-OADUCObject -Directory $domain -Container "OU=Domain Controllers,$($domain.D
 $domain.GetContainers() | Get-OADUCObject -Directory $domain -Type User | Where-Object IsDisabled
 ```
 
+`Find-OADUCObject` recherche les objets d'un conteneur et de ceux en dessous (le domaine par
+défaut) dont le nom, le nom complet, le prénom, le nom de famille ou le compte commence par le texte,
+comme Rechercher d'Utilisateurs et ordinateurs Active Directory ; « Alice Martin » trouve le prénom
+et le nom de famille ensemble. Les 1000 premiers par défaut (`-First 0` : tous).
+
+```powershell
+Find-OADUCObject -Directory $domain -Name 'martin'
+Find-OADUCObject -Directory $domain -Name 'adm' -Type Group | Format-Table Name, Scope, DistinguishedName
+```
+
 Chaque objet dit ce qu'il est (`ObjectClass`) et ce dont la liste a besoin : un utilisateur son
 compte (`SamAccountName`, `UserPrincipalName`), s'il est désactivé ou verrouillé (`IsDisabled`,
 `LockoutTime`), sa dernière connexion (`LastLogon`, jusqu'à deux semaines de retard) ; un groupe son

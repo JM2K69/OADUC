@@ -100,7 +100,9 @@ function New-OADUCObjectRow {
     param(
         [AllowEmptyCollection()] [OADUCContainer[]]$Container = @(),
         [AllowEmptyCollection()] [OADUCObject[]]$Object = @(),
-        [switch]$Advanced
+        [switch]$Advanced,
+        # The domain of the objects: each row gets its folder (the results of a search).
+        [string]$DomainName
     )
 
     foreach ($item in @($Container | Where-Object { $Advanced -or -not $_.IsAdvanced }) + @($Object)) {
@@ -110,6 +112,7 @@ function New-OADUCObjectRow {
         $row.Description = $item.Description
         $row.Type = Get-OADUCObjectTypeText -Item $item
         $row.IsContainer = $item -is [OADUCContainer]
+        if ($DomainName) { $row.Folder = Get-OADUCObjectFolder -DistinguishedName $item.DistinguishedName -DomainName $DomainName }
         $icon = if ($row.IsContainer) { Get-OADUCContainerIconName -Container $item }
         elseif ($item -is [OADUCComputer]) { if ($item.IsDomainController) { 'server' } else { 'desktop' } }
         elseif ($item -is [OADUCUser] -or $item -is [OADUCContact]) { 'person' }

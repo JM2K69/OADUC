@@ -13,6 +13,7 @@ log, the event source) support `-WhatIf` and `-Confirm`.
 | [`Import-OADUCDirectory`](commands/import-oaducdirectory.md) `-Path` | reads a domain from a JSON description (offline, demonstrations, tests) |
 | [`Show-OADUCUsersAndComputers`](commands/show-oaducusersandcomputers.md) `[-Server] [-Credential] [-UseSsl] [-Directory] [-Language]` | opens the console of the users and computers, as Active Directory Users and Computers: the tree of the domain, the containers and objects of the selected container, Advanced Features, Refresh |
 | [`Get-OADUCObject`](commands/get-oaducobject.md) `[-Container] [-Type] [-Advanced] [-Directory] [-Server] [-Credential] [-UseSsl]` | gives the objects of a container, as the list of Active Directory Users and Computers: its users, groups, computers, contacts and other objects, one level, read when the command runs |
+| [`Find-OADUCObject`](commands/find-oaducobject.md) `[[-Name]] [-SearchBase] [-Type] [-Advanced] [-First] [-Directory] [-Server] [-Credential] [-UseSsl]` | finds the users, groups, computers and contacts of a container and below it whose name begins with the text, as Find of Active Directory Users and Computers (ambiguous name resolution), the first 1000 by default |
 
 Without `-Server`, the domain is read from its PDC emulator, where the configuration of the domain
 is written. On Linux, get a Kerberos ticket first (`kinit`).

@@ -473,6 +473,90 @@ InModuleScope -ModuleName OADUC {
             Should -Invoke Get-OADUCDirectory -Times 1 -Exactly -ParameterFilter { $Server -eq 'dc1.corp.contoso.com' }
         }
 
+        It 'Finds the objects of the selected container and below, lists them with their folder, and goes back to the container' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            Start-OADUCUsersWindow -Directory $Directory -OnShown {
+                param($Ui)
+                $WaitSearch = { Invoke-UiLoop -Until { $Ui.Console.Search -and $Ui.Console.Search.Done } }
+                & $Ui.OpenContainer 'OU=Sites,DC=corp,DC=contoso,DC=com'
+                Wait-ObjectList $Ui
+                $Ui.objectGrid.Columns[3].IsVisible | Should -BeFalse -Because 'the folder of the objects of a container is that container'
+                $Ui.searchTextBox.Text = 'martin'
+                $Enter = [Avalonia.Input.KeyEventArgs]::new()
+                $Enter.RoutedEvent = [Avalonia.Input.InputElement]::KeyDownEvent
+                $Enter.Key = [Avalonia.Input.Key]::Enter
+                $Ui.searchTextBox.RaiseEvent($Enter)
+                & $WaitSearch
+                $Ui.Console.Mode | Should -Be 'Search'
+                $Ui.containerTitleTextBlock.Text | Should -Be 'Search results'
+                $Ui.containerPathTextBlock.Text | Should -Be 'Like "martin" in Sites and below'
+                $Rows = @($Ui.objectGrid.ItemsSource)
+                @($Rows.Name) | Should -Be @('Alice Martin') -Because 'Alice Martin (T0) is not below Sites'
+                $Rows[0].Folder | Should -Be 'corp.contoso.com/Sites/Paris/Users'
+                $Ui.objectGrid.Columns[3].IsVisible | Should -BeTrue
+                Invoke-UiLoop -TimeoutMilliseconds 300
+                $Ui.objectGrid.Columns[3].ActualWidth | Should -BeGreaterThan 100 -Because 'the folder, shown once the grid was laid out, gets its room'
+                $Ui.searchClearButton.IsVisible | Should -BeTrue
+                $Ui.objectCountTextBlock.Text | Should -Be '1 object(s) found'
+
+                $Ui.searchTextBox.Text = ''
+                $Ui.searchTypeComboBox.SelectedIndex = 2
+                Invoke-Click $Ui.searchButton
+                & $WaitSearch
+                @($Ui.objectGrid.ItemsSource | ForEach-Object Name) | Should -Be @('GL-Paris-Share-RW', 'Paris - All')
+                $Ui.containerPathTextBlock.Text | Should -Be 'Every object in Sites and below'
+                $Ui.searchTextBox.Text = 'nobody'
+                Invoke-Click $Ui.searchButton
+                & $WaitSearch
+                $Ui.objectGrid.IsVisible | Should -BeFalse
+                $Ui.objectEmptyTextBlock.Text | Should -Be 'No object found.'
+
+                $Escape = [Avalonia.Input.KeyEventArgs]::new()
+                $Escape.RoutedEvent = [Avalonia.Input.InputElement]::KeyDownEvent
+                $Escape.Key = [Avalonia.Input.Key]::Escape
+                $Ui.searchTextBox.RaiseEvent($Escape)
+                Wait-ObjectList $Ui
+                $Ui.Console.Mode | Should -Be 'Container'
+                $Ui.searchTextBox.Text | Should -BeNullOrEmpty
+                $Ui.containerTitleTextBlock.Text | Should -Be 'Sites'
+                $Ui.objectGrid.Columns[3].IsVisible | Should -BeFalse
+                $Ui.searchClearButton.IsVisible | Should -BeFalse
+            }
+        }
+
+        It 'Opens the container of an object found with a double-click, the object selected' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            Start-OADUCUsersWindow -Directory $Directory -OnShown {
+                param($Ui)
+                Wait-ObjectList $Ui
+                $Ui.searchTextBox.Text = 'bob'
+                & $Ui.Search
+                Invoke-UiLoop -Until { $Ui.Console.Search -and $Ui.Console.Search.Done }
+                $Ui.objectGrid.SelectedItem = @($Ui.objectGrid.ItemsSource)[0]
+                $Ui.objectGrid.RaiseEvent([Avalonia.Input.TappedEventArgs]::new([Avalonia.Input.Gestures]::DoubleTappedEvent, $null))
+                Wait-ObjectList $Ui
+                $Ui.Console.Mode | Should -Be 'Container'
+                $Ui.containerPathTextBlock.Text | Should -Be $Paris
+                $Ui.objectGrid.SelectedItem.Name | Should -Be 'Bob Durand'
+            }
+        }
+
+        It 'Says why a search cannot be made' {
+            $Directory = [OADUCLdapDirectory]::new('corp.contoso.com', 'DC=corp,DC=contoso,DC=com', 'dc1.corp.contoso.com', 'Samba AD')
+            Mock Read-OADUCContainerObject { }
+            Mock Find-OADUCLdapObject { throw 'Size limit exceeded' }
+            Mock Write-OADUCLogEntry { }
+            Start-OADUCUsersWindow -Directory $Directory -OnShown {
+                param($Ui)
+                Wait-ObjectList $Ui
+                $Ui.searchTextBox.Text = 'a'
+                & $Ui.Search
+                Invoke-UiLoop -Until { $Ui.Console.Search -and $Ui.Console.Search.Done }
+                $Ui.objectStatusTextBlock.Text | Should -Be 'The search cannot be made: Size limit exceeded'
+            }
+            Should -Invoke Write-OADUCLogEntry -ParameterFilter { $Level -eq 'Error' -and $Source -eq 'Users and Computers' }
+        }
+
         It 'Shows the sample as a demonstration, and speaks French' {
             $Directory = Import-OADUCDirectory -Path $SamplePath
             $Directory.IsDemonstration = $true
@@ -482,7 +566,8 @@ InModuleScope -ModuleName OADUC {
                     $Ui.Window.Title | Should -Be 'Utilisateurs et ordinateurs'
                     $Ui.demoBanner.IsVisible | Should -BeTrue
                     $Ui.subtitleTextBlock.Text | Should -Be ("D$([char]0xE9)monstration : le domaine d'exemple corp.contoso.com")
-                    @($Ui.objectGrid.Columns | ForEach-Object Header) | Should -Be @('Nom', 'Type', 'Description')
+                    @($Ui.objectGrid.Columns | ForEach-Object Header) | Should -Be @('Nom', 'Type', 'Description', 'Dossier')
+                    @($Ui.searchTypeComboBox.Items | ForEach-Object Content) | Should -Be @('Tous les types', 'Utilisateurs', 'Groupes', 'Ordinateurs', 'Contacts')
                     & $Ui.OpenContainer 'CN=Users,DC=corp,DC=contoso,DC=com'
                     Wait-ObjectList $Ui
                     ($Ui.objectGrid.ItemsSource | Where-Object Name -EQ 'Domain Admins').Type | Should -Be ("Groupe de s$([char]0xE9)curit$([char]0xE9) - Global")

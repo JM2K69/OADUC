@@ -205,4 +205,67 @@ InModuleScope -ModuleName OADUC {
             $Text | Should -Not -BeLike '*amartin*'
         }
     }
+
+    Describe 'Search of the objects' {
+        BeforeAll {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+        }
+
+        It 'Finds the objects whose name, display name, given name, surname or account begins with the text, in the domain and below' {
+            @(Find-OADUCObject -Directory $Directory -Name 'martin').Name | Should -Be @('Alice Martin', 'Alice Martin (T0)') -Because 'the surname begins with it'
+            @(Find-OADUCObject -Directory $Directory -Name 'adm-t0').Name | Should -Be @('Alice Martin (T0)') -Because 'the account begins with it'
+            @(Find-OADUCObject -Directory $Directory -Name 'Alice Martin').Name | Should -Be @('Alice Martin', 'Alice Martin (T0)') -Because 'given name and surname together'
+            @(Find-OADUCObject -Directory $Directory -Name 'Martin Alice').Name | Should -Be @('Alice Martin', 'Alice Martin (T0)') -Because 'surname and given name together'
+            @(Find-OADUCObject -Directory $Directory -Name 'lice') | Should -BeNullOrEmpty -Because 'the beginning only'
+            @(Find-OADUCObject -Directory $Directory -Name 'PAR-').Name | Should -Be @('PAR-WS-001', 'PAR-WS-002')
+        }
+
+        It 'Finds only the types asked, in the container given and below it, every object of the types without a text' {
+            @(Find-OADUCObject -Directory $Directory -Name 'domain' -Type Group).Name | Should -Be @('Domain Admins', 'Domain Computers', 'Domain Users')
+            @(Find-OADUCObject -Directory $Directory -Name 'domain' -Type User) | Should -BeNullOrEmpty
+            @(Find-OADUCObject -Directory $Directory -SearchBase 'OU=Sites,DC=corp,DC=contoso,DC=com' -Name 'martin').Name | Should -Be @('Alice Martin') -Because 'Tier 0 is not below Sites'
+            @(Find-OADUCObject -Directory $Directory -SearchBase 'OU=Sites,DC=corp,DC=contoso,DC=com' -Type Computer).Name | Should -Be @('PAR-WS-001', 'PAR-WS-002')
+            @(Find-OADUCObject -Directory $Directory -Type Contact).Name | Should -Be @('Paul Lambert (supplier)')
+            @(Find-OADUCObject -Directory $Directory -First 0).Count | Should -Be 23
+        }
+
+        It 'Gives the first objects found only, and says so' {
+            $Found = @(Find-OADUCObject -Directory $Directory -First 3 -WarningVariable Said -WarningAction SilentlyContinue)
+            $Found.Count | Should -Be 3
+            "$Said" | Should -BeLike 'The first 3 objects found are given*'
+            { $Directory.FindObjects('', 'x', @(), $false, 0) } | Should -Throw '*container to search is required*'
+        }
+
+        It 'Finds the objects of the advanced view with -Advanced only' {
+            $Hidden = Import-OADUCDirectory -Path $SamplePath
+            $null = $Hidden.AddObject([OADUCUser]@{ Name = 'svc-hidden'; SamAccountName = 'svc-hidden'; ObjectClass = 'user'; DistinguishedName = 'CN=svc-hidden,CN=Users,DC=corp,DC=contoso,DC=com'; IsAdvanced = $true })
+            @(Find-OADUCObject -Directory $Hidden -Name 'svc') | Should -BeNullOrEmpty
+            @(Find-OADUCObject -Directory $Hidden -Name 'svc' -Advanced).Name | Should -Be @('svc-hidden')
+        }
+
+        It 'Asks the domain controller by ambiguous name resolution: the types, the text escaped, not the advanced view' {
+            Get-OADUCSearchFilter -Text 'Alice (M)' -Type User | Should -Be '(&(&(objectClass=user)(!(objectClass=computer)))(anr=Alice \28M\29)(!(showInAdvancedViewOnly=TRUE)))'
+            Get-OADUCSearchFilter -Text ' x ' -Type Group, Contact | Should -Be '(&(|(objectClass=group)(objectClass=contact))(anr=x)(!(showInAdvancedViewOnly=TRUE)))'
+            Get-OADUCSearchFilter -Text '' -Advanced | Should -Be '(&(|(&(objectClass=user)(!(objectClass=computer)))(objectClass=group)(objectClass=computer)(objectClass=contact)))'
+        }
+
+        It 'Searches the subtree of the container on the domain controller, the first objects only' {
+            $Ldap = [OADUCLdapDirectory]::new('corp.contoso.com', 'DC=corp,DC=contoso,DC=com', 'dc1.corp.contoso.com', 'Samba AD')
+            Mock New-OADUCDirectoryConnection { [pscustomobject]@{} | Add-Member -MemberType ScriptMethod -Name Dispose -Value { } -PassThru }
+            Mock Invoke-OADUCLdapSearch {
+                (New-TestEntry 'CN=Zoe Martin,OU=Users,OU=Paris,DC=corp,DC=contoso,DC=com' @{ name = 'Zoe Martin'; objectClass = @('top', 'person', 'organizationalPerson', 'user') })
+                (New-TestEntry 'CN=Alice Martin,OU=Users,OU=Lyon,DC=corp,DC=contoso,DC=com' @{ name = 'Alice Martin'; objectClass = @('top', 'person', 'organizationalPerson', 'user') })
+            }
+            @(Find-OADUCObject -Directory $Ldap -Name 'martin' -SearchBase 'OU=Sites,DC=corp,DC=contoso,DC=com' -Type User -First 50).Name | Should -Be @('Alice Martin', 'Zoe Martin') -Because 'by name'
+            Should -Invoke Invoke-OADUCLdapSearch -Times 1 -Exactly -ParameterFilter {
+                $SearchBase -eq 'OU=Sites,DC=corp,DC=contoso,DC=com' -and $Scope -eq 'Subtree' -and $Filter -like '*(anr=martin)*' -and $Filter -like '*(objectClass=user)*' -and $First -eq 50 -and $BinaryAttribute -contains 'objectSid'
+            }
+        }
+
+        It 'Names the folder of an object from its DN' {
+            Get-OADUCObjectFolder -DistinguishedName 'CN=Alice Martin,OU=Users,OU=Paris,OU=Sites,DC=corp,DC=contoso,DC=com' -DomainName 'corp.contoso.com' | Should -Be 'corp.contoso.com/Sites/Paris/Users'
+            Get-OADUCObjectFolder -DistinguishedName 'CN=Domain\, Admins,DC=corp,DC=contoso,DC=com' -DomainName 'corp.contoso.com' | Should -Be 'corp.contoso.com'
+            Get-OADUCObjectFolder -DistinguishedName 'CN=x,OU=A\,B,DC=corp,DC=contoso,DC=com' -DomainName 'corp.contoso.com' | Should -Be 'corp.contoso.com/A,B'
+        }
+    }
 }

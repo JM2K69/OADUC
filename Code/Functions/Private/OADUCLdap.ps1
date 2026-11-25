@@ -187,7 +187,10 @@ function Invoke-OADUCLdapSearch {
         [switch]$AllowMissing,
 
         # Attributes read as bytes (objectGUID, objectSid): each value a byte[].
-        [string[]]$BinaryAttribute = @()
+        [string[]]$BinaryAttribute = @(),
+
+        # The first entries only (0: all): the next pages are not asked for.
+        [int]$First = 0
     )
 
     $request = [System.DirectoryServices.Protocols.SearchRequest]::new()
@@ -201,6 +204,7 @@ function Invoke-OADUCLdapSearch {
         [void]$request.Controls.Add($page)
     }
 
+    $count = 0
     do {
         try {
             $response = $Connection.SendRequest($request)
@@ -217,6 +221,8 @@ function Invoke-OADUCLdapSearch {
                 else { $attributes[$name] = [string[]]$entry.Attributes[$name].GetValues([string]) }
             }
             [pscustomobject]@{ DistinguishedName = $entry.DistinguishedName; Attributes = $attributes }
+            $count++
+            if ($First -gt 0 -and $count -ge $First) { return }
         }
         $cookie = $null
         if ($page) {

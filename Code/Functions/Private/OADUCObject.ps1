@@ -151,6 +151,113 @@ function Read-OADUCContainerObject {
     foreach ($entry in $entries) { ConvertTo-OADUCDirectoryObject -Entry $entry }
 }
 
+# The kind of an object, as the commands filter them: User, Group, Computer, Contact, Other.
+function Get-OADUCObjectKind {
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)] [OADUCObject]$Object)
+
+    if ($Object -is [OADUCUser]) { return 'User' }
+    if ($Object -is [OADUCGroup]) { return 'Group' }
+    if ($Object -is [OADUCComputer]) { return 'Computer' }
+    if ($Object -is [OADUCContact]) { return 'Contact' }
+    'Other'
+}
+
+# The filter of a search, as Find of Active Directory Users and Computers: the objects of the
+# types asked (all: users, groups, computers, contacts), their name like the text by ambiguous
+# name resolution (anr: the name, the display name, the given name and the surname, the account),
+# not those of the advanced view unless -Advanced. No text: every object of the types.
+function Get-OADUCSearchFilter {
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [AllowEmptyString()] [string]$Text,
+        [ValidateSet('User', 'Group', 'Computer', 'Contact')] [string[]]$Type = @(),
+        [switch]$Advanced
+    )
+
+    $classes = [ordered]@{ User = '(&(objectClass=user)(!(objectClass=computer)))'; Group = '(objectClass=group)'; Computer = '(objectClass=computer)'; Contact = '(objectClass=contact)' }
+    # Assigned in each branch: an if that returns an array of one value unrolls it.
+    if ($Type.Count) { $types = [string[]]@($Type | Select-Object -Unique) } else { $types = [string[]]@($classes.Keys) }
+    $kind = if ($types.Count -eq 1) { $classes[$types[0]] } else { '(|' + (($types | ForEach-Object { $classes[$_] }) -join '') + ')' }
+    $parts = @($kind)
+    if ("$Text".Trim()) { $parts += "(anr=$(ConvertTo-OADUCLdapFilterValue "$Text".Trim()))" }
+    if (-not $Advanced) { $parts += '(!(showInAdvancedViewOnly=TRUE))' }
+    "(&$($parts -join ''))"
+}
+
+# Whether an object of a directory in memory matches the text of a search, as the ambiguous name
+# resolution of a domain controller does: its name, display name, given name, surname or account
+# begins with the text; "given surname" (or "surname given") matches both at once.
+function Test-OADUCObjectMatch {
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param(
+        [Parameter(Mandatory)] [OADUCObject]$Object,
+        [AllowEmptyString()] [string]$Text
+    )
+
+    $text = "$Text".Trim()
+    if (-not $text) { return $true }
+    $starts = { param([string]$Value, [string]$Prefix) $Value -and $Value.StartsWith($Prefix, [System.StringComparison]::CurrentCultureIgnoreCase) }
+    $values = @($Object.Name)
+    foreach ($name in 'DisplayName', 'GivenName', 'Surname', 'SamAccountName') { if ($Object.PSObject.Properties[$name]) { $values += $Object.$name } }
+    foreach ($value in $values) { if (& $starts $value $text) { return $true } }
+    $words = @($text -split '\s+', 2)
+    if ($words.Count -eq 2 -and $Object.PSObject.Properties['GivenName']) {
+        if ((& $starts $Object.GivenName $words[0]) -and (& $starts $Object.Surname $words[1])) { return $true }
+        if ((& $starts $Object.Surname $words[0]) -and (& $starts $Object.GivenName $words[1])) { return $true }
+    }
+    $false
+}
+
+# The objects found in a container and below, read from the domain controller of the directory:
+# one search of the subtree, paged, the first ones only.
+function Find-OADUCLdapObject {
+    [CmdletBinding()]
+    [OutputType([OADUCObject])]
+    param(
+        [Parameter(Mandatory)] [OADUCLdapDirectory]$Directory,
+        [Parameter(Mandatory)] [string]$SearchBase,
+        [AllowEmptyString()] [string]$Text,
+        [string[]]$Type = @(),
+        [switch]$Advanced,
+        [int]$First = 0
+    )
+
+    $connection = New-OADUCDirectoryConnection -Directory $Directory
+    try {
+        $entries = @(Invoke-OADUCLdapSearch -Connection $connection -SearchBase $SearchBase -Scope Subtree -Filter (Get-OADUCSearchFilter -Text $Text -Type $Type -Advanced:$Advanced) `
+                -Attribute $script:OADUCObjectAttribute -BinaryAttribute 'objectGUID', 'objectSid' -First $First)
+    } catch {
+        Write-OADUCLogEntry -Level Error -Source 'LDAP' -Message "The objects like '$Text' cannot be searched in $SearchBase on $($Directory.Server)." -ErrorRecord $_
+        throw
+    } finally {
+        $connection.Dispose()
+    }
+    foreach ($entry in $entries) { ConvertTo-OADUCDirectoryObject -Entry $entry }
+}
+
+# The folder of an object as the list of the search shows it: its domain, then its containers from
+# the top (corp.contoso.com/Sites/Paris/Users).
+function Get-OADUCObjectFolder {
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [Parameter(Mandatory)] [string]$DistinguishedName,
+        [Parameter(Mandatory)] [string]$DomainName
+    )
+
+    $parent = [OADUCDirectory]::GetParentDistinguishedName($DistinguishedName)
+    $names = [System.Collections.Generic.List[string]]::new()
+    while ($parent -and $parent -notmatch '^DC=') {
+        $names.Insert(0, [OADUCDirectory]::GetRdnValue($parent))
+        $parent = [OADUCDirectory]::GetParentDistinguishedName($parent)
+    }
+    (@($DomainName) + $names) -join '/'
+}
+
 # The objects shown as a table by default: their name, class and description (Format-List *
 # gives everything).
 foreach ($typeName in 'OADUCObject', 'OADUCUser', 'OADUCGroup', 'OADUCComputer', 'OADUCContact') {

@@ -13,6 +13,7 @@ journal d'audit, la source d'événements) acceptent `-WhatIf` et `-Confirm`.
 | [`Import-OADUCDirectory`](commands/import-oaducdirectory.md) `-Path` | lit un domaine depuis une description JSON (hors ligne, démonstrations, tests) |
 | [`Show-OADUCUsersAndComputers`](commands/show-oaducusersandcomputers.md) `[-Server] [-Credential] [-UseSsl] [-Directory] [-Language]` | ouvre la console des utilisateurs et des ordinateurs, comme Utilisateurs et ordinateurs Active Directory : l'arborescence du domaine, les conteneurs et les objets du conteneur sélectionné, les fonctionnalités avancées, Actualiser |
 | [`Get-OADUCObject`](commands/get-oaducobject.md) `[-Container] [-Type] [-Advanced] [-Directory] [-Server] [-Credential] [-UseSsl]` | donne les objets d'un conteneur, comme la liste d'Utilisateurs et ordinateurs Active Directory : ses utilisateurs, groupes, ordinateurs, contacts et autres objets, sur un niveau, lus quand la commande s'exécute |
+| [`Find-OADUCObject`](commands/find-oaducobject.md) `[[-Name]] [-SearchBase] [-Type] [-Advanced] [-First] [-Directory] [-Server] [-Credential] [-UseSsl]` | recherche les utilisateurs, groupes, ordinateurs et contacts d'un conteneur et en dessous dont le nom commence par le texte, comme Rechercher d'Utilisateurs et ordinateurs Active Directory (résolution de nom ambiguë), les 1000 premiers par défaut |
 
 Sans `-Server`, le domaine est lu sur son émulateur PDC, là où la configuration du domaine est
 écrite. Sous Linux, prenez d'abord un ticket Kerberos (`kinit`).

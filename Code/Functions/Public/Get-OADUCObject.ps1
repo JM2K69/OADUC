@@ -87,10 +87,7 @@ function Get-OADUCObject {
     process {
         $dn = if ($Container) { $Container } else { $Directory.Domain.DistinguishedName }
         foreach ($object in $Directory.GetObjects($dn, [bool]$Advanced)) {
-            if ($Type) {
-                $kind = if ($object -is [OADUCUser]) { 'User' } elseif ($object -is [OADUCGroup]) { 'Group' } elseif ($object -is [OADUCComputer]) { 'Computer' } elseif ($object -is [OADUCContact]) { 'Contact' } else { 'Other' }
-                if ($Type -notcontains $kind) { continue }
-            }
+            if ($Type -and $Type -notcontains (Get-OADUCObjectKind -Object $object)) { continue }
             $object
         }
     }

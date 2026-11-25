@@ -218,6 +218,17 @@ class OADUCDirectory {
     hidden [bool]$AdvancedRead
     hidden [void] LoadAdvancedContainers() {}
 
+    # The objects of a container and of those below it, as Find of Active Directory Users and
+    # Computers: their name like $Text (ambiguous name resolution: the name, display name, given name,
+    # surname or account begins with it; empty: every object), of the types asked (User, Group,
+    # Computer, Contact; none: all four), by name; $First at most (0: all).
+    [OADUCObject[]] FindObjects([string]$SearchBase, [string]$Text, [string[]]$Type, [bool]$Advanced, [int]$First) {
+        if ([string]::IsNullOrWhiteSpace($SearchBase)) { throw 'The container to search is required.' }
+        $Found = [System.Collections.Generic.List[OADUCObject]]::new([OADUCObject[]]@($this.SearchObjects($SearchBase, $Text, [string[]]@($Type | Where-Object { $_ }), $Advanced, $First)))
+        $Found.Sort([System.Comparison[OADUCObject]] { param($a, $b) [string]::Compare($a.Name, $b.Name, $true) })
+        return $Found.ToArray()
+    }
+
     # Adds an object in memory, in its container (a sample, the tests).
     [OADUCObject] AddObject([OADUCObject]$Object) {
         $Parent = $Object.GetParentDistinguishedName()
@@ -317,6 +328,25 @@ class OADUCDirectory {
     hidden [byte[]]$ConfigurationBytes
     hidden [byte[]] LoadConfigurationFile() { return $this.ConfigurationBytes }
 
+    # The objects in memory found in a container and below.
+    hidden [OADUCObject[]] SearchObjects([string]$SearchBase, [string]$Text, [string[]]$Type, [bool]$Advanced, [int]$First) {
+        $Found = [System.Collections.Generic.List[OADUCObject]]::new()
+        if ($null -eq $this.MemoryObjects) { return $Found.ToArray() }
+        $Kinds = [string[]]@('User', 'Group', 'Computer', 'Contact')
+        if ($Type.Count) { $Kinds = $Type }
+        foreach ($Container in @($this.MemoryObjects.Keys | Sort-Object)) {
+            if (-not ([string]::Equals($Container, $SearchBase, [System.StringComparison]::OrdinalIgnoreCase) -or $Container.EndsWith(",$SearchBase", [System.StringComparison]::OrdinalIgnoreCase))) { continue }
+            foreach ($Object in $this.MemoryObjects[$Container]) {
+                if ($Object.IsAdvanced -and -not $Advanced) { continue }
+                if ($Kinds -notcontains (Get-OADUCObjectKind -Object $Object)) { continue }
+                if (-not (Test-OADUCObjectMatch -Object $Object -Text $Text)) { continue }
+                $Found.Add($Object)
+                if ($First -gt 0 -and $Found.Count -ge $First) { return $Found.ToArray() }
+            }
+        }
+        return $Found.ToArray()
+    }
+
     # The objects in memory, by the DN of their container.
     hidden [System.Collections.Generic.Dictionary[string, System.Collections.Generic.List[OADUCObject]]]$MemoryObjects
     hidden [OADUCObject[]] LoadObjects([string]$ContainerDistinguishedName, [bool]$Advanced) {
@@ -376,6 +406,11 @@ class OADUCLdapDirectory : OADUCDirectory {
     # The containers of the advanced view, read from the domain controller.
     hidden [void] LoadAdvancedContainers() {
         Read-OADUCAdvancedContainer -Directory $this
+    }
+
+    # The objects found in a container and below, read from the domain controller.
+    hidden [OADUCObject[]] SearchObjects([string]$SearchBase, [string]$Text, [string[]]$Type, [bool]$Advanced, [int]$First) {
+        return [OADUCObject[]]@(Find-OADUCLdapObject -Directory $this -SearchBase $SearchBase -Text $Text -Type $Type -Advanced:$Advanced -First $First)
     }
 
     # The objects of a container, read from the domain controller (one level, paged).

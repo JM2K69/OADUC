@@ -74,6 +74,8 @@ class AvaloniaObjectRow {
     # Computers names them
     [string]$Type
     [string]$Description
+    # Where an object found is: its domain and containers (corp.contoso.com/Sites/Paris/Users)
+    [string]$Folder
     # An organizational unit, a container: a double-click opens it
     [bool]$IsContainer
     # The OADUCContainer, or the OADUCObject

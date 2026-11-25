@@ -2,7 +2,8 @@
     XAML of the console of the users and computers (Start-OADUCUsersWindow), as Active Directory
     Users and Computers: its header (logo, title, the domain and the account, Advanced Features,
     Refresh, theme), the tree of the domain on the left, the list of the selected container on the
-    right (its containers and objects: name, type, description), the status bar at the bottom.
+    right (its containers and objects: name, type, description), the search of the objects of the
+    selected container and below it (their folder in the list), the status bar at the bottom.
 #>
 
 function Get-OADUCUsersWindowXaml {
@@ -100,17 +101,38 @@ $(Get-OADUCWindowResourceXaml)
                     BoxShadow='0 2 10 0 #1A000000'>
                 <Grid RowDefinitions='Auto,Auto,*,Auto'>
                     <Border Grid.Row='0' Background='{DynamicResource HeaderBackgroundBrush}' Padding='16,12' CornerRadius='8,8,0,0'>
-                        <Grid ColumnDefinitions='*,Auto'>
-                            <StackPanel Grid.Column='0'>
-                                <TextBlock Name='containerTitleTextBlock' FontSize='15' FontWeight='SemiBold' TextTrimming='CharacterEllipsis'
-                                           Foreground='{DynamicResource HeaderTextBrush}'/>
-                                <TextBlock Name='containerPathTextBlock' FontSize='11' TextTrimming='CharacterEllipsis' Margin='0,2,0,0'
-                                           ToolTip.Tip='{Binding Text, RelativeSource={RelativeSource Self}}'
+                        <StackPanel Spacing='10'>
+                            <Grid ColumnDefinitions='*,Auto'>
+                                <StackPanel Grid.Column='0'>
+                                    <TextBlock Name='containerTitleTextBlock' FontSize='15' FontWeight='SemiBold' TextTrimming='CharacterEllipsis'
+                                               Foreground='{DynamicResource HeaderTextBrush}'/>
+                                    <TextBlock Name='containerPathTextBlock' FontSize='11' TextTrimming='CharacterEllipsis' Margin='0,2,0,0'
+                                               ToolTip.Tip='{Binding Text, RelativeSource={RelativeSource Self}}'
+                                               Foreground='{DynamicResource SecondaryTextBrush}'/>
+                                </StackPanel>
+                                <TextBlock Grid.Column='1' Name='objectCountTextBlock' FontSize='12' VerticalAlignment='Center'
                                            Foreground='{DynamicResource SecondaryTextBrush}'/>
-                            </StackPanel>
-                            <TextBlock Grid.Column='1' Name='objectCountTextBlock' FontSize='12' VerticalAlignment='Center'
-                                       Foreground='{DynamicResource SecondaryTextBrush}'/>
-                        </Grid>
+                            </Grid>
+                            <!-- Find: the objects of the selected container and below it, by ambiguous name resolution -->
+                            <Grid ColumnDefinitions='*,Auto,Auto,Auto'>
+                                <TextBox Grid.Column='0' Name='searchTextBox' Watermark='Find users, groups, computers and contacts in this container and below (Ctrl+F)'/>
+                                <ComboBox Grid.Column='1' Name='searchTypeComboBox' MinWidth='150' Margin='8,0,0,0' SelectedIndex='0'>
+                                    <ComboBoxItem Content='All types'/>
+                                    <ComboBoxItem Content='Users'/>
+                                    <ComboBoxItem Content='Groups'/>
+                                    <ComboBoxItem Content='Computers'/>
+                                    <ComboBoxItem Content='Contacts'/>
+                                </ComboBox>
+                                <Button Grid.Column='2' Name='searchButton' Margin='8,0,0,0' ToolTip.Tip='Find the objects whose name begins with the text (Enter)'>
+                                    <StackPanel Orientation='Horizontal' Spacing='6'>
+                                        <PathIcon Data='{StaticResource Icon.search}'/>
+                                        <TextBlock Text='Find Now' VerticalAlignment='Center'/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Grid.Column='3' Name='searchClearButton' Content='Clear' Margin='8,0,0,0' IsVisible='False'
+                                        ToolTip.Tip='Back to the objects of the container (Escape)'/>
+                            </Grid>
+                        </StackPanel>
                     </Border>
                     <!-- No domain read: the sample of OADUC is shown -->
                     <Border Grid.Row='1' Name='demoBanner' IsVisible='False' Background='#FFF4CE' Padding='12,8'>
@@ -134,6 +156,8 @@ $(Get-OADUCWindowResourceXaml)
                                 </DataGridTemplateColumn>
                                 <DataGridTextColumn Header='Type' Binding='{Binding Type}' Width='1.7*'/>
                                 <DataGridTextColumn Header='Description' Binding='{Binding Description}' Width='2*'/>
+                                <!-- Where each object found is: shown with the results of a search only -->
+                                <DataGridTextColumn Header='Folder' Binding='{Binding Folder}' Width='2*' IsVisible='False'/>
                             </DataGrid.Columns>
                         </DataGrid>
                     </Grid>
