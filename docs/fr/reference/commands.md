@@ -26,6 +26,25 @@ Get-OADUCObject -Directory $Directory -Container "CN=Users,$($Directory.Domain.D
 $Directory.GetContainers() | Get-OADUCObject -Directory $Directory -Type Computer | Format-Table Name, OperatingSystem, IsDisabled
 ```
 
+## Les comptes
+
+Les actions d'Utilisateurs et ordinateurs Active Directory sur un compte, écrites sur le contrôleur
+de domaine d'où le domaine est lu, puis dans le journal d'audit ; un add-on peut les refuser.
+`-Identity` est un nom unique, un nom de compte (`DOMAINE\nom` aussi), un nom d'utilisateur principal
+ou un nom, ou les objets de `Get-OADUCObject` et `Find-OADUCObject`, par le pipeline.
+
+| Commande | Fait |
+|---|---|
+| [`Disable-OADUCAccount`](commands/disable-oaducaccount.md) `-Identity [-PassThru] [-Directory] [-Server] [-Credential] [-UseSsl] [-WhatIf] [-Confirm]` | désactive un utilisateur ou un ordinateur, comme Désactiver le compte |
+| [`Enable-OADUCAccount`](commands/enable-oaducaccount.md) `-Identity [-PassThru] [-Directory] [-Server] [-Credential] [-UseSsl] [-WhatIf] [-Confirm]` | active un utilisateur ou un ordinateur, comme Activer le compte |
+| [`Unlock-OADUCAccount`](commands/unlock-oaducaccount.md) `-Identity [-PassThru] [-Directory] [-Server] [-Credential] [-UseSsl] [-WhatIf] [-Confirm]` | déverrouille un utilisateur verrouillé par ses échecs d'ouverture de session |
+| [`Set-OADUCAccountPassword`](commands/set-oaducaccountpassword.md) `-Identity -NewPassword \| -Generate [-Kind] [-ChangePasswordAtLogon] [-Unlock] [-PassThru] [-Directory] [-Server] [-Credential] [-UseSsl] [-WhatIf] [-Confirm]` | réinitialise le mot de passe d'un utilisateur, comme Réinitialiser le mot de passe : tapé, ou généré aussi long que sa stratégie (son PSO) le demande et donné une fois ; à changer à la prochaine ouverture de session, le compte déverrouillé |
+
+```powershell
+Disable-OADUCAccount -Directory $Directory -Identity amartin
+Set-OADUCAccountPassword -Directory $Directory -Identity amartin -Generate -ChangePasswordAtLogon -Unlock
+```
+
 ## Les mots de passe
 
 | Commande | Fait |

@@ -4,7 +4,7 @@
     containers and objects of the selected container on the right, read when it is selected;
     the search of the objects of the container and below it; the properties of an object in a
     window of their own; Advanced Features shows those kept for the advanced view; Refresh (F5)
-    reads the domain again.
+    reads the domain again; the actions on an account: Enable, Disable, Reset Password.
 
     The views of the window are dot-sourced (Initialize-OADUCUsers*View): their functions and
     handlers live in the scope of this function, where each named control of the XAML is a
@@ -58,12 +58,15 @@ function Start-OADUCUsersWindow {
         Mode = 'Container'; Search = $null; SearchLimit = 1000; SelectAfterRead = $null
         # The windows of the properties open
         PropertyWindows = [System.Collections.Generic.List[object]]::new()
+        # The window Reset Password open
+        ResetPasswordWindow = $null
     }
 
     . Initialize-OADUCUsersTreeView
     . Initialize-OADUCUsersListView
     . Initialize-OADUCUsersSearchView
     . Initialize-OADUCUsersPropertiesView
+    . Initialize-OADUCUsersAccountView
     . Initialize-OADUCUsersToolbarView
 
     Update-ConsoleHeader
@@ -72,7 +75,9 @@ function Start-OADUCUsersWindow {
 
     $onShownState = @{ Error = $null }
     if ($OnShown) {
-        $controls = @{ Window = $window; Console = $console; OpenContainer = ${function:Open-ConsoleContainer}; Refresh = ${function:Invoke-ConsoleRefresh}; Search = ${function:Start-ConsoleSearch}; ShowProperties = ${function:Show-ConsolePropertySheet} }
+        $controls = @{ Window = $window; Console = $console; OpenContainer = ${function:Open-ConsoleContainer}; Refresh = ${function:Invoke-ConsoleRefresh}; Search = ${function:Start-ConsoleSearch}; ShowProperties = ${function:Show-ConsolePropertySheet}
+            SetAccountEnabled = ${function:Set-ConsoleAccountEnabled}; ShowResetPassword = ${function:Show-ConsoleResetPassword}
+            UpdateAccountMenu = ${function:Update-ConsoleAccountMenu} }
         foreach ($controlName in $ui.Keys) { $controls[$controlName] = $ui[$controlName] }
         [Avalonia.Threading.Dispatcher]::UIThread.Post([System.Action] {
                 try { & $OnShown $controls } catch { $onShownState.Error = $_ } finally { $window.Close() }

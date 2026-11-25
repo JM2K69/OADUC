@@ -443,5 +443,47 @@ InModuleScope -ModuleName OADUC {
             (New-OADUCPassword -Directory $Directory -Identity $Administrator.DistinguishedName).Length | Should -BeGreaterOrEqual $Resultant.Settings.MinPasswordLength
             (New-OADUCPassword -Directory $Directory -Kind Passphrase).Length | Should -BeGreaterOrEqual $Store.DomainPolicy.MinPasswordLength
         }
+
+        It 'Changes an account of the test OU: its password reset as its policy asks, enabled, disabled, unlocked' {
+            # An account of its own in OU=OADUC Tests (never Tier 0), made by LDAP and deleted after.
+            $Unit = "OU=OADUC Tests,$($Directory.Domain.DistinguishedName)"
+            $Dn = "CN=oaduc-test-account,$Unit"
+            $Connection = New-OADUCDirectoryConnection -Directory $Directory
+            try {
+                if (-not (Invoke-OADUCLdapSearch -Connection $Connection -SearchBase $Unit -Scope Base -Attribute 'ou' -AllowMissing)) {
+                    [void]$Connection.SendRequest([System.DirectoryServices.Protocols.AddRequest]::new($Unit, 'organizationalUnit'))
+                }
+                if (Invoke-OADUCLdapSearch -Connection $Connection -SearchBase $Dn -Scope Base -Attribute 'cn' -AllowMissing) {
+                    [void]$Connection.SendRequest([System.DirectoryServices.Protocols.DeleteRequest]::new($Dn))
+                }
+                $Add = [System.DirectoryServices.Protocols.AddRequest]::new($Dn, 'user')
+                [void]$Add.Attributes.Add([System.DirectoryServices.Protocols.DirectoryAttribute]::new('sAMAccountName', 'oaduc-test-acct'))
+                [void]$Connection.SendRequest($Add)
+            } finally {
+                $Connection.Dispose()
+            }
+            try {
+                $Account = $Directory.FindAccount('oaduc-test-acct')
+                $Account.DistinguishedName | Should -Be $Dn
+                $Account.IsDisabled | Should -BeTrue -Because 'a new account without a password is disabled'
+                $Policy = Get-OADUCAccountPasswordPolicy -Directory $Directory -Account $Account
+                $Generated = Set-OADUCAccountPassword -Directory $Directory -Identity $Dn -Generate -ChangePasswordAtLogon
+                $Generated.Password.Length | Should -BeGreaterOrEqual $Policy.MinPasswordLength
+                $Directory.ReadAttributes($Dn)['pwdLastSet'] | Should -Be @('0') -Because 'to change at the next logon'
+                Enable-OADUCAccount -Directory $Directory -Identity $Dn
+                ([int]$Directory.ReadAttributes($Dn)['userAccountControl'][0] -band 0x2) | Should -Be 0
+                Disable-OADUCAccount -Directory $Directory -Identity 'oaduc-test-acct'
+                ([int]$Directory.ReadAttributes($Dn)['userAccountControl'][0] -band 0x2) | Should -Be 2
+                Unlock-OADUCAccount -Directory $Directory -Identity $Dn
+                $Directory.ReadAttributes($Dn)['lockoutTime'] | Should -Be @('0')
+                $Short = [securestring]::new()
+                foreach ($Character in 'Kp7#'.ToCharArray()) { $Short.AppendChar($Character) }
+                Set-OADUCAccountPassword -Directory $Directory -Identity $Dn -NewPassword $Short -ErrorVariable Refused -ErrorAction SilentlyContinue
+                "$Refused" | Should -BeLike '*The password of oaduc-test-account was refused: a value does not meet the rules of the domain*' -Because 'the domain controller checks the policy'
+            } finally {
+                $Connection = New-OADUCDirectoryConnection -Directory $Directory
+                try { [void]$Connection.SendRequest([System.DirectoryServices.Protocols.DeleteRequest]::new($Dn)) } finally { $Connection.Dispose() }
+            }
+        }
     }
 }

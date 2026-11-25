@@ -393,6 +393,46 @@ class OADUCDirectory {
         $this.SaveConfigurationFile($Bytes)
     }
 
+    # An account (a user, a computer) by its distinguished name, its account name (DOMAIN\name,
+    # name@domain too) or its name; an error when the domain has none, or several.
+    [OADUCObject] FindAccount([string]$Identity) {
+        if ([string]::IsNullOrWhiteSpace($Identity)) { throw 'The account is required.' }
+        $Found = @($this.LoadAccounts($Identity.Trim()))
+        if ($Found.Count -eq 1) { return $Found[0] }
+        if ($Found.Count -gt 1) { throw "Several accounts are named '$Identity' in $($this.DomainName): give the distinguished name." }
+        throw "No user or computer '$Identity' in $($this.DomainName)."
+    }
+
+    # Enables or disables an account (a user, a computer), as Enable Account and Disable Account
+    # of Active Directory Users and Computers: ACCOUNTDISABLE of its userAccountControl.
+    [void] SetAccountEnabled([OADUCObject]$Account, [bool]$Enabled) {
+        if ($Account -isnot [OADUCUser] -and $Account -isnot [OADUCComputer]) { throw "$($Account.Name) is not an account: only a user or a computer is enabled or disabled." }
+        $this.AssertWritable()
+        $Account.UserAccountControl = $this.SaveAccountEnabled($Account, $Enabled)
+        $Account.IsDisabled = -not $Enabled
+    }
+
+    # Unlocks a user locked out by its failed logons (lockoutTime), as Unlock account of its
+    # properties.
+    [void] UnlockAccount([OADUCObject]$Account) {
+        if ($Account -isnot [OADUCUser]) { throw "$($Account.Name) is not a user: only a user is unlocked." }
+        $this.AssertWritable()
+        $this.SaveUnlock($Account)
+        $Account.LockoutTime = $null
+    }
+
+    # Resets the password of a user, as Reset Password of Active Directory Users and Computers:
+    # the user must change it at its next logon ($MustChange), and its account is unlocked
+    # ($Unlock). The domain controller checks it against the policy of the account.
+    [void] ResetPassword([OADUCObject]$Account, [securestring]$Password, [bool]$MustChange, [bool]$Unlock) {
+        if ($Account -isnot [OADUCUser]) { throw "$($Account.Name) is not a user: only the password of a user is reset." }
+        if ($null -eq $Password -or $Password.Length -eq 0) { throw 'The new password is required.' }
+        $this.AssertWritable()
+        $this.SavePassword($Account, $Password, $MustChange, $Unlock)
+        $Account.PasswordLastSet = if ($MustChange) { $null } else { [datetime]::UtcNow }
+        if ($Unlock) { $Account.LockoutTime = $null }
+    }
+
     # A change of the directory: refused when it is read only, then asked to the add-ons.
     hidden [void] AssertWritable() {
         if ($this.IsReadOnly) { throw "The directory of $($this.DomainName) is read only ($($this.Source)): nothing is changed." }
@@ -452,6 +492,39 @@ class OADUCDirectory {
             if ($Members.Count) { $Values['member'] = $Members.ToArray() }
         }
         return $Values
+    }
+
+    # The accounts in memory: by DN, account name, user principal name or name.
+    hidden [OADUCObject[]] LoadAccounts([string]$Identity) {
+        $Found = [System.Collections.Generic.List[OADUCObject]]::new()
+        if ($null -eq $this.MemoryObjects) { return $Found.ToArray() }
+        # DOMAIN\name: the name; a DN as it is (its escaped commas hold backslashes).
+        $Name = if ($Identity -match '^\w+=') { $Identity } else { ($Identity -split '\\')[-1] }
+        foreach ($List in $this.MemoryObjects.Values) {
+            foreach ($Object in $List) {
+                if ($Object -isnot [OADUCUser] -and $Object -isnot [OADUCComputer]) { continue }
+                $Names = @($Object.DistinguishedName, $Object.SamAccountName, ($Object.SamAccountName -replace '\$$', ''), $Object.Name)
+                if ($Object -is [OADUCUser]) { $Names += $Object.UserPrincipalName }
+                foreach ($Candidate in $Names) {
+                    if ($Candidate -and [string]::Equals($Candidate, $Name, [System.StringComparison]::OrdinalIgnoreCase)) { $Found.Add($Object); break }
+                }
+            }
+        }
+        # A DN or an account name is one account, a name may be several.
+        $Exact = @($Found | Where-Object { [string]::Equals($_.DistinguishedName, $Name, [System.StringComparison]::OrdinalIgnoreCase) -or [string]::Equals($_.SamAccountName, $Name, [System.StringComparison]::OrdinalIgnoreCase) })
+        if ($Exact.Count -eq 1) { return [OADUCObject[]]$Exact }
+        return $Found.ToArray()
+    }
+
+    # In memory, the changes are made to the objects; the policy of the account is checked as a
+    # domain controller would (Assert-OADUCMemoryPassword).
+    hidden [int] SaveAccountEnabled([OADUCObject]$Account, [bool]$Enabled) {
+        if ($Enabled) { return $Account.UserAccountControl -band -bnot 0x2 }
+        return $Account.UserAccountControl -bor 0x2
+    }
+    hidden [void] SaveUnlock([OADUCObject]$Account) {}
+    hidden [void] SavePassword([OADUCObject]$Account, [securestring]$Password, [bool]$MustChange, [bool]$Unlock) {
+        Assert-OADUCMemoryPassword -Directory $this -Account $Account -Password $Password
     }
 
     hidden [string] LoadDistinguishedNameBySid([string]$Sid) {
@@ -559,6 +632,21 @@ class OADUCLdapDirectory : OADUCDirectory {
     # The objects of a container, read from the domain controller (one level, paged).
     hidden [OADUCObject[]] LoadObjects([string]$ContainerDistinguishedName, [bool]$Advanced) {
         return [OADUCObject[]]@(Read-OADUCContainerObject -Directory $this -Container $ContainerDistinguishedName -Advanced:$Advanced)
+    }
+
+    # The accounts found on the domain controller, and their changes written there (and to the
+    # audit log).
+    hidden [OADUCObject[]] LoadAccounts([string]$Identity) {
+        return [OADUCObject[]]@(Find-OADUCLdapAccount -Directory $this -Identity $Identity)
+    }
+    hidden [int] SaveAccountEnabled([OADUCObject]$Account, [bool]$Enabled) {
+        return Write-OADUCLdapAccountEnabled -Directory $this -Account $Account -Enabled $Enabled
+    }
+    hidden [void] SaveUnlock([OADUCObject]$Account) {
+        Write-OADUCLdapAccountUnlock -Directory $this -Account $Account
+    }
+    hidden [void] SavePassword([OADUCObject]$Account, [securestring]$Password, [bool]$MustChange, [bool]$Unlock) {
+        Write-OADUCLdapAccountPassword -Directory $this -Account $Account -Password $Password -MustChange $MustChange -Unlock $Unlock
     }
 
     hidden [byte[]] LoadConfigurationFile() {

@@ -321,6 +321,10 @@ OADUC audit: InitializeAuditShare by HARDENBOX\Administrator from ADMIN01 on har
 | 1060 | SaveConfiguration |
 | 1062 | InitializeAuditShare |
 | 1064 | PurgeAuditLog |
+| 1101 | EnableAccount |
+| 1102 | DisableAccount |
+| 1103 | UnlockAccount |
+| 1104 | ResetPassword |
 | 2000, 3000 | a warning, an error |
 
 ```powershell

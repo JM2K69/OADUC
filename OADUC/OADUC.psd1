@@ -69,17 +69,19 @@ PowerShellVersion = '7.4'
 # NestedModules = @()
 
 # Functions to export from this module, for best performance, do not use wildcards and do not delete the entry, use an empty array if there are no functions to export.
-FunctionsToExport = 'Find-OADUCObject', 'Get-OADUCAddOnConfiguration', 
-               'Get-OADUCAuditLog', 'Get-OADUCConfiguration', 
-               'Get-OADUCDefaultPasswordPolicy', 'Get-OADUCDirectory', 
-               'Get-OADUCFineGrainedPasswordPolicy', 'Get-OADUCInterfaceLanguage', 
-               'Get-OADUCObject', 'Get-OADUCObjectProperty', 
-               'Get-OADUCResultantPasswordPolicy', 'Import-OADUCAuditLog', 
-               'Import-OADUCDirectory', 'Initialize-OADUCAuditShare', 
-               'Invoke-OADUCAuditRetention', 'New-OADUCPassword', 
-               'Register-OADUCAddOn', 'Register-OADUCEventSource', 
-               'Save-OADUCAddOnConfiguration', 'Show-OADUCAuditLog', 
-               'Show-OADUCUsersAndComputers', 'Start-OADUC', 'Test-OADUCUpdate'
+FunctionsToExport = 'Disable-OADUCAccount', 'Enable-OADUCAccount', 'Find-OADUCObject', 
+               'Get-OADUCAddOnConfiguration', 'Get-OADUCAuditLog', 
+               'Get-OADUCConfiguration', 'Get-OADUCDefaultPasswordPolicy', 
+               'Get-OADUCDirectory', 'Get-OADUCFineGrainedPasswordPolicy', 
+               'Get-OADUCInterfaceLanguage', 'Get-OADUCObject', 
+               'Get-OADUCObjectProperty', 'Get-OADUCResultantPasswordPolicy', 
+               'Import-OADUCAuditLog', 'Import-OADUCDirectory', 
+               'Initialize-OADUCAuditShare', 'Invoke-OADUCAuditRetention', 
+               'New-OADUCPassword', 'Register-OADUCAddOn', 
+               'Register-OADUCEventSource', 'Save-OADUCAddOnConfiguration', 
+               'Set-OADUCAccountPassword', 'Show-OADUCAuditLog', 
+               'Show-OADUCUsersAndComputers', 'Start-OADUC', 'Test-OADUCUpdate', 
+               'Unlock-OADUCAccount'
 
 # Cmdlets to export from this module, for best performance, do not use wildcards and do not delete the entry, use an empty array if there are no cmdlets to export.
 CmdletsToExport = @()

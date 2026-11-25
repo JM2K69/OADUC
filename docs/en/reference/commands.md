@@ -26,6 +26,25 @@ Get-OADUCObject -Directory $Directory -Container "CN=Users,$($Directory.Domain.D
 $Directory.GetContainers() | Get-OADUCObject -Directory $Directory -Type Computer | Format-Table Name, OperatingSystem, IsDisabled
 ```
 
+## The accounts
+
+The actions of Active Directory Users and Computers on an account, written to the domain controller
+the domain is read from, then to the audit log; an add-on may refuse them. `-Identity` is a
+distinguished name, an account name (`DOMAIN\name` too), a user principal name or a name, or the
+objects of `Get-OADUCObject` and `Find-OADUCObject`, piped.
+
+| Command | Does |
+|---|---|
+| [`Disable-OADUCAccount`](commands/disable-oaducaccount.md) `-Identity [-PassThru] [-Directory] [-Server] [-Credential] [-UseSsl] [-WhatIf] [-Confirm]` | disables a user or a computer, as Disable Account |
+| [`Enable-OADUCAccount`](commands/enable-oaducaccount.md) `-Identity [-PassThru] [-Directory] [-Server] [-Credential] [-UseSsl] [-WhatIf] [-Confirm]` | enables a user or a computer, as Enable Account |
+| [`Unlock-OADUCAccount`](commands/unlock-oaducaccount.md) `-Identity [-PassThru] [-Directory] [-Server] [-Credential] [-UseSsl] [-WhatIf] [-Confirm]` | unlocks a user locked out by its failed logons |
+| [`Set-OADUCAccountPassword`](commands/set-oaducaccountpassword.md) `-Identity -NewPassword \| -Generate [-Kind] [-ChangePasswordAtLogon] [-Unlock] [-PassThru] [-Directory] [-Server] [-Credential] [-UseSsl] [-WhatIf] [-Confirm]` | resets the password of a user, as Reset Password: typed, or generated as long as its policy (its PSO) asks and given once; to change at the next logon, the account unlocked |
+
+```powershell
+Disable-OADUCAccount -Directory $Directory -Identity amartin
+Set-OADUCAccountPassword -Directory $Directory -Identity amartin -Generate -ChangePasswordAtLogon -Unlock
+```
+
 ## The passwords
 
 | Command | Does |

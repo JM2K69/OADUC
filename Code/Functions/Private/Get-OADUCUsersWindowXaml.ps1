@@ -143,7 +143,7 @@ $(Get-OADUCWindowResourceXaml)
                         <TextBlock Name='objectEmptyTextBlock' Margin='16' TextWrapping='Wrap' Foreground='{DynamicResource SecondaryTextBrush}'/>
                         <DataGrid Name='objectGrid' IsReadOnly='True' CanUserSortColumns='True' CanUserResizeColumns='True'
                                   GridLinesVisibility='Horizontal' HeadersVisibility='Column' SelectionMode='Extended' RowHeight='28' FontSize='12'>
-                            <!-- The properties of the object selected; the folder of an object found by a search -->
+                            <!-- The properties of the object selected; the folder of an object found by a search; the actions on an account -->
                             <DataGrid.ContextMenu>
                                 <ContextMenu Name='objectContextMenu'>
                                     <MenuItem Name='objectPropertiesMenuItem' Header='Properties'>
@@ -151,6 +151,16 @@ $(Get-OADUCWindowResourceXaml)
                                     </MenuItem>
                                     <MenuItem Name='objectOpenFolderMenuItem' Header='Open the folder'>
                                         <MenuItem.Icon><PathIcon Data='{StaticResource Icon.folder}'/></MenuItem.Icon>
+                                    </MenuItem>
+                                    <Separator Name='objectAccountSeparator'/>
+                                    <MenuItem Name='objectEnableMenuItem' Header='Enable Account'>
+                                        <MenuItem.Icon><PathIcon Data='{StaticResource Icon.person}'/></MenuItem.Icon>
+                                    </MenuItem>
+                                    <MenuItem Name='objectDisableMenuItem' Header='Disable Account'>
+                                        <MenuItem.Icon><PathIcon Data='{StaticResource Icon.lock-closed}'/></MenuItem.Icon>
+                                    </MenuItem>
+                                    <MenuItem Name='objectResetPasswordMenuItem' Header='Reset Password...'>
+                                        <MenuItem.Icon><PathIcon Data='{StaticResource Icon.key}'/></MenuItem.Icon>
                                     </MenuItem>
                                 </ContextMenu>
                             </DataGrid.ContextMenu>

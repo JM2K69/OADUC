@@ -643,6 +643,82 @@ InModuleScope -ModuleName OADUC {
             Should -Invoke Write-OADUCLogEntry -ParameterFilter { $Level -eq 'Error' -and $Source -eq 'Users and Computers' -and $Message -like 'The properties of CN=Alice Martin,*' }
         }
 
+        It 'Disables and enables an account from the menu of the list, its row greyed, the menu showing what the account needs' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            Start-OADUCUsersWindow -Directory $Directory -OnShown {
+                param($Ui)
+                # What the menu of the list shows, as its opening sets it.
+                $ShowMenu = {
+                    & $Ui.UpdateAccountMenu
+                    @(foreach ($Item in 'objectEnableMenuItem', 'objectDisableMenuItem', 'objectResetPasswordMenuItem') { if ($Ui[$Item].IsVisible) { $Item } })
+                }
+                & $Ui.OpenContainer $Paris
+                Wait-ObjectList $Ui
+                $Ui.objectGrid.SelectedItem = @($Ui.objectGrid.ItemsSource | Where-Object Name -EQ 'Alice Martin')[0]
+                & $ShowMenu | Should -Be @('objectDisableMenuItem', 'objectResetPasswordMenuItem')
+                Invoke-Click $Ui.objectDisableMenuItem
+                $Row = $Ui.objectGrid.SelectedItem
+                $Row.Name | Should -Be 'Alice Martin' -Because 'the row drawn again stays selected'
+                $Row.IconBrush | Should -Be '#8A8886' -Because 'a disabled account is greyed'
+                $Ui.objectStatusTextBlock.Text | Should -Be 'Object Alice Martin has been disabled.'
+                $Directory.FindAccount('amartin').IsDisabled | Should -BeTrue
+                & $ShowMenu | Should -Be @('objectEnableMenuItem', 'objectResetPasswordMenuItem')
+                Invoke-Click $Ui.objectEnableMenuItem
+                $Ui.objectGrid.SelectedItem.IconBrush | Should -Not -Be '#8A8886'
+                $Ui.objectStatusTextBlock.Text | Should -Be 'Object Alice Martin has been enabled.'
+
+                & $Ui.OpenContainer 'OU=Groups,OU=Paris,OU=Sites,DC=corp,DC=contoso,DC=com'
+                Wait-ObjectList $Ui
+                $Ui.objectGrid.SelectedItem = @($Ui.objectGrid.ItemsSource)[0]
+                @(& $ShowMenu) | Should -BeNullOrEmpty -Because 'a group has no account'
+                & $Ui.OpenContainer 'OU=Workstations,OU=Paris,OU=Sites,DC=corp,DC=contoso,DC=com'
+                Wait-ObjectList $Ui
+                $Ui.objectGrid.SelectedItem = @($Ui.objectGrid.ItemsSource | Where-Object { $_.Item -is [OADUCComputer] -and -not $_.Item.IsDisabled })[0]
+                & $ShowMenu | Should -Be @('objectDisableMenuItem') -Because 'a computer has no password to reset'
+                $Directory.IsReadOnly = $true
+                @(& $ShowMenu) | Should -BeNullOrEmpty -Because 'nothing is changed in a directory read only'
+            }
+        }
+
+        It 'Resets a password: the policy of the user said, the passwords checked, a refusal said, a password generated' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            Start-OADUCUsersWindow -Directory $Directory -OnShown {
+                param($Ui)
+                & $Ui.OpenContainer 'OU=Admin Accounts,OU=Tier 0,DC=corp,DC=contoso,DC=com'
+                Wait-ObjectList $Ui
+                & $Ui.ShowResetPassword @($Ui.objectGrid.ItemsSource)[0]
+                $Reset = $Ui.Console.ResetPasswordWindow
+                $Reset.Title | Should -Be 'Reset Password: Alice Martin (T0)'
+                $Reset.Owner | Should -Be $Ui.Window
+                $Dialog = $Reset.Tag.Ui
+                $Dialog.resetPolicyTextBlock.Text | Should -BeLike 'The policy of this account (PSO - Tier 0 Admins) asks 20 characters at least. Three of *'
+                $Dialog.resetLockoutTextBlock.Text | Should -Be 'Account lockout status on this domain controller: Unlocked'
+                $Dialog.resetMustChangeCheckBox.IsChecked | Should -BeTrue
+                $Dialog.resetUnlockCheckBox.Content | Should -Be "Unlock the user's account"
+                Invoke-Click $Dialog.resetOkButton
+                $Dialog.resetErrorTextBlock.Text | Should -Be 'Type the new password, or generate one.'
+                $Dialog.resetPasswordTextBox.Text = 'Kp7#Wq2@xyzQ'
+                $Dialog.resetConfirmTextBox.Text = 'Kp7#Wq2@xyzq'
+                Invoke-Click $Dialog.resetOkButton
+                $Dialog.resetErrorTextBlock.Text | Should -Be 'The passwords do not match.'
+                $Dialog.resetConfirmTextBox.Text = 'Kp7#Wq2@xyzQ'
+                Invoke-Click $Dialog.resetOkButton
+                $Dialog.resetErrorTextBlock.Text | Should -BeLike "*policy 'PSO - Tier 0 Admins' of the account asks 20 characters at least*"
+                $Ui.Console.ResetPasswordWindow | Should -Not -BeNullOrEmpty -Because 'a refusal keeps the window open'
+                $Dialog.resetPasswordTextBox.RevealPassword | Should -BeFalse
+                Invoke-Click $Dialog.resetGenerateButton
+                $Dialog.resetPasswordTextBox.Text.Length | Should -BeGreaterOrEqual 20
+                $Dialog.resetConfirmTextBox.Text | Should -BeExactly $Dialog.resetPasswordTextBox.Text
+                $Dialog.resetPasswordTextBox.RevealPassword | Should -BeTrue -Because 'a password generated is shown, once'
+                $Dialog.resetCopyButton.IsEnabled | Should -BeTrue
+                Invoke-Click $Dialog.resetOkButton
+                Invoke-UiLoop -Until { -not $Ui.Console.ResetPasswordWindow }
+                $Ui.Console.ResetPasswordWindow | Should -BeNullOrEmpty
+                $Ui.objectStatusTextBlock.Text | Should -Be 'The password for Alice Martin (T0) has been changed.'
+                $Directory.FindAccount('adm-t0-amartin').PasswordLastSet | Should -BeNullOrEmpty -Because 'the user must change it at its next logon'
+            }
+        }
+
         It 'Says why a search cannot be made' {
             $Directory = [OADUCLdapDirectory]::new('corp.contoso.com', 'DC=corp,DC=contoso,DC=com', 'dc1.corp.contoso.com', 'Samba AD')
             Mock Read-OADUCContainerObject { }

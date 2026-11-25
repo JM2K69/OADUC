@@ -130,6 +130,16 @@ New-OADUCPassword -Directory $domain -Identity 'adm-t0-amartin'
 Get-OADUCResultantPasswordPolicy -Directory $domain -Identity 'adm-t0-amartin'
 ```
 
+The actions on an account change the domain: `Disable-OADUCAccount`, `Enable-OADUCAccount`,
+`Unlock-OADUCAccount`, `Set-OADUCAccountPassword` (typed, or `-Generate`: given once). Each one
+supports `-WhatIf`, and goes to the [audit log](../features/audit-log.md). In the console, they are
+in the menu of the list (right-click an account).
+
+```powershell
+Disable-OADUCAccount -Directory $domain -Identity amartin -WhatIf
+Set-OADUCAccountPassword -Directory $domain -Identity amartin -Generate -ChangePasswordAtLogon
+```
+
 Each object says what it is (`ObjectClass`) and what the list needs: a user its account
 (`SamAccountName`, `UserPrincipalName`), whether it is disabled or locked out (`IsDisabled`,
 `LockoutTime`), its last logon (`LastLogon`, up to two weeks behind); a group its scope and type
