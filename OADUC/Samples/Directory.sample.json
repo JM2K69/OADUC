@@ -8,6 +8,7 @@
         "minPasswordAgeDays": 1, "maxPasswordAgeDays": 90,
         "lockoutThreshold": 10, "lockoutDurationMinutes": 30, "lockoutObservationWindowMinutes": 30
     },
+    "lapsSchema": [ "Windows", "Legacy" ],
     "passwordPolicies": [
         {
             "name": "PSO - Tier 0 Admins", "id": "6c1d8e2a-4f3b-4a5c-9d7e-0b1a2c3d4e01", "precedence": 10,
@@ -209,7 +210,8 @@
                             "dnsHostName": "fs01.corp.contoso.com",
                             "operatingSystem": "Windows Server 2022 Standard",
                             "operatingSystemVersion": "10.0 (20348)",
-                            "description": "File server of Paris"
+                            "description": "File server of Paris",
+                            "laps": { "account": "Administrator", "updated": "2026-11-20T03:12:44Z", "expiration": "2026-12-20T03:12:44Z", "encrypted": true, "history": 3 }
                         }
                     ]
                 },
@@ -252,7 +254,8 @@
                                     "rid": 1321,
                                     "dnsHostName": "par-ws-001.corp.contoso.com",
                                     "operatingSystem": "Windows 11 Enterprise",
-                                    "operatingSystemVersion": "10.0 (26100)"
+                                    "operatingSystemVersion": "10.0 (26100)",
+                                    "laps": { "account": "Administrator", "password": "Tq4#wR8!kM2@vZ6x", "updated": "2026-11-18T07:45:10Z", "expiration": "2026-12-18T07:45:10Z" }
                                 },
                                 {
                                     "class": "computer",
@@ -263,6 +266,7 @@
                                     "operatingSystem": "Windows 11 Enterprise",
                                     "operatingSystemVersion": "10.0 (26100)",
                                     "disabled": true,
+                                    "laps": { "kind": "Legacy", "password": "Hn7$pB3%cX9&", "expiration": "2026-10-02T21:30:00Z" },
                                     "description": "Broken screen"
                                 }
                             ]

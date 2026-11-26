@@ -24,6 +24,7 @@ tourne.
 | `OADUC.GroupMember.tests.ps1` | les membres des groupes : les étendues, un groupe pas dans lui-même, le groupe principal gardé, en mémoire, en LDAP et par les commandes |
 | `OADUC.Gui.tests.ps1` | les vraies fenêtres (`-OnShown`) : le lanceur (ses tuiles, une console dans un processus à elle, **À propos**, le thème de chaque fenêtre et d'un autre processus, la boucle de chaque fenêtre, sa langue), la console des utilisateurs et des ordinateurs (l'arborescence, la liste, la recherche, les propriétés, les menus d'un clic droit, Nouveau, Réinitialiser le mot de passe, Paramètres de mot de passe résultants, Déplacer, Supprimer, Renommer, Ajouter à un groupe, les membres dans les propriétés, un annuaire en lecture seule), la console des paramètres de mot de passe (les PSO, leur menu, la fenêtre d'un PSO, Supprimer, les paramètres résultants d'un compte), la fenêtre du journal d'audit, une erreur qu'aucun gestionnaire n'a traitée, les opérations en arrière-plan |
 | `OADUC.Ldap.tests.ps1` | `smb.conf` et `krb5.conf`, la plateforme, l'annuaire lu en LDAP (à partir d'entrées, sans serveur : l'arbre des conteneurs, leur sorte, ce que le compte peut y créer), l'émulateur PDC, le service d'annuaire, les commandes du système, les erreurs LDAP ; et face à un contrôleur de domaine, ses modifications dans `OU=OADUC Tests` |
+| `OADUC.Laps.tests.ps1` | LAPS : le type et l'expiration d'un ordinateur, le JSON de Windows LAPS, les mots de passe de chaque type en mémoire et en LDAP (simulé), le journal d'audit des lectures et des expirations (jamais le mot de passe), les commandes |
 | `OADUC.Localization.tests.ps1` | les textes de l'interface : chaque texte du code et du XAML traduit dans chaque fichier de `Resources/Strings`, avec les mêmes valeurs, les fenêtres lues une fois traduites ; la langue choisie |
 | `OADUC.Log.tests.ps1` | le journal technique (`Log.Level`, un fichier par jour, sa rétention, une commande qui échoue), le journal du système (les identifiants d'événement, `logger` sous Linux, `Log.SystemLog` désactivé), la rétention du journal d'audit |
 | `OADUC.NewObject.tests.ps1` | les objets de Nouveau : leurs noms et noms d'ouverture de session, un nom ou un compte en double refusé, un utilisateur supprimé de nouveau quand son mot de passe est refusé, la protection contre la suppression accidentelle d'une unité d'organisation |
@@ -68,7 +69,9 @@ administrateur du domaine : sous Windows l'identité de la session, sous Linux u
 Ils n'écrivent que sous l'unité d'organisation `OADUC Tests` du domaine (jamais un objet du
 Tier 0) : chaque test y crée une unité d'organisation à lui, et la supprime une fois fini. Un PSO,
 `oaduc-test-pso`, est créé dans le Password Settings Container, appliqué seulement à des comptes de
-cette unité d'organisation, et supprimé à la fin.
+cette unité d'organisation, et supprimé à la fin. Un ordinateur de cette unité d'organisation reçoit
+un mot de passe Windows LAPS écrit comme un client LAPS l'écrit (quand le schéma a Windows LAPS), lu
+et expiré par OADUC.
 
 ```powershell
 $env:OADUC_TEST_LDAP_SERVER = 'dc.contoso.com'      # Windows : l'identité de la session

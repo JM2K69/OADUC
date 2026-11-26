@@ -649,6 +649,62 @@ InModuleScope -ModuleName OADUC {
             }
         }
 
+        It 'Reads the Windows LAPS password of a computer of the test OU, and sets when it expires' {
+            # A computer of its own below OU=OADUC Tests, its password written as a Windows LAPS
+            # client writes it (generated, never shown), read and expired by OADUC, deleted at the
+            # end. Skipped when the schema of the domain has no Windows LAPS.
+            $Read = Get-OADUCDirectory -Server $env:OADUC_TEST_LDAP_SERVER
+            if ($Read.GetLapsSchema() -notcontains 'Windows') { Set-ItResult -Skipped -Because 'the schema of the domain has no Windows LAPS'; return }
+            $Tests = "OU=OADUC Tests,$($Read.Domain.DistinguishedName)"
+            $Connection = New-OADUCDirectoryConnection -Directory $Read
+            try {
+                if (-not (Invoke-OADUCLdapSearch -Connection $Connection -SearchBase $Tests -Scope Base -Attribute 'ou' -AllowMissing)) {
+                    [void]$Connection.SendRequest([System.DirectoryServices.Protocols.AddRequest]::new($Tests, 'organizationalUnit'))
+                }
+            } finally {
+                $Connection.Dispose()
+            }
+            $Unit = "OU=oaduc-test-laps,$Tests"
+            $Dn = "CN=OADUCTESTLAPS,$Unit"
+            try {
+                $null = New-OADUCOrganizationalUnit -Directory $Read -Path $Tests -Name 'oaduc-test-laps' -ProtectedFromAccidentalDeletion $false
+                $null = New-OADUCComputer -Directory $Read -Path $Unit -Name 'OADUCTESTLAPS'
+                $Password = New-OADUCPassword -Length 20
+                $Updated = [datetime]::UtcNow.AddMinutes(-5)
+                $Expires = [datetime]::UtcNow.AddDays(30)
+                $Json = ConvertTo-Json -Compress -InputObject ([ordered]@{ n = 'Administrator'; t = $Updated.ToFileTimeUtc().ToString('x'); p = $Password })
+                $Connection = New-OADUCDirectoryConnection -Directory $Read
+                try {
+                    Invoke-OADUCLdapModify -Connection $Connection -DistinguishedName $Dn -Replace ([ordered]@{ 'msLAPS-Password' = $Json; 'msLAPS-PasswordExpirationTime' = $Expires.ToFileTimeUtc().ToString([cultureinfo]::InvariantCulture) })
+                } finally {
+                    $Connection.Dispose()
+                }
+                $Computer = @(Get-OADUCObject -Directory $Read -Container $Unit -Type Computer)[0]
+                $Computer.LapsKind | Should -Be 'Windows' -Because 'the expirations are read with the computers'
+                [Math]::Abs(($Computer.LapsExpirationTime - $Expires).TotalSeconds) | Should -BeLessThan 1
+                $Laps = Get-OADUCLapsPassword -Directory $Read -Identity $Dn -AsPlainText
+                $Laps.Source | Should -Be 'WindowsLaps'
+                $Laps.Account | Should -Be 'Administrator'
+                $Laps.Password -ceq $Password | Should -BeTrue -Because 'the password the client wrote'
+                [Math]::Abs(($Laps.PasswordUpdateTime - $Updated).TotalSeconds) | Should -BeLessThan 1
+                $When = [datetime]::UtcNow.AddMinutes(-1)
+                Set-OADUCLapsPasswordExpiration -Directory $Read -Identity $Dn -WhenEffective $When
+                $Again = Get-OADUCLapsPassword -Directory (Get-OADUCDirectory -Server $env:OADUC_TEST_LDAP_SERVER) -Identity $Dn
+                [Math]::Abs(($Again.ExpirationTime - $When).TotalSeconds) | Should -BeLessThan 1 -Because 'read again from the domain controller'
+            } finally {
+                $Connection = New-OADUCDirectoryConnection -Directory $Read
+                try {
+                    if (Invoke-OADUCLdapSearch -Connection $Connection -SearchBase $Unit -Scope Base -Attribute 'ou' -AllowMissing) {
+                        $Request = [System.DirectoryServices.Protocols.DeleteRequest]::new($Unit)
+                        [void]$Request.Controls.Add([System.DirectoryServices.Protocols.TreeDeleteControl]::new())
+                        [void]$Connection.SendRequest($Request)
+                    }
+                } finally {
+                    $Connection.Dispose()
+                }
+            }
+        }
+
         It 'Changes an account of the test OU: its password reset as its policy asks, enabled, disabled, unlocked' {
             # An account of its own in OU=OADUC Tests (never Tier 0), made by LDAP and deleted after.
             $Unit = "OU=OADUC Tests,$($Directory.Domain.DistinguishedName)"

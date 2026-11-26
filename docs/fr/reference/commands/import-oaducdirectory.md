@@ -31,7 +31,10 @@ surname, mail, disabled, locked, passwordNeverExpires, memberOf;
 group: samAccountName, scope (Global, DomainLocal, Universal),
 security (true by default), builtin, mail, managedBy, memberOf;
 computer: samAccountName, dnsHostName, operatingSystem,
-operatingSystemVersion, disabled, domainController, memberOf;
+operatingSystemVersion, disabled, domainController, memberOf,
+laps: { kind (Windows, the default, or Legacy), account,
+password, updated, expiration (ISO 8601 times), encrypted,
+history (the number of passwords kept) };
 contact: displayName, givenName, surname, mail, memberOf } ]
 passwordPolicy       the password policy of the domain: { minPasswordLength,
 passwordHistoryCount, complexityEnabled,
@@ -42,6 +45,7 @@ passwordPolicies     the fine-grained password policies (PSO): [ { name (require
 precedence (required), id, the settings of passwordPolicy,
 description, protectedFromAccidentalDeletion, appliesTo (account
 names or distinguished names of users and groups) } ]
+lapsSchema           the LAPS the schema has: [ Windows, Legacy ]; none by default
 
 A sample is shipped with the module: Samples/Directory.sample.json.
 

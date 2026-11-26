@@ -115,6 +115,13 @@ class OADUCComputer : OADUCObject {
     [Nullable[datetime]]$LastLogon
     [int]$PrimaryGroupId
     [string[]]$MemberOf = @()
+    # Its LAPS password: Windows (msLAPS-PasswordExpirationTime) or Legacy (ms-Mcs-AdmPwdExpirationTime),
+    # empty without LAPS; when it expires (the computer sets a new one then). Not confidential: the
+    # password itself is read apart (ReadLapsPassword).
+    [string]$LapsKind
+    [Nullable[datetime]]$LapsExpirationTime
+    # In memory: its LAPS password (Account, Password, Updated, Encrypted) of the JSON description
+    hidden [hashtable]$LapsData
 }
 
 enum OADUCGroupScope {
@@ -286,6 +293,36 @@ class OADUCDirectory {
     hidden [object]$PasswordPolicyStore
     # In memory: the password policy and the PSOs of the JSON description (Import-OADUCDirectory)
     hidden [hashtable]$PasswordPolicyData
+    # The LAPS of the schema of the domain (Windows, Legacy), read once (GetLapsSchema); in memory,
+    # those of the JSON description
+    hidden [string[]]$LapsSchema
+
+    # The LAPS the schema of the domain has: Windows (msLAPS-*), Legacy (ms-Mcs-AdmPwd); none when
+    # it was not extended.
+    [string[]] GetLapsSchema() {
+        if ($null -eq $this.LapsSchema) { $this.LapsSchema = [string[]]@($this.LoadLapsSchema()) }
+        return $this.LapsSchema
+    }
+
+    # The LAPS password of a computer (Windows LAPS, encrypted or not, else legacy LAPS): an error
+    # when it has none the account may read. A read that gives a password goes to the audit log.
+    [OADUCLapsPassword] ReadLapsPassword([OADUCObject]$Computer) {
+        if ($Computer -isnot [OADUCComputer]) { throw "$($Computer.Name) is not a computer: only a computer has a LAPS password." }
+        return $this.LoadLapsPassword([OADUCComputer]$Computer)
+    }
+
+    # When the LAPS password of a computer expires: the computer sets a new one at its next
+    # processing cycle once it is past ($When: now to have a new one at once). The expiration of
+    # the LAPS the computer has (Windows, Legacy) is changed. The time written.
+    [datetime] SetLapsExpiration([OADUCObject]$Computer, [datetime]$When) {
+        if ($Computer -isnot [OADUCComputer]) { throw "$($Computer.Name) is not a computer: only a computer has a LAPS password." }
+        if (-not $Computer.LapsKind) { throw "$($Computer.Name) has no LAPS password: no expiration time is set on it." }
+        $this.AssertWritable()
+        $Utc = $When.ToUniversalTime()
+        $this.SaveLapsExpiration([OADUCComputer]$Computer, $Utc)
+        $Computer.LapsExpirationTime = $Utc
+        return $Utc
+    }
 
     # The containers of the advanced view (CN=System and what is in it, LostAndFound...), added
     # to the tree, flagged advanced: read once, the first time the advanced view is shown. In
@@ -701,6 +738,11 @@ class OADUCDirectory {
         return @(Set-OADUCMemoryGroupMember -Directory $this -Group $Group -Member $Member -Change $Change)
     }
     hidden [bool] LoadProtection([object]$Item) { return [bool]$Item.IsProtected }
+    hidden [string[]] LoadLapsSchema() { return [string[]]@() }
+    hidden [OADUCLapsPassword] LoadLapsPassword([OADUCComputer]$Computer) {
+        return Read-OADUCMemoryLapsPassword -Directory $this -Computer $Computer
+    }
+    hidden [void] SaveLapsExpiration([OADUCComputer]$Computer, [datetime]$When) {}
 
     hidden [string] LoadDistinguishedNameBySid([string]$Sid) {
         if ($null -eq $this.MemoryObjects) { return $null }
@@ -846,6 +888,15 @@ class OADUCLdapDirectory : OADUCDirectory {
     }
     hidden [bool] LoadProtection([object]$Item) {
         return Test-OADUCLdapDeletionProtection -Directory $this -DistinguishedName $Item.DistinguishedName
+    }
+    hidden [string[]] LoadLapsSchema() {
+        return [string[]]@(Read-OADUCLdapLapsSchema -Directory $this)
+    }
+    hidden [OADUCLapsPassword] LoadLapsPassword([OADUCComputer]$Computer) {
+        return Read-OADUCLdapLapsPassword -Directory $this -Computer $Computer
+    }
+    hidden [void] SaveLapsExpiration([OADUCComputer]$Computer, [datetime]$When) {
+        Write-OADUCLdapLapsExpiration -Directory $this -Computer $Computer -When $When
     }
 
     hidden [byte[]] LoadConfigurationFile() {

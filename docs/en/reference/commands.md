@@ -150,6 +150,24 @@ Set-OADUCFineGrainedPasswordPolicy -Directory $Directory -Name 'PSO - Tier 1 Adm
 Add-OADUCFineGrainedPasswordPolicySubject -Directory $Directory -Name 'PSO - Tier 1 Admins' -Subject 'adm-t1-bdurand'
 ```
 
+## LAPS
+
+The password of the local administrator of the computers, as LAPS keeps it in the directory:
+Windows LAPS (`msLAPS-Password`, encrypted in `msLAPS-EncryptedPassword`) and legacy Microsoft LAPS
+(`ms-Mcs-AdmPwd`). The passwords are confidential attributes: only the accounts given the right read
+them, and each read that gives a password goes to the audit log, never the password. The expiration
+of a computer is read with it (`LapsKind`, `LapsExpirationTime` of `Get-OADUCObject`).
+
+| Command | Does |
+|---|---|
+| [`Get-OADUCLapsPassword`](commands/get-oaduclapspassword.md) `-Identity [-AsPlainText]` `[-Directory] [-Server] [-Credential] [-UseSsl]` | the LAPS password of computers: its account, when it was set, when it expires, the password as a SecureString (a text with `-AsPlainText`); an encrypted one is given without its password for now |
+| [`Set-OADUCLapsPasswordExpiration`](commands/set-oaduclapspasswordexpiration.md) `-Identity [-WhenEffective] [-PassThru]` `[-Directory] [-Server] [-Credential] [-UseSsl]` `[-WhatIf] [-Confirm]` | when the LAPS password of computers expires: now by default, so that the computer sets a new one at its next processing cycle |
+
+```powershell
+Get-OADUCLapsPassword -Directory $Directory -Identity PAR-WS-001 -AsPlainText
+Set-OADUCLapsPasswordExpiration -Directory $Directory -Identity PAR-WS-001
+```
+
 ## The configuration
 
 | Command | Does |

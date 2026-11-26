@@ -55,6 +55,7 @@ from the console or its commands:
 | `SetDeletionProtection` | Protection from accidental deletion changed | Delete of an object protected; `Set-OADUCObject` |
 | `AddGroupMember`, `RemoveGroupMember` | Members added to a group, Members removed from a group | Add to a group, Members, Member Of; `Add-OADUCGroupMember`, `Remove-OADUCGroupMember` |
 | `NewPasswordPolicy`, `SetPasswordPolicy`, `RemovePasswordPolicy` | Password policy created, Password policy changed, Password policy deleted | the fine-grained password policies (PSO): `New-`, `Set-`, `Remove-OADUCFineGrainedPasswordPolicy`, `Add-`, `Remove-OADUCFineGrainedPasswordPolicySubject`; what changed, the subjects added and removed |
+| `ReadLapsPassword`, `SetLapsPasswordExpiration` | LAPS password read, LAPS password expiration changed | `Get-OADUCLapsPassword` (a read that gives a password, never the password), `Set-OADUCLapsPasswordExpiration` |
 
 ## Where the log is { #where-the-log-is }
 
@@ -347,6 +348,8 @@ OADUC audit: InitializeAuditShare by HARDENBOX\Administrator from ADMIN01 on har
 | 1124 | SetDeletionProtection |
 | 1131 | AddGroupMember |
 | 1132 | RemoveGroupMember |
+| 1141 | ReadLapsPassword |
+| 1142 | SetLapsPasswordExpiration |
 | 2000, 3000 | a warning, an error |
 
 ```powershell

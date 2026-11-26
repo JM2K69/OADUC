@@ -55,6 +55,7 @@ depuis la console ou ses commandes :
 | `SetDeletionProtection` | Protection contre la suppression accidentelle modifiée | Supprimer un objet protégé ; `Set-OADUCObject` |
 | `AddGroupMember`, `RemoveGroupMember` | Membres ajoutés à un groupe, Membres retirés d'un groupe | Ajouter à un groupe, Membres, Membre de ; `Add-OADUCGroupMember`, `Remove-OADUCGroupMember` |
 | `NewPasswordPolicy`, `SetPasswordPolicy`, `RemovePasswordPolicy` | Stratégie de mot de passe créée, Stratégie de mot de passe modifiée, Stratégie de mot de passe supprimée | les stratégies de mot de passe affinées (PSO) : `New-`, `Set-`, `Remove-OADUCFineGrainedPasswordPolicy`, `Add-`, `Remove-OADUCFineGrainedPasswordPolicySubject` ; ce qui a changé, les sujets ajoutés et retirés |
+| `ReadLapsPassword`, `SetLapsPasswordExpiration` | Mot de passe LAPS lu, Expiration du mot de passe LAPS modifiée | `Get-OADUCLapsPassword` (une lecture qui donne un mot de passe, jamais le mot de passe), `Set-OADUCLapsPasswordExpiration` |
 
 ## Où est le journal { #ou-est-le-journal }
 
@@ -355,6 +356,8 @@ OADUC audit: InitializeAuditShare by HARDENBOX\Administrator from ADMIN01 on har
 | 1124 | SetDeletionProtection |
 | 1131 | AddGroupMember |
 | 1132 | RemoveGroupMember |
+| 1141 | ReadLapsPassword |
+| 1142 | SetLapsPasswordExpiration |
 | 2000, 3000 | un avertissement, une erreur |
 
 ```powershell

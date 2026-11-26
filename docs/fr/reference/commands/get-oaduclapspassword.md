@@ -1,0 +1,96 @@
+# Get-OADUCLapsPassword
+
+The LAPS password of computers: the password of their local administrator, as LAPS keeps it.
+
+_L'aide de la commande, telle que `Get-Help Get-OADUCLapsPassword -Full` la donne (en anglais)._
+
+## Syntaxe
+
+```powershell
+Get-OADUCLapsPassword [-Identity] <string> [-AsPlainText] [-Server <string>] [-Credential <pscredential>] [-UseSsl] [<CommonParameters>]
+Get-OADUCLapsPassword [-Identity] <string> -Directory <OADUCDirectory> [-AsPlainText] [<CommonParameters>]
+```
+
+## Description
+
+As the LAPS tab of Active Directory Users and Computers and Get-LapsADPassword: the password Windows LAPS keeps in the computer object (msLAPS-Password: its account, the time it was set, the password; msLAPS-EncryptedPassword when it is encrypted), else the one of legacy Microsoft LAPS (ms-Mcs-AdmPwd), and when it expires. Windows and Samba AD domains, read over LDAP from Windows and Linux.
+
+The passwords are confidential attributes: only the accounts given the right read them (by default, the administrators of the domain). A computer without a password the account may read is an error that says why. The password is a SecureString, its text with -AsPlainText. Each read that gives a password goes to the audit log (ReadLapsPassword), never the password.
+
+An encrypted password (msLAPS-EncryptedPassword, DPAPI-NG) is given without its password: OADUC does not decrypt it yet.
+
+## Paramètres
+
+### -Identity
+
+The computers: their distinguished name, account name (PC01$) or name; the objects of Get-OADUCObject and Find-OADUCObject, piped.
+
+| Type | Obligatoire | Position | Valeur par défaut | Accepte le pipeline |
+|---|---|---|---|---|
+| `String` | Oui | 1 | Aucune | Oui |
+
+### -AsPlainText
+
+The password as a text, not a SecureString.
+
+| Type | Obligatoire | Position | Valeur par défaut | Accepte le pipeline |
+|---|---|---|---|---|
+| `SwitchParameter` | Non | Nommé | Aucune | Non |
+
+### -Directory
+
+The domain (Get-OADUCDirectory, Import-OADUCDirectory), already read.
+
+| Type | Obligatoire | Position | Valeur par défaut | Accepte le pipeline |
+|---|---|---|---|---|
+| `OADUCDirectory` | Oui | Nommé | Aucune | Non |
+
+### -Server
+
+Domain controller to read the domain from: its DNS name. By default, the domain of the computer.
+
+| Type | Obligatoire | Position | Valeur par défaut | Accepte le pipeline |
+|---|---|---|---|---|
+| `String` | Non | Nommé | Aucune | Non |
+
+### -Credential
+
+Account to read the domain with, instead of the current identity (Kerberos).
+
+| Type | Obligatoire | Position | Valeur par défaut | Accepte le pipeline |
+|---|---|---|---|---|
+| `PSCredential` | Non | Nommé | Aucune | Non |
+
+### -UseSsl
+
+LDAPS (port 636): the certificate of the server must be trusted by the system.
+
+| Type | Obligatoire | Position | Valeur par défaut | Accepte le pipeline |
+|---|---|---|---|---|
+| `SwitchParameter` | Non | Nommé | Aucune | Non |
+
+## Exemples
+
+### Exemple 1
+
+```powershell
+Get-OADUCLapsPassword -Identity PAR-WS-001 -AsPlainText
+```
+
+### Exemple 2
+
+```powershell
+# Linux, Samba AD: a Kerberos ticket first
+kinit administrator@HARDENBOX.LABO
+Get-OADUCObject -Server dc.hardenbox.labo -Container 'OU=Workstations,DC=hardenbox,DC=labo' -Type Computer |
+    Where-Object LapsKind | Get-OADUCLapsPassword -Server dc.hardenbox.labo | Format-Table ComputerName, Account, ExpirationTime, Source
+```
+
+## Sorties
+
+- `OADUC.LapsPassword`
+
+## Voir aussi
+
+- [Set-OADUCLapsPasswordExpiration](set-oaduclapspasswordexpiration.md)
+- [Toutes les commandes](../commands.md)

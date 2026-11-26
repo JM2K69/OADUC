@@ -12,7 +12,9 @@ $script:OADUCObjectAttribute = @(
     'name', 'objectClass', 'description', 'objectGUID', 'objectSid', 'whenCreated', 'whenChanged', 'showInAdvancedViewOnly',
     'sAMAccountName', 'userPrincipalName', 'displayName', 'givenName', 'sn', 'mail', 'userAccountControl', 'lockoutTime',
     'lastLogonTimestamp', 'pwdLastSet', 'accountExpires', 'primaryGroupID', 'memberOf', 'groupType', 'managedBy',
-    'dNSHostName', 'operatingSystem', 'operatingSystemVersion'
+    'dNSHostName', 'operatingSystem', 'operatingSystemVersion',
+    # The expiration of the LAPS password of a computer (not confidential; none without LAPS)
+    'msLAPS-PasswordExpirationTime', 'ms-Mcs-AdmPwdExpirationTime'
 )
 
 # The filter of the objects of a container: not the classes the tree shows, not those of the
@@ -112,6 +114,7 @@ function ConvertTo-OADUCDirectoryObject {
         $object.LastLogon = ConvertFrom-OADUCFileTime (& $text 'lastLogonTimestamp')
         $object.PrimaryGroupId = & $number 'primaryGroupID'
         $object.MemberOf = $memberOf
+        Set-OADUCComputerLapsExpiration -Computer $object -Windows (& $text 'msLAPS-PasswordExpirationTime') -Legacy (& $text 'ms-Mcs-AdmPwdExpirationTime')
     } elseif ($object -is [OADUCGroup]) {
         $object.SamAccountName = & $text 'sAMAccountName'
         $object.SetGroupType((& $number 'groupType'))

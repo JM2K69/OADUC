@@ -24,7 +24,10 @@ function Import-OADUCDirectory {
                                  group: samAccountName, scope (Global, DomainLocal, Universal),
                                  security (true by default), builtin, mail, managedBy, memberOf;
                                  computer: samAccountName, dnsHostName, operatingSystem,
-                                 operatingSystemVersion, disabled, domainController, memberOf;
+                                 operatingSystemVersion, disabled, domainController, memberOf,
+                                 laps: { kind (Windows, the default, or Legacy), account,
+                                 password, updated, expiration (ISO 8601 times), encrypted,
+                                 history (the number of passwords kept) };
                                  contact: displayName, givenName, surname, mail, memberOf } ]
             passwordPolicy       the password policy of the domain: { minPasswordLength,
                                  passwordHistoryCount, complexityEnabled,
@@ -35,6 +38,7 @@ function Import-OADUCDirectory {
                                  precedence (required), id, the settings of passwordPolicy,
                                  description, protectedFromAccidentalDeletion, appliesTo (account
                                  names or distinguished names of users and groups) } ]
+            lapsSchema           the LAPS the schema has: [ Windows, Legacy ]; none by default
 
         A sample is shipped with the module: Samples/Directory.sample.json.
     .PARAMETER Path
@@ -103,6 +107,18 @@ function Import-OADUCDirectory {
                 $object.IsDisabled = [bool]$entry.disabled
                 $object.IsDomainController = [bool]$entry.domainController
                 $object.PrimaryGroupId = if ($entry.domainController) { 516 } else { 515 }
+                # Its LAPS password, kept in memory as a domain controller keeps it.
+                if ($entry.laps) {
+                    $laps = $entry.laps
+                    $kind = if ($laps.kind) { "$($laps.kind)" } else { 'Windows' }
+                    if ($kind -notin 'Windows', 'Legacy') { throw "'$Path': the LAPS of the computer '$($entry.name)' is of kind ${kind}: Windows or Legacy." }
+                    $object.LapsKind = $kind
+                    $object.LapsExpirationTime = if ($laps.expiration) { ([datetime]$laps.expiration).ToUniversalTime() }
+                    $object.LapsData = @{
+                        Account = "$($laps.account)"; Password = "$($laps.password)"; Encrypted = [bool]$laps.encrypted; History = [int]$laps.history
+                        Updated = if ($laps.updated) { ([datetime]$laps.updated).ToUniversalTime() }
+                    }
+                }
             } elseif ($object -is [OADUCGroup]) {
                 $scope = if ($entry.scope) { "$($entry.scope)" } else { 'Global' }
                 $type = switch ($scope) {
@@ -150,5 +166,7 @@ function Import-OADUCDirectory {
     if ($data.passwordPolicy -or $data.passwordPolicies) {
         $directory.PasswordPolicyData = @{ Domain = $data.passwordPolicy; Policies = @($data.passwordPolicies) }
     }
+    $directory.LapsSchema = [string[]]@($data.lapsSchema | Where-Object { $_ } | ForEach-Object { "$_" })
+    foreach ($kind in $directory.LapsSchema) { if ($kind -notin 'Windows', 'Legacy') { throw "'$Path': the LAPS of the schema is of kind ${kind}: Windows or Legacy." } }
     $directory
 }

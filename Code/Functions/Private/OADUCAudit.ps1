@@ -31,6 +31,7 @@ $script:OADUCAuditActionText = [ordered]@{
     RenameObject = 'Object renamed'; MoveObject = 'Object moved'; RemoveObject = 'Object deleted'; SetDeletionProtection = 'Protection from accidental deletion changed'
     AddGroupMember = 'Members added to a group'; RemoveGroupMember = 'Members removed from a group'
     NewPasswordPolicy = 'Password policy created'; SetPasswordPolicy = 'Password policy changed'; RemovePasswordPolicy = 'Password policy deleted'
+    ReadLapsPassword = 'LAPS password read'; SetLapsPasswordExpiration = 'LAPS password expiration changed'
 }
 
 # What an action is, in the language of the interface; the action itself when unknown.

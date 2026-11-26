@@ -153,6 +153,25 @@ Set-OADUCFineGrainedPasswordPolicy -Directory $Directory -Name 'PSO - Tier 1 Adm
 Add-OADUCFineGrainedPasswordPolicySubject -Directory $Directory -Name 'PSO - Tier 1 Admins' -Subject 'adm-t1-bdurand'
 ```
 
+## LAPS
+
+Le mot de passe de l'administrateur local des ordinateurs, tel que LAPS le garde dans l'annuaire :
+Windows LAPS (`msLAPS-Password`, chiffré dans `msLAPS-EncryptedPassword`) et l'ancien LAPS de
+Microsoft (`ms-Mcs-AdmPwd`). Les mots de passe sont des attributs confidentiels : seuls les comptes
+qui en ont le droit les lisent, et chaque lecture qui donne un mot de passe va dans le journal
+d'audit, jamais le mot de passe. L'expiration d'un ordinateur est lue avec lui (`LapsKind`,
+`LapsExpirationTime` de `Get-OADUCObject`).
+
+| Commande | Fait |
+|---|---|
+| [`Get-OADUCLapsPassword`](commands/get-oaduclapspassword.md) `-Identity [-AsPlainText]` `[-Directory] [-Server] [-Credential] [-UseSsl]` | le mot de passe LAPS d'ordinateurs : son compte, quand il a été posé, quand il expire, le mot de passe en SecureString (un texte avec `-AsPlainText`) ; un mot de passe chiffré est donné sans son mot de passe pour l'instant |
+| [`Set-OADUCLapsPasswordExpiration`](commands/set-oaduclapspasswordexpiration.md) `-Identity [-WhenEffective] [-PassThru]` `[-Directory] [-Server] [-Credential] [-UseSsl]` `[-WhatIf] [-Confirm]` | quand le mot de passe LAPS d'ordinateurs expire : maintenant par défaut, pour que l'ordinateur en pose un nouveau à son prochain cycle |
+
+```powershell
+Get-OADUCLapsPassword -Directory $Directory -Identity PAR-WS-001 -AsPlainText
+Set-OADUCLapsPasswordExpiration -Directory $Directory -Identity PAR-WS-001
+```
+
 ## La configuration
 
 | Commande | Fait |

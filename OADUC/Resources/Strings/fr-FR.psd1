@@ -180,6 +180,8 @@
     'Password policy created' = 'Stratégie de mot de passe créée'
     'Password policy changed' = 'Stratégie de mot de passe modifiée'
     'Password policy deleted' = 'Stratégie de mot de passe supprimée'
+    'LAPS password read' = 'Mot de passe LAPS lu'
+    'LAPS password expiration changed' = 'Expiration du mot de passe LAPS modifiée'
     'The name is required.' = 'Le nom est obligatoire.'
     'The name has 64 characters at most.' = 'Le nom a 64 caractères au plus.'
     'The precedence is a number of 1 or more.' = 'La priorité est un nombre supérieur ou égal à 1.'
