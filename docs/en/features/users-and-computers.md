@@ -141,6 +141,7 @@ selected, and the list says it under it; a refusal is said there too, and in the
 
 | Menu | Of | Does |
 |---|---|---|
+| **Delegate Control...** | an organizational unit, a container, the domain | the users or groups, the tasks ([below](#delegate-control)) |
 | **New** | a container of the tree; in the list, an organizational unit, else the container listed | User, Group, Computer, Contact, Organizational unit: those the account may create there (none in `Builtin`) |
 | **Properties** | an object, a container | its properties |
 | **Open the folder** | an object found | its container, the object selected |
@@ -205,6 +206,28 @@ only, a directory read only shows it too; the groups of the account are read as 
 [Password Settings](password-settings.md) console manages the PSOs, and shows the same.
 
 ![Resultant Password Settings](../assets/screenshots/16-users-computers-resultant-password.png)
+
+### Delegate Control { #delegate-control }
+
+**Delegate Control...** of an organizational unit, a container or the domain (in the tree, or a
+row of the list), as the Delegation of Control Wizard of Active Directory Users and Computers on one
+page: the users or groups (**Add...** chooses them in the window Select), and the tasks to delegate:
+
+- those of the wizard of Windows: Create, delete, and manage user accounts; Reset user passwords
+  and force password change at next logon; Read all user information; Create, delete and manage
+  groups; Modify the membership of a group; Manage Group Policy links; Generate Resultant Set of
+  Policy (Planning, Logging); and those of inetOrgPerson;
+- Unlock user accounts; Create, delete, and manage computer accounts;
+- those of LAPS, when the schema of the forest has LAPS: Read the LAPS passwords of the computers,
+  Expire the LAPS passwords of the computers, Let the computers write their own LAPS password (for
+  SELF, as `Set-LapsADComputerSelfPermission`).
+
+OK sets on the container the entries of each task for each account, as the wizard of Windows sets
+them, each one through the add-ons and to the audit log; the [Security](#security) page shows them,
+and [`Get-OADUCDelegation`](../reference/commands/get-oaducdelegation.md) says which tasks a
+container delegates, and to whom (granted, or partial when some of their entries are missing).
+
+![Delegation of Control](../assets/screenshots/21-users-computers-delegation.png)
 
 ### Move, Delete, Rename { #move-delete-rename }
 
@@ -281,6 +304,7 @@ Each action of the console is a command, for scripts:
 | Reset Password, Generate | [`Set-OADUCAccountPassword`](../reference/commands/set-oaducaccountpassword.md), [`New-OADUCPassword`](../reference/commands/new-oaducpassword.md), [`Get-OADUCResultantPasswordPolicy`](../reference/commands/get-oaducresultantpasswordpolicy.md) |
 | Move, Delete, Rename, the protection | [`Move-OADUCObject`](../reference/commands/move-oaducobject.md), [`Remove-OADUCObject`](../reference/commands/remove-oaducobject.md), [`Rename-OADUCObject`](../reference/commands/rename-oaducobject.md), [`Set-OADUCObject`](../reference/commands/set-oaducobject.md) |
 | Add to a group, Members, Member Of | [`Add-OADUCGroupMember`](../reference/commands/add-oaducgroupmember.md), [`Remove-OADUCGroupMember`](../reference/commands/remove-oaducgroupmember.md) |
+| Delegate Control | [`Get-OADUCDelegationTask`](../reference/commands/get-oaducdelegationtask.md), [`Grant-OADUCDelegation`](../reference/commands/grant-oaducdelegation.md), [`Revoke-OADUCDelegation`](../reference/commands/revoke-oaducdelegation.md), [`Get-OADUCDelegation`](../reference/commands/get-oaducdelegation.md) |
 | Security | [`Get-OADUCObjectSecurity`](../reference/commands/get-oaducobjectsecurity.md), [`Add-OADUCObjectPermission`](../reference/commands/add-oaducobjectpermission.md), [`Remove-OADUCObjectPermission`](../reference/commands/remove-oaducobjectpermission.md), [`Set-OADUCObjectOwner`](../reference/commands/set-oaducobjectowner.md), [`Disable-OADUCObjectInheritance`](../reference/commands/disable-oaducobjectinheritance.md), [`Enable-OADUCObjectInheritance`](../reference/commands/enable-oaducobjectinheritance.md) |
 | LAPS: Show password, Expire now | [`Get-OADUCLapsPassword`](../reference/commands/get-oaduclapspassword.md), [`Set-OADUCLapsPasswordExpiration`](../reference/commands/set-oaduclapspasswordexpiration.md) |
 

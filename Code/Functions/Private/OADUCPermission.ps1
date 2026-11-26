@@ -445,7 +445,14 @@ function Get-OADUCPermissionAccessText {
                 'Self' { Get-OADUCSchemaGuidText -Names $Names -Guid $Ace.ObjectType -Kind ValidatedWrite, Attribute }
                 'ReadProperty' { Get-OADUCText $(if ($both) { 'Read and write {0}' } else { 'Read {0}' }) (Get-OADUCSchemaGuidText -Names $Names -Guid $Ace.ObjectType -Kind Attribute, PropertySet) }
                 'WriteProperty' { if (-not $both) { Get-OADUCText 'Write {0}' (Get-OADUCSchemaGuidText -Names $Names -Guid $Ace.ObjectType -Kind Attribute, PropertySet) } }
-                'ControlAccess' { Get-OADUCSchemaGuidText -Names $Names -Guid $Ace.ObjectType -Kind ExtendedRight }
+                'ControlAccess' {
+                    # An extended right by its name; on a property (a confidential attribute, a property
+                    # set), the control access to it.
+                    $known = $Names[$Ace.ObjectType]
+                    if ($known -and -not $known.ContainsKey('ExtendedRight') -and ($known.ContainsKey('Attribute') -or $known.ContainsKey('PropertySet'))) {
+                        Get-OADUCText 'Control access to {0}' (Get-OADUCSchemaGuidText -Names $Names -Guid $Ace.ObjectType -Kind Attribute, PropertySet)
+                    } else { Get-OADUCSchemaGuidText -Names $Names -Guid $Ace.ObjectType -Kind ExtendedRight }
+                }
                 default { $null }
             }
         } else { $null }

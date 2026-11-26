@@ -425,5 +425,75 @@ InModuleScope -ModuleName OADUC {
             Should -Invoke Invoke-OADUCAddOnBeforeChange -Times 6 -Exactly -Because 'each change asked to the add-ons first, before the domain controller says it has nothing to do'
         }
     }
+
+    Describe 'Delegation of control' {
+        BeforeAll {
+            $LyonUsers = "OU=Users,OU=Lyon,OU=Sites,$Domain"
+            $LyonWorkstations = "OU=Workstations,OU=Lyon,OU=Sites,$Domain"
+        }
+
+        It 'Lists the tasks of the Delegation of Control Wizard, and those of LAPS' {
+            $Tasks = @(Get-OADUCDelegationTask)
+            @($Tasks.Name) | Should -Contain 'ResetUserPasswords'
+            @($Tasks.Name) | Should -Contain 'ModifyGroupMembership'
+            ($Tasks | Where-Object Name -EQ 'ResetUserPasswords').Text | Should -Be 'Reset user passwords and force password change at next logon'
+            @($Tasks | Where-Object IsLaps).Name | Should -Be @('ReadLapsPasswords', 'ExpireLapsPasswords', 'LapsComputerSelf')
+            @($Tasks | Where-Object ForSelf).Name | Should -Be @('LapsComputerSelf')
+        }
+
+        It 'Finds the tasks a container delegates, granted or partial' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            $Found = @(Get-OADUCDelegation -Directory $Directory -Identity $ParisUsers)
+            @($Found.Task) | Should -Be @('ResetUserPasswords', 'UnlockUsers')
+            @($Found.State | Select-Object -Unique) | Should -Be @('Granted')
+            $Found[0].Principal | Should -Be 'CORP\GG-Paris-Helpdesk'
+            $Partial = @(Get-OADUCDelegation -Directory $Directory -Identity "OU=Workstations,OU=Paris,OU=Sites,$Domain")
+            $Partial.Task | Should -Be 'ManageComputers'
+            $Partial.State | Should -Be 'Partial'
+            $Partial.Missing | Should -Be 1 -Because 'the full control of the computers below is not there'
+            @(Get-OADUCDelegation -Directory $Directory -Identity $ParisUsers -Principal 'Nobody').Count | Should -Be 0
+        }
+
+        It 'Sets the entries of the wizard of Windows for each task, and takes them back' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            $Granted = @(Grant-OADUCDelegation -Directory $Directory -Identity $LyonUsers -Principal 'GG-Paris-Helpdesk' -Task ResetUserPasswords, ModifyGroupMembership -PassThru)
+            @($Granted.Task) | Should -Be @('ResetUserPasswords', 'ModifyGroupMembership')
+            $Entries = @(Get-OADUCObjectPermission -Directory $Directory -Identity $LyonUsers -Explicit)
+            @($Entries.Access) | Should -Be @('Reset Password', 'Read and write pwdLastSet', 'Read and write member')
+            @($Entries.AppliesTo) | Should -Be @('Descendant User objects', 'Descendant User objects', 'Descendant Group objects')
+            Grant-OADUCDelegation -Directory $Directory -Identity $LyonUsers -Principal 'GG-Paris-Helpdesk' -Task ResetUserPasswords
+            @(Get-OADUCObjectPermission -Directory $Directory -Identity $LyonUsers -Explicit).Count | Should -Be 3 -Because 'the entries it has already are left'
+            Revoke-OADUCDelegation -Directory $Directory -Identity $LyonUsers -Principal 'GG-Paris-Helpdesk' -Task ResetUserPasswords
+            @(Get-OADUCDelegation -Directory $Directory -Identity $LyonUsers).Task | Should -Be @('ModifyGroupMembership')
+            Grant-OADUCDelegation -Directory $Directory -Identity $LyonUsers -Principal 'GG-Paris-Helpdesk' -Task ManageUsers -WhatIf
+            @(Get-OADUCDelegation -Directory $Directory -Identity $LyonUsers).Task | Should -Not -Contain 'ManageUsers'
+        }
+
+        It 'Delegates the tasks of LAPS for the attributes of the schema, the one of the computers themselves to SELF' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            Grant-OADUCDelegation -Directory $Directory -Identity $LyonWorkstations -Principal 'GG-Paris-Helpdesk' -Task ReadLapsPasswords, ExpireLapsPasswords
+            Grant-OADUCDelegation -Directory $Directory -Identity $LyonWorkstations -Task LapsComputerSelf
+            $Found = @(Get-OADUCDelegation -Directory $Directory -Identity $LyonWorkstations)
+            @($Found | ForEach-Object { "$($_.Principal) $($_.Task) $($_.State)" }) | Should -Be @('CORP\GG-Paris-Helpdesk ReadLapsPasswords Granted', 'CORP\GG-Paris-Helpdesk ExpireLapsPasswords Granted', 'NT AUTHORITY\SELF LapsComputerSelf Granted')
+            $Read = @(Get-OADUCObjectPermission -Directory $Directory -Identity $LyonWorkstations -Principal 'GG-Paris-Helpdesk' -Explicit)
+            @($Read.Access) | Should -Contain 'Read msLAPS-Password, Control access to msLAPS-Password' -Because 'a confidential attribute is read with the control access to it'
+            @($Read.ObjectType) | Should -Contain 'msLAPS-Password'
+            @($Read.ObjectType) | Should -Contain 'ms-Mcs-AdmPwd'
+            $Directory.LapsSchema = [string[]]@()
+            $Directory.SchemaGuids = $null
+            Grant-OADUCDelegation -Directory $Directory -Identity $LyonUsers -Principal 'GG-Paris-Helpdesk' -Task ReadLapsPasswords -ErrorVariable Refused -ErrorAction SilentlyContinue
+            "$Refused" | Should -BeLike '*has no LAPS*'
+        }
+
+        It 'Says why the control is not delegated' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            Grant-OADUCDelegation -Directory $Directory -Identity $LyonUsers -Task ReadUsers -ErrorVariable NoAccount -ErrorAction SilentlyContinue
+            "$NoAccount" | Should -BeLike '*give -Principal*'
+            Grant-OADUCDelegation -Directory $Directory -Identity "CN=Alice Martin,$ParisUsers" -Principal 'GG-Paris-Helpdesk' -Task ReadUsers -ErrorVariable NotContainer -ErrorAction SilentlyContinue
+            "$NotContainer" | Should -BeLike '*only that of an organizational unit, a container or the domain*'
+            Grant-OADUCDelegation -Directory $Directory -Identity "CN=Builtin,$Domain" -Principal 'GG-Paris-Helpdesk' -Task ReadUsers -ErrorVariable Builtin -ErrorAction SilentlyContinue
+            "$Builtin" | Should -BeLike '*cannot be delegated*'
+        }
+    }
 }
 

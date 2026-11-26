@@ -1,0 +1,120 @@
+# Grant-OADUCDelegation
+
+Delegates the control of containers to users or groups, for common tasks.
+
+_L'aide de la commande, telle que `Get-Help Grant-OADUCDelegation -Full` la donne (en anglais)._
+
+## Syntaxe
+
+```powershell
+Grant-OADUCDelegation [-Identity] <string> -Task <string[]> [-Principal <string[]>] [-PassThru] [-Server <string>] [-Credential <pscredential>] [-UseSsl] [-WhatIf] [-Confirm] [<CommonParameters>]
+Grant-OADUCDelegation [-Identity] <string> -Task <string[]> -Directory <OADUCDirectory> [-Principal <string[]>] [-PassThru] [-WhatIf] [-Confirm] [<CommonParameters>]
+```
+
+## Description
+
+As the Delegation of Control Wizard of Active Directory Users and Computers: for each task (Get-OADUCDelegationTask), the entries it needs are set on the container for each account, as the wizard of Windows sets them (Reset user passwords: Reset Password and pwdLastSet on the descendant users...); those the container has already are left. The tasks of LAPS set the entries of the attributes of LAPS the schema of the forest has; Let the computers write their own LAPS password is for SELF, without -Principal.
+
+Each entry is asked first to the add-ons, then written to the audit log (AddPermission). -WhatIf says what would be delegated.
+
+## Paramètres
+
+### -Identity
+
+The containers: an organizational unit, a container or the domain, by its distinguished name or name; the objects of Get-OADUCObject, piped.
+
+| Type | Obligatoire | Position | Valeur par défaut | Accepte le pipeline |
+|---|---|---|---|---|
+| `String` | Oui | 1 | Aucune | Oui |
+
+### -Principal
+
+The users or groups: their name, account name, DOMAIN\name, a well-known name or a SID.
+
+| Type | Obligatoire | Position | Valeur par défaut | Accepte le pipeline |
+|---|---|---|---|---|
+| `String[]` | Non | Nommé | Aucune | Non |
+
+### -Task
+
+The tasks, as Get-OADUCDelegationTask names them.
+
+| Type | Obligatoire | Position | Valeur par défaut | Accepte le pipeline |
+|---|---|---|---|---|
+| `String[]` | Oui | Nommé | Aucune | Non |
+
+### -PassThru
+
+Gives the delegations of the container to these accounts once done (Get-OADUCDelegation).
+
+| Type | Obligatoire | Position | Valeur par défaut | Accepte le pipeline |
+|---|---|---|---|---|
+| `SwitchParameter` | Non | Nommé | Aucune | Non |
+
+### -Directory
+
+The domain (Get-OADUCDirectory, Import-OADUCDirectory), already read.
+
+| Type | Obligatoire | Position | Valeur par défaut | Accepte le pipeline |
+|---|---|---|---|---|
+| `OADUCDirectory` | Oui | Nommé | Aucune | Non |
+
+### -Server
+
+Domain controller to read the domain from: its DNS name. By default, the domain of the computer.
+
+| Type | Obligatoire | Position | Valeur par défaut | Accepte le pipeline |
+|---|---|---|---|---|
+| `String` | Non | Nommé | Aucune | Non |
+
+### -Credential
+
+Account to read the domain with, instead of the current identity (Kerberos).
+
+| Type | Obligatoire | Position | Valeur par défaut | Accepte le pipeline |
+|---|---|---|---|---|
+| `PSCredential` | Non | Nommé | Aucune | Non |
+
+### -UseSsl
+
+LDAPS (port 636): the certificate of the server must be trusted by the system.
+
+| Type | Obligatoire | Position | Valeur par défaut | Accepte le pipeline |
+|---|---|---|---|---|
+| `SwitchParameter` | Non | Nommé | Aucune | Non |
+
+### -WhatIf
+
+| Type | Obligatoire | Position | Valeur par défaut | Accepte le pipeline |
+|---|---|---|---|---|
+| `SwitchParameter` | Non | Nommé | Aucune | Non |
+
+### -Confirm
+
+| Type | Obligatoire | Position | Valeur par défaut | Accepte le pipeline |
+|---|---|---|---|---|
+| `SwitchParameter` | Non | Nommé | Aucune | Non |
+
+## Exemples
+
+### Exemple 1
+
+```powershell
+Grant-OADUCDelegation -Identity 'OU=Users,OU=Lyon,OU=Sites,DC=corp,DC=contoso,DC=com' -Principal 'GG-Lyon-Helpdesk' -Task ResetUserPasswords, UnlockUsers
+```
+
+### Exemple 2
+
+```powershell
+Grant-OADUCDelegation -Identity 'OU=Workstations,OU=Lyon,OU=Sites,DC=corp,DC=contoso,DC=com' -Principal 'GG-Lyon-Helpdesk' -Task ReadLapsPasswords -WhatIf
+```
+
+## Sorties
+
+- `OADUCDelegation`
+
+## Voir aussi
+
+- [Revoke-OADUCDelegation](revoke-oaducdelegation.md)
+- [Get-OADUCDelegationTask](get-oaducdelegationtask.md)
+- [Toutes les commandes](../commands.md)

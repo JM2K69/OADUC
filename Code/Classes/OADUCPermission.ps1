@@ -47,3 +47,34 @@ class OADUCObjectSecurity {
 
     [string] ToString() { return $this.Name }
 }
+
+# A task of the delegation of control, as the Delegation of Control Wizard of Active Directory
+# Users and Computers lists them (Get-OADUCDelegationTask).
+class OADUCDelegationTask {
+    # Its name for the commands: ResetUserPasswords, ReadLapsPasswords...
+    [string]$Name
+    # Its text, in the language of the interface
+    [string]$Text
+    # A task of LAPS: the schema of the forest needs LAPS
+    [bool]$IsLaps
+    # For the computers themselves (SELF), not for the accounts the control is delegated to
+    [bool]$ForSelf
+
+    [string] ToString() { return $this.Name }
+}
+
+# A task a container delegates to an account (Get-OADUCDelegation): Granted when all its entries
+# are set on the container, Partial when some of them are.
+class OADUCDelegation {
+    [string]$DistinguishedName
+    [string]$Principal
+    [string]$Sid
+    [string]$Task
+    [string]$Text
+    # Granted, Partial
+    [string]$State
+    # The number of its entries the container does not have
+    [int]$Missing
+
+    [string] ToString() { return "$($this.Principal): $($this.Task) ($($this.State))" }
+}

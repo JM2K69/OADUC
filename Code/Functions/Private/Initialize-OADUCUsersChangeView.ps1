@@ -1,5 +1,5 @@
 <#
-    Move, Delete, Rename and Add to a group of the console of the users and computers
+    Delegate Control..., Move, Delete, Rename and Add to a group of the console of the users and computers
     (Start-OADUCUsersWindow), as the menus of Active Directory Users and Computers, for the object of the row of the list or the
     container right-clicked in the tree (New-OADUCObjectActionWindow): Delete asks to confirm, then
     again for a container that holds objects (deleted with them), and for an object protected from
@@ -56,8 +56,38 @@ function Initialize-OADUCUsersChangeView {
         $select.Show($window)
     }
 
+    # Delegate Control... of a menu (tree, object) for $Container: an organizational unit, a
+    # container or the domain, not the builtin domain, for a directory that can be changed.
+    function Update-ConsoleDelegateMenu {
+        param([Parameter(Mandatory)] [string]$Prefix, [AllowNull()] [object]$Container)
+        $writable = $console.Directory -and -not $console.Directory.IsReadOnly
+        (Get-Variable -Name "$($Prefix)DelegateMenuItem" -ValueOnly).IsVisible = [bool]($writable -and $Container -is [OADUCContainer] -and $Container.Kind -ne [OADUCContainerKind]::Builtin)
+    }
+
+    # The container of a row of the list, for Delegate Control...: the row of a container only.
+    function Get-ConsoleListDelegateContainer {
+        $row = $objectGrid.SelectedItem
+        if ($row -is [AvaloniaObjectRow] -and $row.IsContainer) { return $row.Item }
+        $null
+    }
+
+    # Delegate Control...: the window of the delegation of the control of $Container, beside the
+    # console; once done, the list says it.
+    function Show-ConsoleDelegation {
+        param([Parameter(Mandatory)] [OADUCContainer]$Container)
+        $objectStatusTextBlock.Text = ''
+        $delegation = New-OADUCDelegationWindow -Directory $console.Directory -Container $Container -Context $Container -OnDone {
+            param($Context)
+            $objectStatusTextBlock.Text = Get-OADUCText 'The control of {0} is delegated.' $Context.Name
+        }
+        $console.DelegationWindow = $delegation
+        $delegation.add_Closed({ param($closed) if ([object]::ReferenceEquals($console.DelegationWindow, $closed)) { $console.DelegationWindow = $null } })
+        $delegation.Show($window)
+    }
+
     # The menu of the list as it opens; $false when it has nothing to show.
     function Update-ConsoleObjectMenu {
+        Update-ConsoleDelegateMenu -Prefix 'object' -Container (Get-ConsoleListDelegateContainer)
         Update-ConsolePropertiesMenu
         Update-ConsoleAccountMenu
         Update-ConsoleNewMenu -Prefix 'object' -Container (Get-ConsoleListNewContainer)
@@ -69,6 +99,7 @@ function Initialize-OADUCUsersChangeView {
     # to show.
     function Update-ConsoleTreeMenu {
         $container = Get-ConsoleTreeNewContainer
+        Update-ConsoleDelegateMenu -Prefix 'tree' -Container $container
         Update-ConsoleNewMenu -Prefix 'tree' -Container $container
         Update-ConsoleChangeMenu -Prefix 'tree' -Item $container
         $treePropertiesMenuItem.IsVisible = [bool]$container
@@ -182,6 +213,8 @@ function Initialize-OADUCUsersChangeView {
     $objectDeleteMenuItem.Add_Click({ $item = Get-ConsoleListChangeItem; if ($item) { Show-ConsoleDelete -Item $item } })
     $objectRenameMenuItem.Add_Click({ $item = Get-ConsoleListChangeItem; if ($item) { Show-ConsoleRename -Item $item } })
     $objectAddToGroupMenuItem.Add_Click({ Show-ConsoleAddToGroup })
+    $objectDelegateMenuItem.Add_Click({ $container = Get-ConsoleListDelegateContainer; if ($container) { Show-ConsoleDelegation -Container $container } })
+    $treeDelegateMenuItem.Add_Click({ $container = Get-ConsoleTreeNewContainer; if ($container) { Show-ConsoleDelegation -Container $container } })
     $treeMoveMenuItem.Add_Click({ $item = Get-ConsoleTreeNewContainer; if ($item) { Show-ConsoleMove -Item $item } })
     $treeDeleteMenuItem.Add_Click({ $item = Get-ConsoleTreeNewContainer; if ($item) { Show-ConsoleDelete -Item $item } })
     $treeRenameMenuItem.Add_Click({ $item = Get-ConsoleTreeNewContainer; if ($item) { Show-ConsoleRename -Item $item } })

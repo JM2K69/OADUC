@@ -84,6 +84,9 @@ $(Get-OADUCWindowResourceXaml)
                         <!-- The container right-clicked (it is selected): New, Move, Delete, Rename, Properties -->
                         <TreeView.ContextMenu>
                             <ContextMenu Name='treeContextMenu'>
+                                <MenuItem Name='treeDelegateMenuItem' Header='Delegate Control...'>
+                                    <MenuItem.Icon><PathIcon Data='{StaticResource Icon.shield}'/></MenuItem.Icon>
+                                </MenuItem>
                                 <MenuItem Name='treeNewMenuItem' Header='New'>
                                     <MenuItem.Icon><PathIcon Data='{StaticResource Icon.add}'/></MenuItem.Icon>
                                     <MenuItem Name='treeNewUserMenuItem' Header='User'>
@@ -183,6 +186,9 @@ $(Get-OADUCWindowResourceXaml)
                             <!-- New in the container listed or the one of the row; the properties of the object selected; the folder of an object found by a search; the actions on an account; Move, Delete, Rename -->
                             <DataGrid.ContextMenu>
                                 <ContextMenu Name='objectContextMenu'>
+                                    <MenuItem Name='objectDelegateMenuItem' Header='Delegate Control...'>
+                                        <MenuItem.Icon><PathIcon Data='{StaticResource Icon.shield}'/></MenuItem.Icon>
+                                    </MenuItem>
                                     <MenuItem Name='objectNewMenuItem' Header='New'>
                                         <MenuItem.Icon><PathIcon Data='{StaticResource Icon.add}'/></MenuItem.Icon>
                                         <MenuItem Name='objectNewUserMenuItem' Header='User'>

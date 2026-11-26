@@ -150,6 +150,7 @@ relisté, l'objet sélectionné, et la liste le dit dessous ; un refus y est dit
 
 | Menu | De | Fait |
 |---|---|---|
+| **Délégation de contrôle...** | une unité d'organisation, un conteneur, le domaine | les utilisateurs ou groupes, les tâches ([plus bas](#delegation-de-controle)) |
 | **Nouveau** | un conteneur de l'arborescence ; dans la liste, une unité d'organisation, sinon le conteneur listé | Utilisateur, Groupe, Ordinateur, Contact, Unité d'organisation : ceux que le compte peut y créer (aucun dans `Builtin`) |
 | **Propriétés** | un objet, un conteneur | ses propriétés |
 | **Ouvrir le dossier** | un objet trouvé | son conteneur, l'objet sélectionné |
@@ -219,6 +220,32 @@ sont maintenant. La console [Paramètres de mot de passe](password-settings.md) 
 affiche la même chose.
 
 ![Paramètres de mot de passe résultants](../assets/screenshots/16-users-computers-resultant-password.fr.png)
+
+### Délégation de contrôle { #delegation-de-controle }
+
+**Délégation de contrôle...** d'une unité d'organisation, d'un conteneur ou du domaine (dans
+l'arborescence, ou une ligne de la liste), comme l'Assistant Délégation de contrôle d'Utilisateurs
+et ordinateurs Active Directory sur une page : les utilisateurs ou groupes (**Ajouter...** les
+choisit dans la fenêtre Sélectionner), et les tâches à déléguer :
+
+- celles de l'assistant de Windows : Créer, supprimer et gérer les comptes d'utilisateurs ;
+  Réinitialiser les mots de passe utilisateur et forcer le changement de mot de passe à la
+  prochaine ouverture de session ; Lire toutes les informations sur l'utilisateur ; Créer,
+  supprimer et gérer des groupes ; Modifier l'appartenance à un groupe ; Gérer les liens de
+  stratégie de groupe ; Générer le jeu de stratégie résultant (planification, journalisation) ; et
+  celles d'inetOrgPerson ;
+- Déverrouiller les comptes d'utilisateurs ; Créer, supprimer et gérer les comptes d'ordinateurs ;
+- celles de LAPS, quand le schéma de la forêt a LAPS : Lire les mots de passe LAPS des ordinateurs,
+  Faire expirer les mots de passe LAPS des ordinateurs, Laisser les ordinateurs écrire leur propre
+  mot de passe LAPS (pour SELF, comme `Set-LapsADComputerSelfPermission`).
+
+OK pose sur le conteneur les entrées de chaque tâche pour chaque compte, comme l'assistant de
+Windows les pose, chacune soumise aux add-ons et écrite dans le journal d'audit ; la page
+[Sécurité](#securite) les montre, et
+[`Get-OADUCDelegation`](../reference/commands/get-oaducdelegation.md) indique quelles tâches un
+conteneur délègue, et à qui (accordée, ou partielle quand certaines de ses entrées manquent).
+
+![Délégation de contrôle](../assets/screenshots/21-users-computers-delegation.fr.png)
 
 ### Déplacer, supprimer, renommer { #deplacer-supprimer-renommer }
 
@@ -297,6 +324,7 @@ Chaque action de la console est une commande, pour les scripts :
 | Réinitialiser le mot de passe, Générer | [`Set-OADUCAccountPassword`](../reference/commands/set-oaducaccountpassword.md), [`New-OADUCPassword`](../reference/commands/new-oaducpassword.md), [`Get-OADUCResultantPasswordPolicy`](../reference/commands/get-oaducresultantpasswordpolicy.md) |
 | Déplacer, supprimer, renommer, la protection | [`Move-OADUCObject`](../reference/commands/move-oaducobject.md), [`Remove-OADUCObject`](../reference/commands/remove-oaducobject.md), [`Rename-OADUCObject`](../reference/commands/rename-oaducobject.md), [`Set-OADUCObject`](../reference/commands/set-oaducobject.md) |
 | Ajouter à un groupe, Membres, Membre de | [`Add-OADUCGroupMember`](../reference/commands/add-oaducgroupmember.md), [`Remove-OADUCGroupMember`](../reference/commands/remove-oaducgroupmember.md) |
+| Délégation de contrôle | [`Get-OADUCDelegationTask`](../reference/commands/get-oaducdelegationtask.md), [`Grant-OADUCDelegation`](../reference/commands/grant-oaducdelegation.md), [`Revoke-OADUCDelegation`](../reference/commands/revoke-oaducdelegation.md), [`Get-OADUCDelegation`](../reference/commands/get-oaducdelegation.md) |
 | Sécurité | [`Get-OADUCObjectSecurity`](../reference/commands/get-oaducobjectsecurity.md), [`Add-OADUCObjectPermission`](../reference/commands/add-oaducobjectpermission.md), [`Remove-OADUCObjectPermission`](../reference/commands/remove-oaducobjectpermission.md), [`Set-OADUCObjectOwner`](../reference/commands/set-oaducobjectowner.md), [`Disable-OADUCObjectInheritance`](../reference/commands/disable-oaducobjectinheritance.md), [`Enable-OADUCObjectInheritance`](../reference/commands/enable-oaducobjectinheritance.md) |
 | LAPS : Afficher le mot de passe, Expirer maintenant | [`Get-OADUCLapsPassword`](../reference/commands/get-oaduclapspassword.md), [`Set-OADUCLapsPasswordExpiration`](../reference/commands/set-oaduclapspasswordexpiration.md) |
 

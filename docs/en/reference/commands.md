@@ -208,6 +208,24 @@ Get-OADUCObjectPermission -Directory $Directory -Identity 'OU=Users,OU=Lyon,OU=S
     Remove-OADUCObjectPermission -Directory $Directory -WhatIf
 ```
 
+## The delegation of control
+
+The control of a container delegated to users or groups for common tasks, as the Delegation of
+Control Wizard of Active Directory Users and Computers: each task sets on the container the entries
+the wizard of Windows sets; the tasks of LAPS those of the attributes of LAPS the schema has.
+
+| Command | Does |
+|---|---|
+| [`Get-OADUCDelegationTask`](commands/get-oaducdelegationtask.md) | the tasks: their name for the commands, their text, whether they are of LAPS or for SELF |
+| [`Grant-OADUCDelegation`](commands/grant-oaducdelegation.md) `-Identity -Principal -Task [-PassThru]` `[-Directory] [-Server] [-Credential] [-UseSsl]` `[-WhatIf] [-Confirm]` | the control of containers delegated to accounts for tasks |
+| [`Revoke-OADUCDelegation`](commands/revoke-oaducdelegation.md) `-Identity -Principal -Task` `[-Directory] [-Server] [-Credential] [-UseSsl]` `[-WhatIf] [-Confirm]` | the entries of tasks taken back from accounts |
+| [`Get-OADUCDelegation`](commands/get-oaducdelegation.md) `-Identity [-Principal]` `[-Directory] [-Server] [-Credential] [-UseSsl]` | the tasks a container delegates, and to whom: granted, or partial |
+
+```powershell
+Grant-OADUCDelegation -Directory $Directory -Identity 'OU=Users,OU=Lyon,OU=Sites,DC=corp,DC=contoso,DC=com' -Principal 'GG-Paris-Helpdesk' -Task ResetUserPasswords, UnlockUsers
+Get-OADUCDelegation -Directory $Directory -Identity 'OU=Users,OU=Lyon,OU=Sites,DC=corp,DC=contoso,DC=com'
+```
+
 ## The configuration
 
 | Command | Does |

@@ -489,6 +489,16 @@ InModuleScope -ModuleName OADUC {
 
                 Remove-OADUCObjectPermission -Directory $Read -Identity $Unit -Principal 'oaduc-test-helpdesk'
                 @(Get-OADUCObjectPermission -Directory $Read -Identity $Unit -Principal 'oaduc-test-helpdesk').Count | Should -Be 0
+
+                # The delegation of control: tasks granted, found, taken back.
+                Grant-OADUCDelegation -Directory $Read -Identity $Unit -Principal 'oaduc-test-helpdesk' -Task ResetUserPasswords, ModifyGroupMembership
+                if ($Read.GetLapsSchema()) { Grant-OADUCDelegation -Directory $Read -Identity $Unit -Principal 'oaduc-test-helpdesk' -Task ReadLapsPasswords }
+                $Found = @(Get-OADUCDelegation -Directory $Read -Identity $Unit -Principal 'oaduc-test-helpdesk')
+                @($Found | Where-Object State -EQ 'Granted').Task | Should -Contain 'ResetUserPasswords'
+                @($Found | Where-Object State -EQ 'Granted').Task | Should -Contain 'ModifyGroupMembership'
+                if ($Read.GetLapsSchema()) { @($Found | Where-Object State -EQ 'Granted').Task | Should -Contain 'ReadLapsPasswords' }
+                Revoke-OADUCDelegation -Directory $Read -Identity $Unit -Principal 'oaduc-test-helpdesk' -Task ResetUserPasswords, ModifyGroupMembership, ReadLapsPasswords
+                @(Get-OADUCDelegation -Directory $Read -Identity $Unit -Principal 'oaduc-test-helpdesk').Count | Should -Be 0
             } finally {
                 $Connection = New-OADUCDirectoryConnection -Directory $Read
                 try {

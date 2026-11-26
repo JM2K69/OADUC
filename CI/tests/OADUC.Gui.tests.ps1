@@ -1148,6 +1148,66 @@ InModuleScope -ModuleName OADUC {
             }
         }
 
+        It 'Delegates the control of a container from the menus of the tree and of the list: the users or groups, the tasks' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            $Domain = 'DC=corp,DC=contoso,DC=com'
+            Start-OADUCUsersWindow -Directory $Directory -OnShown {
+                param($Ui)
+                & $Ui.OpenContainer "OU=Lyon,OU=Sites,$Domain"
+                Wait-ObjectList $Ui
+                $Ui.objectGrid.SelectedItem = @($Ui.objectGrid.ItemsSource | Where-Object Name -EQ 'Users')[0]
+                $null = & $Ui.UpdateObjectMenu
+                $Ui.objectDelegateMenuItem.IsVisible | Should -BeTrue
+                $null = & $Ui.UpdateTreeMenu
+                $Ui.treeDelegateMenuItem.IsVisible | Should -BeTrue -Because 'the container selected in the tree'
+                Invoke-Click $Ui.objectDelegateMenuItem
+                $Window = $Ui.Console.DelegationWindow
+                $Window.Owner | Should -Be $Ui.Window
+                $Window.Title | Should -Be 'Delegation of Control: Users'
+                $State = $Window.Tag
+                $State.Ui.delegationMessageTextBlock.Text | Should -Be 'Delegate the control of the objects in corp.contoso.com/Sites/Lyon/Users to the users or groups below, for the tasks checked.'
+                @($State.Tasks.Keys) | Should -Contain 'ReadLapsPasswords' -Because 'the schema of the sample has LAPS'
+                Invoke-Click $State.Ui.delegationOkButton
+                $State.Ui.delegationErrorTextBlock.Text | Should -Be 'Check at least one task.'
+                $State.Tasks['ResetUserPasswords'].IsChecked = $true
+                $State.Tasks['UnlockUsers'].IsChecked = $true
+                Invoke-Click $State.Ui.delegationOkButton
+                $State.Ui.delegationErrorTextBlock.Text | Should -Be 'Add the users or groups to delegate the control to.'
+                Invoke-Click $State.Ui.delegationAddButton
+                $Select = $State.SelectWindow.Tag
+                $Select.Ui.selectSearchTextBox.Text = 'GG-Paris'
+                Invoke-OADUCSelectObjectFind -State $Select
+                $Select.Ui.selectGrid.SelectedItems.Add(@($Select.Ui.selectGrid.ItemsSource)[0])
+                Invoke-Click $Select.Ui.selectOkButton
+                @($State.Ui.delegationPrincipalList.ItemsSource) | Should -Be @('CORP\GG-Paris-Helpdesk')
+                Invoke-Click $State.Ui.delegationOkButton
+                $State.Done | Should -BeTrue
+                $Ui.objectStatusTextBlock.Text | Should -Be 'The control of Users is delegated.'
+                @(Get-OADUCDelegation -Directory $Directory -Identity "OU=Users,OU=Lyon,OU=Sites,$Domain").Task | Should -Be @('ResetUserPasswords', 'UnlockUsers')
+
+                # Not for an object, nor the builtin domain.
+                & $Ui.OpenContainer "OU=Users,OU=Paris,OU=Sites,$Domain"
+                Wait-ObjectList $Ui
+                $Ui.objectGrid.SelectedItem = @($Ui.objectGrid.ItemsSource | Where-Object Name -EQ 'Alice Martin')[0]
+                $null = & $Ui.UpdateObjectMenu
+                $Ui.objectDelegateMenuItem.IsVisible | Should -BeFalse
+                & $Ui.OpenContainer $Domain
+                Wait-ObjectList $Ui
+                $Ui.objectGrid.SelectedItem = @($Ui.objectGrid.ItemsSource | Where-Object Name -EQ 'Builtin')[0]
+                $null = & $Ui.UpdateObjectMenu
+                $Ui.objectDelegateMenuItem.IsVisible | Should -BeFalse
+            }
+            $Directory.IsReadOnly = $true
+            Start-OADUCUsersWindow -Directory $Directory -OnShown {
+                param($Ui)
+                & $Ui.OpenContainer "OU=Lyon,OU=Sites,$Domain"
+                Wait-ObjectList $Ui
+                $Ui.objectGrid.SelectedItem = @($Ui.objectGrid.ItemsSource | Where-Object Name -EQ 'Users')[0]
+                $null = & $Ui.UpdateObjectMenu
+                $Ui.objectDelegateMenuItem.IsVisible | Should -BeFalse -Because 'nothing is changed in a directory read only'
+            }
+        }
+
         It 'Shows the permissions of an object on its Security page in the advanced view, and changes them from the menu of its list' {
             $Directory = Import-OADUCDirectory -Path $SamplePath
             $Domain = 'DC=corp,DC=contoso,DC=com'

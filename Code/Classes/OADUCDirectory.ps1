@@ -811,7 +811,7 @@ class OADUCDirectory {
     }
     hidden [bool] LoadProtection([object]$Item) { return [bool]$Item.IsProtected }
     hidden [string[]] LoadLapsSchema() { return [string[]]@() }
-    hidden [hashtable] LoadSchemaGuids() { return Get-OADUCBuiltInSchemaGuid }
+    hidden [hashtable] LoadSchemaGuids() { return Get-OADUCMemorySchemaGuid -Directory $this }
     hidden [OADUCSecurityDescriptor] LoadSecurityDescriptor([string]$DistinguishedName) {
         return Get-OADUCMemorySecurityDescriptor -Directory $this -DistinguishedName $DistinguishedName
     }

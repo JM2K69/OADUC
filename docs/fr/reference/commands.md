@@ -213,6 +213,25 @@ Get-OADUCObjectPermission -Directory $Directory -Identity 'OU=Users,OU=Lyon,OU=S
     Remove-OADUCObjectPermission -Directory $Directory -WhatIf
 ```
 
+## La délégation de contrôle
+
+Le contrôle d'un conteneur délégué à des utilisateurs ou groupes pour des tâches courantes, comme
+l'Assistant Délégation de contrôle d'Utilisateurs et ordinateurs Active Directory : chaque tâche
+pose sur le conteneur les entrées que pose l'assistant de Windows ; les tâches de LAPS celles des
+attributs de LAPS que le schéma a.
+
+| Commande | Fait |
+|---|---|
+| [`Get-OADUCDelegationTask`](commands/get-oaducdelegationtask.md) | les tâches : leur nom pour les commandes, leur texte, si elles sont de LAPS ou pour SELF |
+| [`Grant-OADUCDelegation`](commands/grant-oaducdelegation.md) `-Identity -Principal -Task [-PassThru]` `[-Directory] [-Server] [-Credential] [-UseSsl]` `[-WhatIf] [-Confirm]` | le contrôle de conteneurs délégué à des comptes pour des tâches |
+| [`Revoke-OADUCDelegation`](commands/revoke-oaducdelegation.md) `-Identity -Principal -Task` `[-Directory] [-Server] [-Credential] [-UseSsl]` `[-WhatIf] [-Confirm]` | les entrées de tâches reprises à des comptes |
+| [`Get-OADUCDelegation`](commands/get-oaducdelegation.md) `-Identity [-Principal]` `[-Directory] [-Server] [-Credential] [-UseSsl]` | les tâches qu'un conteneur délègue, et à qui : accordées, ou partielles |
+
+```powershell
+Grant-OADUCDelegation -Directory $Directory -Identity 'OU=Users,OU=Lyon,OU=Sites,DC=corp,DC=contoso,DC=com' -Principal 'GG-Paris-Helpdesk' -Task ResetUserPasswords, UnlockUsers
+Get-OADUCDelegation -Directory $Directory -Identity 'OU=Users,OU=Lyon,OU=Sites,DC=corp,DC=contoso,DC=com'
+```
+
 ## La configuration
 
 | Commande | Fait |
