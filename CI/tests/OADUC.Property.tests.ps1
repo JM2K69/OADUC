@@ -158,6 +158,15 @@ InModuleScope -ModuleName OADUC {
             @(New-OADUCPropertyPage -Attributes $Group -DomainName 'corp.contoso.com').Name | Should -Not -Contain 'LAPS' -Because 'only a computer has LAPS'
         }
 
+        It 'Shows on the page Object whether it is protected from accidental deletion, when it is known' {
+            $Unit = New-TestAttribute @{ objectClass = @('top', 'organizationalUnit'); name = 'Staging' }
+            (Get-TestField @(New-OADUCPropertyPage -Attributes $Unit -DomainName 'corp.contoso.com' -Protected $true) 'Object' 'Protect object from accidental deletion').Checked | Should -BeTrue
+            $Field = Get-TestField @(New-OADUCPropertyPage -Attributes $Unit -DomainName 'corp.contoso.com' -Protected $false) 'Object' 'Protect object from accidental deletion'
+            $Field.IsFlag | Should -BeTrue
+            $Field.Checked | Should -BeFalse
+            Get-TestField @(New-OADUCPropertyPage -Attributes $Unit -DomainName 'corp.contoso.com') 'Object' 'Protect object from accidental deletion' | Should -BeNullOrEmpty -Because 'not read'
+        }
+
         It 'Shows a contact, an organizational unit and another object as their kind' {
             $Contact = @(New-OADUCPropertyPage -Attributes (New-TestAttribute @{ objectClass = @('top', 'person', 'organizationalPerson', 'contact'); givenName = 'Paul' }) -DomainName 'corp.contoso.com')
             @($Contact.Name) | Should -Be @('General', 'Address', 'Telephones', 'Organization', 'Member Of', 'Object')
@@ -230,6 +239,16 @@ InModuleScope -ModuleName OADUC {
             @($Group.GetPage('Members').Items.Name) | Should -Contain 'Alice Martin' -Because 'the objects whose memberOf has it'
             $Group.Pages[-1].Name | Should -Be 'Attributes'
             (Get-OADUCObjectProperty -Directory $Directory -DistinguishedName "OU=Paris,OU=Sites,$Domain").ObjectClass | Should -Be 'organizationalUnit'
+        }
+
+        It 'Reads whether an object of the sample is protected from accidental deletion, not for the domain' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            $Staging = "OU=Staging,$Domain"
+            (Get-TestField (Get-OADUCObjectProperty -Directory $Directory -DistinguishedName $Staging).Pages 'Object' 'Protect object from accidental deletion').Checked | Should -BeFalse
+            $Directory.SetDeletionProtection($Directory.FindObject($Staging), $true)
+            (Get-TestField (Get-OADUCObjectProperty -Directory $Directory -DistinguishedName $Staging).Pages 'Object' 'Protect object from accidental deletion').Checked | Should -BeTrue
+            (Get-TestField (Get-OADUCObjectProperty -Directory $Directory -DistinguishedName "CN=Alice Martin,$Users").Pages 'Object' 'Protect object from accidental deletion').IsFlag | Should -BeTrue -Because 'an object too'
+            Get-TestField (Get-OADUCObjectProperty -Directory $Directory -DistinguishedName $Domain).Pages 'Object' 'Protect object from accidental deletion' | Should -BeNullOrEmpty -Because 'the domain is never deleted'
         }
 
         It 'Reads the properties of the objects piped' {

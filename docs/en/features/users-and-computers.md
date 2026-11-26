@@ -65,6 +65,16 @@ the window says why under the pages.
 
 ![The members of a group](../assets/screenshots/08-users-computers-members.png)
 
+The page **Object** says whether the object is protected from accidental deletion: *Protect object
+from accidental deletion*, read from its permissions, as on the page Object of Active Directory
+Users and Computers. Checking it protects the object, clearing it removes the protection, at once
+(to the [audit log](audit-log.md), `SetDeletionProtection`); a refusal of the domain controller
+clears it back and is said under the pages. Not for the domain nor `Builtin`, not in a directory
+read only. A new organizational unit is protected by default, and **Delete** of an object protected
+asks whether to remove its protection first.
+
+![Protect object from accidental deletion](../assets/screenshots/18-users-computers-protection.png)
+
 ## LAPS { #laps }
 
 A computer whose LAPS manages the password of its local administrator has a **LAPS** page in its
@@ -189,8 +199,8 @@ groups chosen in the window Select. Those already members are left.
 ## A directory read only, the sample { #read-only }
 
 - A directory read only (`$Directory.IsReadOnly = $true`) shows no action: no New, no account
-  action, no Move, Delete or Rename, no Add or Remove nor Expire now in the properties (a LAPS
-  password can still be read).
+  action, no Move, Delete or Rename, no Add or Remove, no protection nor Expire now in the
+  properties (a LAPS password can still be read).
 - When the computer is in no domain and no `-Server` is given, the console shows **the sample
   domain of OADUC** (`corp.contoso.com`), as a demonstration: a banner says so. Its changes are
   kept in memory, never written to a domain. `-Directory` shows a domain already read, or one read

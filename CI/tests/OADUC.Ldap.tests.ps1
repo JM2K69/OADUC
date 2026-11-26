@@ -709,6 +709,8 @@ InModuleScope -ModuleName OADUC {
                 foreach ($Name in $script:OADUCLapsSecretAttribute) { $Sheet.Attributes.ContainsKey($Name) | Should -BeFalse -Because "$Name holds a password" }
                 $Sheet.Attributes.ContainsKey('msLAPS-PasswordExpirationTime') | Should -BeTrue
                 @($Sheet.GetPage('LAPS').Fields | Where-Object Label -EQ 'Type')[0].Value | Should -Be 'Windows LAPS'
+                # Its protection from accidental deletion, read from its DACL: its unit was made without.
+                @((Get-OADUCObjectProperty -Directory $Read -DistinguishedName $Unit).GetPage('Object').Fields | Where-Object Label -EQ 'Protect object from accidental deletion')[0].Checked | Should -BeFalse
             } finally {
                 $Connection = New-OADUCDirectoryConnection -Directory $Read
                 try {

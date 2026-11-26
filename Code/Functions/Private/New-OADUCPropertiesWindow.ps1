@@ -12,6 +12,8 @@
     (New-OADUCSelectObjectWindow), Remove those selected once confirmed; the page is read again,
     a refusal said under the pages. With the directory, the LAPS page of a computer reads its
     password when it is asked for, and Expire now when it can be changed (OADUCPropertiesLaps.ps1).
+    The option Protect object from accidental deletion of the page Object is changed when it is
+    checked or cleared, as dsa.msc does once applied; a refusal clears it back and is said.
 #>
 
 function Get-OADUCPropertiesWindowXaml {
@@ -85,7 +87,7 @@ function New-OADUCPropertiesWindow {
     $secondary = [Avalonia.Controls.ResourceNodeExtensions]::GetResourceObservable($properties, 'SecondaryTextBrush', $null)
     # The state of the window in its Tag and in that of its buttons (no closure): the pages that can
     # be changed, their lists.
-    $state = @{ Window = $properties; Ui = $ui; Directory = $Directory; DistinguishedName = $Sheet.DistinguishedName; Name = $Sheet.Name; Lists = @{}; SelectWindow = $null; ActionWindow = $null; Laps = $null }
+    $state = @{ Window = $properties; Ui = $ui; Directory = $Directory; DistinguishedName = $Sheet.DistinguishedName; Name = $Sheet.Name; Lists = @{}; SelectWindow = $null; ActionWindow = $null; Laps = $null; Protection = $null; ProtectionReverting = $false }
     $properties.Tag = $state
     $editable = $Directory -and -not $Directory.IsReadOnly
     $selected = 0
@@ -109,8 +111,15 @@ function New-OADUCPropertiesWindow {
                     $box = [Avalonia.Controls.CheckBox]::new()
                     $box.Content = $label
                     $box.IsChecked = $field.Checked
-                    $box.IsHitTestVisible = $false
-                    $box.Focusable = $false
+                    # The protection from accidental deletion can be changed; the other options are read only.
+                    $protection = $editable -and $field.Label -eq 'Protect object from accidental deletion'
+                    $box.IsHitTestVisible = $protection
+                    $box.Focusable = $protection
+                    if ($protection) {
+                        $box.Tag = $state
+                        $state.Protection = $box
+                        $box.add_IsCheckedChanged({ param($control) Invoke-OADUCPropertiesProtection -State $control.Tag })
+                    }
                     [Avalonia.Controls.Grid]::SetColumnSpan($box, 2)
                     [Avalonia.Controls.Grid]::SetRow($box, $row)
                     $grid.Children.Add($box)
@@ -248,6 +257,26 @@ function Set-OADUCPropertiesError {
 
     $State.Ui.propertiesErrorTextBlock.Text = $Text
     $State.Ui.propertiesErrorTextBlock.IsVisible = [bool]$Text
+}
+
+# The option Protect object from accidental deletion checked or cleared: the object protected, or
+# no longer (to the audit log); a refusal clears it back, said under the pages.
+function Invoke-OADUCPropertiesProtection {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)] [hashtable]$State)
+
+    if ($State.ProtectionReverting) { return }
+    Set-OADUCPropertiesError -State $State -Text ''
+    $wanted = [bool]$State.Protection.IsChecked
+    try {
+        $directory = $State.Directory
+        $directory.SetDeletionProtection($directory.FindObject($State.DistinguishedName), $wanted)
+    } catch {
+        $State.ProtectionReverting = $true
+        try { $State.Protection.IsChecked = -not $wanted } finally { $State.ProtectionReverting = $false }
+        Set-OADUCPropertiesError -State $State -Text (Get-OADUCText 'The protection of {0} from accidental deletion cannot be changed: {1}' $State.Name $_.Exception.GetBaseException().Message)
+        Write-OADUCLogEntry -Level Error -Source 'Users and Computers' -Message "The protection of $($State.DistinguishedName) from accidental deletion cannot be changed." -ErrorRecord $_
+    }
 }
 
 # Add of the page Members (the objects to add to the group) or Member Of (the groups to add the

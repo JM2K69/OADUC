@@ -67,6 +67,16 @@ pages.
 
 ![Les membres d'un groupe](../assets/screenshots/08-users-computers-members.fr.png)
 
+La page **Objet** indique si l'objet est protégé contre la suppression accidentelle : *Protéger
+l'objet des suppressions accidentelles*, lu dans ses autorisations, comme dans la page Objet
+d'Utilisateurs et ordinateurs Active Directory. La cocher protège l'objet, la décocher retire la
+protection, aussitôt (dans le [journal d'audit](audit-log.md), `SetDeletionProtection`) ; un refus du
+contrôleur de domaine la remet comme avant et est indiqué sous les pages. Pas pour le domaine ni
+`Builtin`, pas dans un annuaire en lecture seule. Une nouvelle unité d'organisation est protégée par
+défaut, et **Supprimer** un objet protégé demande s'il faut d'abord retirer sa protection.
+
+![Protéger l'objet des suppressions accidentelles](../assets/screenshots/18-users-computers-protection.fr.png)
+
 ## LAPS { #laps }
 
 Un ordinateur dont LAPS gère le mot de passe de l'administrateur local a une page **LAPS** dans ses
@@ -201,8 +211,9 @@ aux groupes choisis dans la fenêtre Sélectionner. Ceux qui sont déjà membres
 ## Un annuaire en lecture seule, l'exemple { #lecture-seule }
 
 - Un annuaire en lecture seule (`$Directory.IsReadOnly = $true`) n'affiche aucune action : ni
-  Nouveau, ni action sur les comptes, ni Déplacer, Supprimer ou Renommer, ni Ajouter, Supprimer ou
-  Expirer maintenant dans les propriétés (un mot de passe LAPS peut toujours être lu).
+  Nouveau, ni action sur les comptes, ni Déplacer, Supprimer ou Renommer, ni Ajouter, Supprimer, la
+  protection ou Expirer maintenant dans les propriétés (un mot de passe LAPS peut toujours être
+  lu).
 - Quand l'ordinateur n'est dans aucun domaine et qu'aucun `-Server` n'est donné, la console affiche
   **le domaine d'exemple d'OADUC** (`corp.contoso.com`), en démonstration : un bandeau le dit. Ses
   modifications sont gardées en mémoire, jamais écrites dans un domaine. `-Directory` affiche un

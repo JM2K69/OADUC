@@ -1112,6 +1112,42 @@ InModuleScope -ModuleName OADUC {
             }
         }
 
+        It 'Protects an object from accidental deletion, or no longer, from the page Object of its properties; a refusal clears it back' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            $Staging = 'OU=Staging,DC=corp,DC=contoso,DC=com'
+            Start-OADUCUsersWindow -Directory $Directory -OnShown {
+                param($Ui)
+                & $Ui.OpenContainer 'DC=corp,DC=contoso,DC=com'
+                Wait-ObjectList $Ui
+                & $Ui.ShowProperties @($Ui.objectGrid.ItemsSource | Where-Object Name -EQ 'Staging')[0] 'Object'
+                $State = $Ui.Console.PropertyWindows[0].Tag
+                (Get-OADUCAvaloniaControl $State.Window 'propertyTabs').SelectedItem.Header | Should -Be 'Object'
+                $Box = $State.Protection
+                $Box.Content | Should -Be 'Protect object from accidental deletion'
+                $Box.IsChecked | Should -BeFalse
+                $Box.IsHitTestVisible | Should -BeTrue -Because 'it can be changed'
+                $Box.IsChecked = $true
+                $Directory.TestDeletionProtection($Directory.FindObject($Staging)) | Should -BeTrue
+                $Box.IsChecked = $false
+                $Directory.TestDeletionProtection($Directory.FindObject($Staging)) | Should -BeFalse
+                $State.Ui.propertiesErrorTextBlock.IsVisible | Should -BeFalse
+                # Refused (the directory became read only): cleared back, said.
+                $Directory.IsReadOnly = $true
+                $Box.IsChecked = $true
+                $Box.IsChecked | Should -BeFalse
+                $State.Ui.propertiesErrorTextBlock.Text | Should -BeLike 'The protection of Staging from accidental deletion cannot be changed: *'
+                $Directory.IsReadOnly = $false
+            }
+            $Directory.IsReadOnly = $true
+            Start-OADUCUsersWindow -Directory $Directory -OnShown {
+                param($Ui)
+                & $Ui.OpenContainer 'DC=corp,DC=contoso,DC=com'
+                Wait-ObjectList $Ui
+                & $Ui.ShowProperties @($Ui.objectGrid.ItemsSource | Where-Object Name -EQ 'Staging')[0]
+                $Ui.Console.PropertyWindows[0].Tag.Protection | Should -BeNullOrEmpty -Because 'nothing is changed in a directory read only'
+            }
+        }
+
         It 'Shows the LAPS password of a computer on the LAPS page of its properties when asked for: shown, copied, expired, its history' {
             $Directory = Import-OADUCDirectory -Path $SamplePath
             Start-OADUCUsersWindow -Directory $Directory -OnShown {

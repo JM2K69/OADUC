@@ -354,6 +354,8 @@
     'Computer name:' = 'Nom de l''ordinateur :'
     'Computer name (pre-Windows 2000):' = 'Nom de l''ordinateur (antérieur à Windows 2000) :'
     'Protect container from accidental deletion' = 'Protéger le conteneur contre une suppression accidentelle'
+    'Protect object from accidental deletion' = 'Protéger l''objet des suppressions accidentelles'
+    'The protection of {0} from accidental deletion cannot be changed: {1}' = 'La protection de {0} contre la suppression accidentelle ne peut pas être modifiée : {1}'
 
     # --- Move, Delete, Rename ----------------------------------------------------------------------
     'Active Directory Users and Computers' = 'Utilisateurs et ordinateurs Active Directory'

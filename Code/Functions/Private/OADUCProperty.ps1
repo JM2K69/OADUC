@@ -129,8 +129,9 @@ function Format-OADUCAttributeTime {
 }
 
 # The pages of the properties of an object, from its attributes, as dsa.msc shows them for its
-# kind. $PrimaryGroup: the DN of the primary group of an account (Member Of); -Advanced adds the
-# page of every attribute.
+# kind. $PrimaryGroup: the DN of the primary group of an account (Member Of); $Protected: whether it
+# is protected from accidental deletion (its DACL, read apart), the option of the page Object when
+# it is known; -Advanced adds the page of every attribute.
 function New-OADUCPropertyPage {
     [CmdletBinding()]
     [OutputType([OADUCPropertyPage])]
@@ -139,6 +140,7 @@ function New-OADUCPropertyPage {
         [Parameter(Mandatory)] [string]$DomainName,
         [string]$NetBiosName,
         [string]$PrimaryGroup,
+        [Nullable[bool]]$Protected,
         [switch]$Advanced
     )
 
@@ -220,6 +222,7 @@ function New-OADUCPropertyPage {
         & $field $result 'Update Sequence Numbers (USNs): Current' (& $text 'uSNChanged')
         & $field $result 'GUID' (& $text 'objectGUID')
         & $field $result 'SID' (& $text 'objectSid')
+        if ($null -ne $Protected) { & $flag $result 'Protect object from accidental deletion' ([bool]$Protected) }
         $result
     }
 
@@ -345,11 +348,19 @@ function New-OADUCPropertySheet {
     if ($sid -and $rid -and $sid -match '^(S-1-5-21-\d+-\d+-\d+)-\d+$') {
         try { $primary = $Directory.FindDistinguishedNameBySid("$($Matches[1])-$rid") } catch { Write-Verbose "The primary group $rid of $DistinguishedName is not found: $($_.Exception.GetBaseException().Message)" }
     }
+    # Its protection from accidental deletion (its DACL), as the page Object of dsa.msc shows it; not
+    # for the domain nor the builtin domain, which are never deleted.
+    $protected = $null
+    $classes = if ($attributes.ContainsKey('objectClass')) { @($attributes['objectClass']) } else { @() }
+    if (-not ($classes -contains 'domainDNS' -or $classes -contains 'builtinDomain')) {
+        try { $protected = $Directory.TestDeletionProtection($Directory.FindObject($DistinguishedName)) }
+        catch { Write-Verbose "The protection of $DistinguishedName from accidental deletion is not read: $($_.Exception.GetBaseException().Message)" }
+    }
     $sheet = [OADUCPropertySheet]::new()
     $sheet.DistinguishedName = $DistinguishedName
     $sheet.Name = if ($attributes.ContainsKey('name')) { "$($attributes['name'][0])" } else { [OADUCDirectory]::GetRdnValue($DistinguishedName) }
     $sheet.ObjectClass = if ($attributes.ContainsKey('objectClass')) { "$(@($attributes['objectClass'])[-1])" } else { '' }
     $sheet.Attributes = $attributes
-    $sheet.Pages = [OADUCPropertyPage[]]@(New-OADUCPropertyPage -Attributes $attributes -DomainName $Directory.DomainName -NetBiosName $Directory.NetBiosName -PrimaryGroup $primary -Advanced:$Advanced)
+    $sheet.Pages = [OADUCPropertyPage[]]@(New-OADUCPropertyPage -Attributes $attributes -DomainName $Directory.DomainName -NetBiosName $Directory.NetBiosName -PrimaryGroup $primary -Protected $protected -Advanced:$Advanced)
     $sheet
 }
