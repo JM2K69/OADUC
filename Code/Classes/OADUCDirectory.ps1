@@ -654,6 +654,11 @@ class OADUCDirectory {
         if ($Item.PSObject.Properties['UserAccountControl']) { $Values['userAccountControl'] = [object[]]@("$($Item.UserAccountControl)") }
         if ($Item.PSObject.Properties['PrimaryGroupId'] -and $Item.PrimaryGroupId) { $Values['primaryGroupID'] = [object[]]@("$($Item.PrimaryGroupId)") }
         if ($Item -is [OADUCGroup]) { $Values['groupType'] = [object[]]@("$($Item.GroupType)") }
+        # The expiration of the LAPS of a computer (its password is read apart).
+        if ($Item -is [OADUCComputer] -and $Item.LapsKind) {
+            $Expiration = if ($Item.LapsExpirationTime) { $Item.LapsExpirationTime.ToFileTimeUtc() } else { 0 }
+            $Values[$(if ($Item.LapsKind -eq 'Windows') { 'msLAPS-PasswordExpirationTime' } else { 'ms-Mcs-AdmPwdExpirationTime' })] = [object[]]@("$Expiration")
+        }
         if ($Item.PSObject.Properties['LockoutTime'] -and $Item.LockoutTime) { $Values['lockoutTime'] = [object[]]@("$($Item.LockoutTime.ToFileTimeUtc())") }
         if ($Item.PSObject.Properties['MemberOf'] -and $Item.MemberOf.Count) { $Values['memberOf'] = [object[]]@($Item.MemberOf) }
         if ($Item -is [OADUCGroup] -and $null -ne $this.MemoryObjects) {

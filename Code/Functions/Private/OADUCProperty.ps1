@@ -3,7 +3,8 @@
     them: read when they are asked for (one base search of the object, every attribute), then
     turned into pages by the kind of the object (New-OADUCPropertyPage): General, Address, Account,
     Profile, Telephones, Organization, Member Of, Members, Managed By, Operating System, Location,
-    Object, and Attributes in the advanced view. Read only: the window of the properties changes the
+    LAPS, Object, and Attributes in the advanced view. The attributes that hold a LAPS password are
+    never read with the others: the LAPS page reads the password when it is asked for. Read only: the window of the properties changes the
     members (Add, Remove of the pages Members and Member Of) through the directory. The
     labels are the English texts, translated by the window; the values that are words (Never,
     Global...) are in the language of the interface.
@@ -51,10 +52,14 @@ function Read-OADUCObjectAttribute {
     $connection = New-OADUCDirectoryConnection -Directory $Directory
     try {
         $entry = @(Invoke-OADUCLdapSearch -Connection $connection -SearchBase $DistinguishedName -Scope Base `
-                -Attribute '*', 'canonicalName', 'msDS-User-Account-Control-Computed', 'allowedAttributesEffective' -BinaryAttribute $script:OADUCBinaryAttribute -AllowMissing)[0]
+                -Attribute '*', 'canonicalName', 'msDS-User-Account-Control-Computed', 'allowedAttributesEffective' `
+                -BinaryAttribute ($script:OADUCBinaryAttribute + $script:OADUCLapsSecretAttribute) -AllowMissing)[0]
         if (-not $entry) { throw "$DistinguishedName is not in the directory." }
         $ranges = [System.Collections.Generic.List[object]]::new()
         foreach ($name in @($entry.Attributes.Keys)) {
+            # A LAPS password is read apart, its read in the audit log (the LAPS page of the
+            # properties); read as bytes here, an encrypted one is not a text.
+            if ($script:OADUCLapsSecretAttribute -contains $name) { continue }
             $read = @($entry.Attributes[$name])
             if ($name -match '^member;range=\d+-(\*|\d+)$') {
                 foreach ($value in $read) { $ranges.Add($value) }
@@ -288,6 +293,16 @@ function New-OADUCPropertyPage {
             & $field $location 'Location' (& $text 'location')
             $location
             & $managedBy
+            # LAPS, when the computer has a password of Windows LAPS (first) or of legacy LAPS: its
+            # expiration; the password is read by the window when it is asked for.
+            $windowsLaps = $Attributes.ContainsKey('msLAPS-PasswordExpirationTime')
+            if ($windowsLaps -or $Attributes.ContainsKey('ms-Mcs-AdmPwdExpirationTime')) {
+                $laps = & $page 'LAPS'
+                & $field $laps 'Type' (Get-OADUCText $(if ($windowsLaps) { 'Windows LAPS' } else { 'Legacy Microsoft LAPS' }))
+                $expires = Format-OADUCAttributeTime (& $text $(if ($windowsLaps) { 'msLAPS-PasswordExpirationTime' } else { 'ms-Mcs-AdmPwdExpirationTime' }))
+                & $field $laps 'Current LAPS password expiration' $(if ($expires) { $expires } else { Get-OADUCText 'None' })
+                $laps
+            }
         }
         'OrganizationalUnit' {
             $general = & $page 'General'

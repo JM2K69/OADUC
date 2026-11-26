@@ -704,6 +704,11 @@ InModuleScope -ModuleName OADUC {
                 Get-OADUCLapsPassword -Directory $Read -Identity $Dn -ErrorVariable Undecrypted -ErrorAction SilentlyContinue
                 "$Undecrypted" | Should -BeLike "*The LAPS password of OADUCTESTLAPS is encrypted and is not decrypted*"
                 if (-not $IsWindows) { "$Undecrypted" | Should -BeLike '*does not serve the Group Key Distribution Service*' -Because 'GetKey called with the Samba Python bindings' }
+                # Its properties: the LAPS page, never a password among the attributes (read with *).
+                $Sheet = Get-OADUCObjectProperty -Directory $Read -DistinguishedName $Dn -Advanced
+                foreach ($Name in $script:OADUCLapsSecretAttribute) { $Sheet.Attributes.ContainsKey($Name) | Should -BeFalse -Because "$Name holds a password" }
+                $Sheet.Attributes.ContainsKey('msLAPS-PasswordExpirationTime') | Should -BeTrue
+                @($Sheet.GetPage('LAPS').Fields | Where-Object Label -EQ 'Type')[0].Value | Should -Be 'Windows LAPS'
             } finally {
                 $Connection = New-OADUCDirectoryConnection -Directory $Read
                 try {

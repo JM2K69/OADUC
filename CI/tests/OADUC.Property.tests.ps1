@@ -142,6 +142,22 @@ InModuleScope -ModuleName OADUC {
             (Get-TestField $Pages 'Managed By' 'Name').Value | Should -Be ''
         }
 
+        It 'Shows the LAPS of a computer: Windows LAPS first, else legacy LAPS, when its password expires' {
+            $Expires = [datetime]::new(2026, 12, 18, 7, 45, 10, [DateTimeKind]::Utc)
+            $Computer = @{ objectClass = @('top', 'person', 'organizationalPerson', 'user', 'computer'); name = 'PAR-WS-001'; userAccountControl = '4096' }
+            $Pages = @(New-OADUCPropertyPage -Attributes (New-TestAttribute ($Computer + @{ 'msLAPS-PasswordExpirationTime' = "$($Expires.ToFileTimeUtc())"; 'ms-Mcs-AdmPwdExpirationTime' = '0' })) -DomainName 'corp.contoso.com')
+            @($Pages.Name) | Should -Be @('General', 'Operating System', 'Member Of', 'Location', 'Managed By', 'LAPS', 'Object')
+            (Get-TestField $Pages 'LAPS' 'Type').Value | Should -Be 'Windows LAPS'
+            (Get-TestField $Pages 'LAPS' 'Current LAPS password expiration').Value | Should -Be (& $Time '2026-12-18 07:45:10')
+            @((Get-TestPage $Pages 'LAPS').Fields.Label) | Should -Not -Contain 'LAPS password' -Because 'the password is read when it is asked for, by the window'
+            $Legacy = @(New-OADUCPropertyPage -Attributes (New-TestAttribute ($Computer + @{ 'ms-Mcs-AdmPwdExpirationTime' = '0' })) -DomainName 'corp.contoso.com')
+            (Get-TestField $Legacy 'LAPS' 'Type').Value | Should -Be 'Legacy Microsoft LAPS'
+            (Get-TestField $Legacy 'LAPS' 'Current LAPS password expiration').Value | Should -Be 'None'
+            @(New-OADUCPropertyPage -Attributes (New-TestAttribute $Computer) -DomainName 'corp.contoso.com').Name | Should -Not -Contain 'LAPS'
+            $Group = New-TestAttribute @{ objectClass = @('top', 'group'); 'msLAPS-PasswordExpirationTime' = '0' }
+            @(New-OADUCPropertyPage -Attributes $Group -DomainName 'corp.contoso.com').Name | Should -Not -Contain 'LAPS' -Because 'only a computer has LAPS'
+        }
+
         It 'Shows a contact, an organizational unit and another object as their kind' {
             $Contact = @(New-OADUCPropertyPage -Attributes (New-TestAttribute @{ objectClass = @('top', 'person', 'organizationalPerson', 'contact'); givenName = 'Paul' }) -DomainName 'corp.contoso.com')
             @($Contact.Name) | Should -Be @('General', 'Address', 'Telephones', 'Organization', 'Member Of', 'Object')
@@ -223,6 +239,18 @@ InModuleScope -ModuleName OADUC {
             @($Sheets.Name) | Should -Contain 'Alice Martin'
         }
 
+        It 'Reads the LAPS of a computer of the sample with its properties, never its password' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            $Sheet = Get-OADUCObjectProperty -Directory $Directory -DistinguishedName $Directory.FindObject('PAR-WS-001').DistinguishedName
+            (Get-TestField $Sheet.Pages 'LAPS' 'Type').Value | Should -Be 'Windows LAPS'
+            (Get-TestField $Sheet.Pages 'LAPS' 'Current LAPS password expiration').Value | Should -Be (& $Time '2026-12-18 07:45:10')
+            $Legacy = Get-OADUCObjectProperty -Directory $Directory -DistinguishedName $Directory.FindObject('PAR-WS-002').DistinguishedName -Advanced
+            (Get-TestField $Legacy.Pages 'LAPS' 'Type').Value | Should -Be 'Legacy Microsoft LAPS'
+            @($Legacy.Attributes.Keys) | Should -Contain 'ms-Mcs-AdmPwdExpirationTime'
+            "$(@($Legacy.GetPage('Attributes').Fields.Value))" | Should -Not -BeLike '*Hn7$pB3%cX9&*'
+            (Get-OADUCObjectProperty -Directory $Directory -DistinguishedName $Directory.FindObject('NEW-WS-1234').DistinguishedName).GetPage('LAPS') | Should -BeNullOrEmpty
+        }
+
         It 'Says why the properties of an object cannot be read' {
             $Directory = Import-OADUCDirectory -Path $SamplePath
             { Get-OADUCObjectProperty -Directory $Directory -DistinguishedName "CN=Nobody,$Domain" } | Should -Throw '*not in the directory*'
@@ -263,6 +291,26 @@ InModuleScope -ModuleName OADUC {
             Should -Invoke Invoke-OADUCLdapSearch -Times 1 -Exactly -ParameterFilter {
                 $Filter -like '(objectSid=*' -and $Scope -eq 'Subtree' -and $SearchBase -eq 'DC=corp,DC=contoso,DC=com' -and $First -eq 1
             }
+        }
+
+        It 'Never gives a LAPS password with the attributes of a computer, even to an account that may read it' {
+            $Ldap = [OADUCLdapDirectory]::new('corp.contoso.com', $Domain, 'dc1.corp.contoso.com', 'Active Directory')
+            $script:TestExpires = [datetime]::new(2026, 12, 18, 7, 45, 10, [DateTimeKind]::Utc).ToFileTimeUtc()
+            Mock New-OADUCDirectoryConnection { [pscustomobject]@{} | Add-Member -MemberType ScriptMethod -Name Dispose -Value { } -PassThru }
+            Mock Invoke-OADUCLdapSearch -ParameterFilter { $Attribute -contains '*' } {
+                New-TestEntry $SearchBase @{
+                    objectClass = [object[]]@('top', 'person', 'organizationalPerson', 'user', 'computer'); name = [object[]]@('PAR-WS-001')
+                    'msLAPS-PasswordExpirationTime' = [object[]]@("$script:TestExpires"); 'msLAPS-Password' = [object[]]@('{"n":"Administrator","t":"1dd0000","p":"Kq7#x"}')
+                    'msLAPS-EncryptedPassword' = [object[]]@(, [byte[]](1..40)); 'msLAPS-EncryptedPasswordHistory' = [object[]]@(, [byte[]](1..40))
+                    'ms-Mcs-AdmPwd' = [object[]]@('Hn7$pB3%cX9&'); 'ms-mcs-admpwdexpirationtime' = [object[]]@('0')
+                }
+            }
+            $Sheet = Get-OADUCObjectProperty -Directory $Ldap -DistinguishedName "CN=PAR-WS-001,OU=Workstations,$Domain" -Advanced
+            foreach ($Name in $script:OADUCLapsSecretAttribute) { $Sheet.Attributes.ContainsKey($Name) | Should -BeFalse -Because "$Name holds a password" }
+            "$(@($Sheet.GetPage('Attributes').Fields.Value))" | Should -Not -BeLike '*Kq7#x*'
+            (Get-TestField $Sheet.Pages 'LAPS' 'Type').Value | Should -Be 'Windows LAPS'
+            (Get-TestField $Sheet.Pages 'LAPS' 'Current LAPS password expiration').Value | Should -Be (& $Time '2026-12-18 07:45:10')
+            Should -Invoke Invoke-OADUCLdapSearch -Times 1 -Exactly -ParameterFilter { $BinaryAttribute -contains 'msLAPS-EncryptedPassword' -and $BinaryAttribute -contains 'msLAPS-EncryptedDSRMPasswordHistory' } -Because 'an encrypted password is not a text'
         }
 
         It 'Says in the technical log why the attributes of an object cannot be read' {

@@ -36,3 +36,11 @@ class OADUCLapsPassword {
 
     [string] ToString() { return "$($this.ComputerName) ($($this.Source))" }
 }
+
+# A password kept before the current one, as the LAPS page of the properties lists it (a class: the
+# list of a window binds to its properties).
+class OADUCLapsHistoryRow {
+    [string]$Updated
+    [string]$Account
+    [string]$Password
+}

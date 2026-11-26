@@ -52,7 +52,7 @@ Un double-clic sur un objet, ou **Propriétés** dans son menu, ouvre ses propri
 fenêtre à elles, à côté de la console, ses pages listées à gauche, comme les pages de propriétés
 d'Utilisateurs et ordinateurs Active Directory pour son type : Général, Adresse, Compte (ses noms
 d'ouverture de session et ses options), Profil, Téléphones, Organisation, Membre de (son groupe
-principal indiqué dessous), Membres, Géré par, Système d'exploitation, Emplacement, Objet, et
+principal indiqué dessous), Membres, Géré par, Système d'exploitation, Emplacement, [LAPS](#laps), Objet, et
 Attributs, chaque attribut et ses valeurs, dans l'affichage avancé. Elles sont lues à l'ouverture
 de la fenêtre ; plusieurs peuvent être ouvertes à la fois, et elles se ferment avec la console.
 
@@ -66,6 +66,36 @@ permet, et un compte n'est pas retiré de son groupe principal : la fenêtre dit
 pages.
 
 ![Les membres d'un groupe](../assets/screenshots/08-users-computers-members.fr.png)
+
+## LAPS { #laps }
+
+Un ordinateur dont LAPS gère le mot de passe de l'administrateur local a une page **LAPS** dans ses
+propriétés, comme l'onglet LAPS d'Utilisateurs et ordinateurs Active Directory ; **Mot de passe
+LAPS...** dans le menu de l'ordinateur ouvre ses propriétés sur cette page. Elle indique le type de
+LAPS (Windows LAPS, chiffré ou non, ou l'ancien LAPS de Microsoft) et quand le mot de passe expire.
+Le mot de passe n'est pas lu à l'ouverture de la page : **Afficher le mot de passe** le lit (une
+fois pour la fenêtre) et l'affiche, **Masquer le mot de passe** le cache à nouveau ; **Copier** le
+met dans le presse-papiers sans l'afficher. Chaque lecture va dans le [journal d'audit](audit-log.md)
+(`ReadLapsPassword`), jamais le mot de passe. La page indique alors le compte (l'ancien LAPS ne le
+garde pas) et quand le mot de passe a été posé.
+
+- Un mot de passe Windows LAPS chiffré est déchiffré quand le compte fait partie des lecteurs que
+  nomme la stratégie de Windows LAPS : sous Windows par le système, sous Linux par OADUC avec la clé
+  que donne le contrôleur de domaine
+  ([`Get-OADUCLapsPassword`](../reference/commands/get-oaduclapspassword.md) dit comment).
+  **Historique des mots de passe** liste les mots de passe gardés avant lui, du plus récent au plus
+  ancien.
+- **Expirer maintenant** fixe l'expiration du mot de passe à maintenant : l'ordinateur en pose un
+  nouveau à son prochain cycle de traitement (`SetLapsPasswordExpiration` dans le journal d'audit).
+  Pas dans un annuaire en lecture seule.
+- La raison pour laquelle un mot de passe n'est pas lu (le compte n'en a pas le droit, il n'est pas
+  déchiffré) est indiquée sous les pages.
+
+Les mots de passe ne figurent jamais parmi les attributs des propriétés, pas même dans la page
+Attributs de l'affichage avancé : seule la page LAPS les lit, pour que chaque lecture soit dans le
+journal d'audit.
+
+![La page LAPS d'un ordinateur](../assets/screenshots/17-users-computers-laps.fr.png)
 
 ## Les actions
 
@@ -81,6 +111,7 @@ relisté, l'objet sélectionné, et la liste le dit dessous ; un refus y est dit
 | **Propriétés** | un objet, un conteneur | ses propriétés |
 | **Ouvrir le dossier** | un objet trouvé | son conteneur, l'objet sélectionné |
 | **Paramètres de mot de passe résultants...** | un utilisateur, un groupe | la stratégie de mot de passe qui s'applique à lui, et pourquoi ([plus bas](#parametres-de-mot-de-passe-resultants)) |
+| **Mot de passe LAPS...** | un ordinateur avec LAPS | ses propriétés sur la page LAPS ([plus haut](#laps)) |
 | **Activer le compte**, **Désactiver le compte** | un utilisateur, un ordinateur | celle dont le compte a besoin |
 | **Réinitialiser le mot de passe...** | un utilisateur | la fenêtre Réinitialiser le mot de passe |
 | **Ajouter à un groupe...** | les objets des lignes sélectionnées | les groupes choisis dans la fenêtre Sélectionner |
@@ -170,8 +201,8 @@ aux groupes choisis dans la fenêtre Sélectionner. Ceux qui sont déjà membres
 ## Un annuaire en lecture seule, l'exemple { #lecture-seule }
 
 - Un annuaire en lecture seule (`$Directory.IsReadOnly = $true`) n'affiche aucune action : ni
-  Nouveau, ni action sur les comptes, ni Déplacer, Supprimer ou Renommer, ni Ajouter ou Supprimer
-  dans les propriétés.
+  Nouveau, ni action sur les comptes, ni Déplacer, Supprimer ou Renommer, ni Ajouter, Supprimer ou
+  Expirer maintenant dans les propriétés (un mot de passe LAPS peut toujours être lu).
 - Quand l'ordinateur n'est dans aucun domaine et qu'aucun `-Server` n'est donné, la console affiche
   **le domaine d'exemple d'OADUC** (`corp.contoso.com`), en démonstration : un bandeau le dit. Ses
   modifications sont gardées en mémoire, jamais écrites dans un domaine. `-Directory` affiche un
@@ -206,6 +237,7 @@ conteneur d'où vient un objet déplacé...). Les commandes font de même.
 | `RenameObject`, `MoveObject`, `RemoveObject` | Objet renommé, Objet déplacé, Objet supprimé |
 | `SetDeletionProtection` | Protection contre la suppression accidentelle modifiée |
 | `AddGroupMember`, `RemoveGroupMember` | Membres ajoutés à un groupe, Membres retirés d'un groupe |
+| `ReadLapsPassword`, `SetLapsPasswordExpiration` | Mot de passe LAPS lu (une lecture, jamais le mot de passe), Expiration du mot de passe LAPS modifiée |
 
 ## La même chose, en ligne de commande
 
@@ -220,6 +252,7 @@ Chaque action de la console est une commande, pour les scripts :
 | Réinitialiser le mot de passe, Générer | [`Set-OADUCAccountPassword`](../reference/commands/set-oaducaccountpassword.md), [`New-OADUCPassword`](../reference/commands/new-oaducpassword.md), [`Get-OADUCResultantPasswordPolicy`](../reference/commands/get-oaducresultantpasswordpolicy.md) |
 | Déplacer, supprimer, renommer, la protection | [`Move-OADUCObject`](../reference/commands/move-oaducobject.md), [`Remove-OADUCObject`](../reference/commands/remove-oaducobject.md), [`Rename-OADUCObject`](../reference/commands/rename-oaducobject.md), [`Set-OADUCObject`](../reference/commands/set-oaducobject.md) |
 | Ajouter à un groupe, Membres, Membre de | [`Add-OADUCGroupMember`](../reference/commands/add-oaducgroupmember.md), [`Remove-OADUCGroupMember`](../reference/commands/remove-oaducgroupmember.md) |
+| LAPS : Afficher le mot de passe, Expirer maintenant | [`Get-OADUCLapsPassword`](../reference/commands/get-oaduclapspassword.md), [`Set-OADUCLapsPasswordExpiration`](../reference/commands/set-oaduclapspasswordexpiration.md) |
 
 ```powershell
 $domain = Get-OADUCDirectory -Server dc.hardenbox.labo

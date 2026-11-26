@@ -31,6 +31,8 @@ InModuleScope -ModuleName OADUC {
             foreach ($Class in 'user', 'contact', 'group', 'computer', 'organizationalUnit', 'container') {
                 $Attributes = [System.Collections.Generic.Dictionary[string, object[]]]::new([System.StringComparer]::OrdinalIgnoreCase)
                 $Attributes['objectClass'] = [object[]]@('top', $Class)
+                # A computer with LAPS: its page.
+                if ($Class -eq 'computer') { $Attributes['msLAPS-PasswordExpirationTime'] = [object[]]@('0') }
                 foreach ($Page in New-OADUCPropertyPage -Attributes $Attributes -DomainName 'corp.contoso.com') {
                     [void]$Keys.Add($Page.Name)
                     foreach ($Field in $Page.Fields) { [void]$Keys.Add($Field.Label) }

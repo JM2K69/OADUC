@@ -51,7 +51,7 @@ A double-click on an object, or **Properties** in its menu, opens its properties
 their own, beside the console, its pages listed on the left, as the property pages of Active
 Directory Users and Computers for its kind: General, Address, Account (its logon names and its
 options), Profile, Telephones, Organization, Member Of (its primary group said under it), Members,
-Managed By, Operating System, Location, Object, and Attributes, every attribute and its values, in
+Managed By, Operating System, Location, [LAPS](#laps), Object, and Attributes, every attribute and its values, in
 the advanced view. They are read when the window opens; several can be open at once, and they
 close with the console.
 
@@ -64,6 +64,31 @@ again. A group holds what its scope lets it, and an account is not removed from 
 the window says why under the pages.
 
 ![The members of a group](../assets/screenshots/08-users-computers-members.png)
+
+## LAPS { #laps }
+
+A computer whose LAPS manages the password of its local administrator has a **LAPS** page in its
+properties, as the LAPS tab of Active Directory Users and Computers; **LAPS Password...** in the
+menu of the computer opens its properties on that page. It says the kind of LAPS (Windows LAPS,
+encrypted or not, or legacy Microsoft LAPS) and when the password expires. The password is not read
+when the page opens: **Show password** reads it (once for the window) and shows it, **Hide
+password** hides it again; **Copy** puts it on the clipboard without showing it. Each read goes to
+the [audit log](audit-log.md) (`ReadLapsPassword`), never the password. The page then says the
+account (legacy LAPS does not keep it) and when the password was set.
+
+- An encrypted password of Windows LAPS is decrypted when the account is among the readers the
+  policy of Windows LAPS names: on Windows by the system, on Linux by OADUC with the key the domain
+  controller gives ([`Get-OADUCLapsPassword`](../reference/commands/get-oaduclapspassword.md) says
+  how). **Password history** lists the passwords it kept before, newest first.
+- **Expire now** sets the expiration of the password to now: the computer sets a new one at its
+  next processing cycle (`SetLapsPasswordExpiration` in the audit log). Not in a directory read
+  only.
+- Why a password is not read (the account may not, it is not decrypted) is said under the pages.
+
+The passwords are never among the attributes of the properties, not even on the page Attributes of
+the advanced view: only the LAPS page reads them, so that each read is in the audit log.
+
+![The LAPS page of a computer](../assets/screenshots/17-users-computers-laps.png)
 
 ## The actions
 
@@ -79,6 +104,7 @@ selected, and the list says it under it; a refusal is said there too, and in the
 | **Properties** | an object, a container | its properties |
 | **Open the folder** | an object found | its container, the object selected |
 | **Resultant Password Settings...** | a user, a group | the password policy that applies to it, and why ([below](#resultant-password-settings)) |
+| **LAPS Password...** | a computer with LAPS | its properties on the LAPS page ([above](#laps)) |
 | **Enable Account**, **Disable Account** | a user, a computer | the one the account needs |
 | **Reset Password...** | a user | the window Reset Password |
 | **Add to a group...** | the objects of the rows selected | the groups chosen in the window Select |
@@ -163,7 +189,8 @@ groups chosen in the window Select. Those already members are left.
 ## A directory read only, the sample { #read-only }
 
 - A directory read only (`$Directory.IsReadOnly = $true`) shows no action: no New, no account
-  action, no Move, Delete or Rename, no Add or Remove in the properties.
+  action, no Move, Delete or Rename, no Add or Remove nor Expire now in the properties (a LAPS
+  password can still be read).
 - When the computer is in no domain and no `-Server` is given, the console shows **the sample
   domain of OADUC** (`corp.contoso.com`), as a demonstration: a banner says so. Its changes are
   kept in memory, never written to a domain. `-Directory` shows a domain already read, or one read
@@ -196,6 +223,7 @@ from...). The commands do the same.
 | `RenameObject`, `MoveObject`, `RemoveObject` | Object renamed, Object moved, Object deleted |
 | `SetDeletionProtection` | Protection from accidental deletion changed |
 | `AddGroupMember`, `RemoveGroupMember` | Members added to a group, Members removed from a group |
+| `ReadLapsPassword`, `SetLapsPasswordExpiration` | LAPS password read (a read, never the password), LAPS password expiration changed |
 
 ## The same, from the command line
 
@@ -210,6 +238,7 @@ Each action of the console is a command, for scripts:
 | Reset Password, Generate | [`Set-OADUCAccountPassword`](../reference/commands/set-oaducaccountpassword.md), [`New-OADUCPassword`](../reference/commands/new-oaducpassword.md), [`Get-OADUCResultantPasswordPolicy`](../reference/commands/get-oaducresultantpasswordpolicy.md) |
 | Move, Delete, Rename, the protection | [`Move-OADUCObject`](../reference/commands/move-oaducobject.md), [`Remove-OADUCObject`](../reference/commands/remove-oaducobject.md), [`Rename-OADUCObject`](../reference/commands/rename-oaducobject.md), [`Set-OADUCObject`](../reference/commands/set-oaducobject.md) |
 | Add to a group, Members, Member Of | [`Add-OADUCGroupMember`](../reference/commands/add-oaducgroupmember.md), [`Remove-OADUCGroupMember`](../reference/commands/remove-oaducgroupmember.md) |
+| LAPS: Show password, Expire now | [`Get-OADUCLapsPassword`](../reference/commands/get-oaduclapspassword.md), [`Set-OADUCLapsPasswordExpiration`](../reference/commands/set-oaduclapspasswordexpiration.md) |
 
 ```powershell
 $domain = Get-OADUCDirectory -Server dc.hardenbox.labo

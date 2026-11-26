@@ -1112,6 +1112,113 @@ InModuleScope -ModuleName OADUC {
             }
         }
 
+        It 'Shows the LAPS password of a computer on the LAPS page of its properties when asked for: shown, copied, expired, its history' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            Start-OADUCUsersWindow -Directory $Directory -OnShown {
+                param($Ui)
+                & $Ui.OpenContainer 'OU=Workstations,OU=Paris,OU=Sites,DC=corp,DC=contoso,DC=com'
+                Wait-ObjectList $Ui
+                $Ui.objectGrid.SelectedItem = @($Ui.objectGrid.ItemsSource | Where-Object Name -EQ 'PAR-WS-001')[0]
+                & $Ui.UpdateObjectMenu | Should -BeTrue
+                $Ui.objectLapsMenuItem.IsVisible | Should -BeTrue
+                Invoke-Click $Ui.objectLapsMenuItem
+                $Properties = $Ui.Console.PropertyWindows[0]
+                $Tabs = Get-OADUCAvaloniaControl $Properties 'propertyTabs'
+                $Tabs.SelectedItem.Header | Should -Be 'LAPS' -Because 'opened on its page'
+                $State = $Properties.Tag
+                $Laps = $State.Laps
+                $Laps.Kind.Text | Should -Be 'Windows LAPS'
+                $Laps.Password.Text | Should -BeNullOrEmpty -Because 'read when it is asked for, not when the page opens'
+                $Laps.Account.Text | Should -BeNullOrEmpty
+                $Laps.ExpireButton.IsVisible | Should -BeTrue
+                Invoke-Click $Laps.ShowButton
+                $Laps.Password.Text | Should -Be 'Tq4#wR8!kM2@vZ6x'
+                $Laps.Password.RevealPassword | Should -BeTrue
+                $Laps.ShowButton.Content | Should -Be 'Hide password'
+                $Laps.Account.Text | Should -Be 'Administrator'
+                $Laps.Updated.Text | Should -Be ([datetime]'2026-11-18T07:45:10Z').ToLocalTime().ToString('yyyy-MM-dd HH:mm:ss', [cultureinfo]::InvariantCulture)
+                $Laps.HistoryButton.IsVisible | Should -BeFalse -Because 'a clear password of Windows LAPS keeps no history'
+                Invoke-Click $Laps.ShowButton
+                $Laps.Password.RevealPassword | Should -BeFalse
+                $Laps.ShowButton.Content | Should -Be 'Show password'
+                Invoke-Click $Laps.CopyButton
+                $Laps.Note.Text | Should -Be 'The LAPS password is copied to the clipboard.'
+                $Before = [datetime]::UtcNow.AddSeconds(-1)
+                Invoke-Click $Laps.ExpireButton
+                $Directory.FindObject('PAR-WS-001').LapsExpirationTime | Should -BeGreaterThan $Before
+                $Laps.Expiration.Text | Should -Be (Format-OADUCLapsTime $Directory.FindObject('PAR-WS-001').LapsExpirationTime)
+                $Laps.Note.Text | Should -Be 'The LAPS password has expired: PAR-WS-001 sets a new one at its next processing cycle.'
+                $State.Ui.propertiesErrorTextBlock.IsVisible | Should -BeFalse
+
+                # Legacy LAPS: no account kept.
+                & $Ui.ShowProperties @($Ui.objectGrid.ItemsSource | Where-Object Name -EQ 'PAR-WS-002')[0] 'LAPS'
+                $Legacy = @($Ui.Console.PropertyWindows)[-1].Tag.Laps
+                Invoke-Click $Legacy.ShowButton
+                $Legacy.Password.Text | Should -Be 'Hn7$pB3%cX9&'
+                $Legacy.Account.Text | Should -Be 'Not kept by legacy LAPS'
+                $Legacy.Kind.Text | Should -Be 'Legacy Microsoft LAPS'
+
+                # Encrypted, with the passwords kept before it.
+                $Fs01 = $Directory.FindObject('FS01')
+                & $Ui.OpenContainer $Fs01.GetParentDistinguishedName()
+                Wait-ObjectList $Ui
+                $Ui.objectGrid.SelectedItem = @($Ui.objectGrid.ItemsSource | Where-Object Name -EQ 'FS01')[0]
+                $null = & $Ui.UpdateObjectMenu
+                Invoke-Click $Ui.objectLapsMenuItem
+                $Encrypted = @($Ui.Console.PropertyWindows)[-1].Tag.Laps
+                Invoke-Click $Encrypted.CopyButton
+                $Encrypted.Password.Text | Should -Be 'Wd3@nF7#qL5!xT9$'
+                $Encrypted.Password.RevealPassword | Should -BeFalse -Because 'Copy does not show it'
+                $Encrypted.Kind.Text | Should -Be 'Windows LAPS (encrypted)'
+                $Encrypted.HistoryButton.IsVisible | Should -BeTrue
+                Invoke-Click $Encrypted.HistoryButton
+                $Encrypted.History.IsVisible | Should -BeTrue
+                @($Encrypted.History.ItemsSource.Password) | Should -Be @('Bm6%kR2&vZ8@pQ4#', 'Jy9!cH4$wN1^sE7*') -Because 'newest first'
+                @($Encrypted.History.Columns.Header) | Should -Be @('Updated', 'Account', 'Password')
+
+                # A computer without LAPS, a user: no LAPS.
+                & $Ui.OpenContainer 'OU=Staging,DC=corp,DC=contoso,DC=com'
+                Wait-ObjectList $Ui
+                $Ui.objectGrid.SelectedItem = @($Ui.objectGrid.ItemsSource | Where-Object Name -EQ 'NEW-WS-1234')[0]
+                $null = & $Ui.UpdateObjectMenu
+                $Ui.objectLapsMenuItem.IsVisible | Should -BeFalse
+                & $Ui.ShowProperties $Ui.objectGrid.SelectedItem
+                @((Get-OADUCAvaloniaControl @($Ui.Console.PropertyWindows)[-1] 'propertyTabs').Items.Header) | Should -Not -Contain 'LAPS'
+                & $Ui.OpenContainer $Paris
+                Wait-ObjectList $Ui
+                $Ui.objectGrid.SelectedItem = @($Ui.objectGrid.ItemsSource | Where-Object Name -EQ 'Bob Durand')[0]
+                $null = & $Ui.UpdateObjectMenu
+                $Ui.objectLapsMenuItem.IsVisible | Should -BeFalse
+            }
+            $Directory.IsReadOnly = $true
+            Start-OADUCUsersWindow -Directory $Directory -OnShown {
+                param($Ui)
+                & $Ui.OpenContainer 'OU=Workstations,OU=Paris,OU=Sites,DC=corp,DC=contoso,DC=com'
+                Wait-ObjectList $Ui
+                & $Ui.ShowProperties @($Ui.objectGrid.ItemsSource | Where-Object Name -EQ 'PAR-WS-001')[0] 'LAPS'
+                $Laps = $Ui.Console.PropertyWindows[0].Tag.Laps
+                $Laps.ExpireButton.IsVisible | Should -BeFalse -Because 'nothing is changed in a directory read only'
+                Invoke-Click $Laps.ShowButton
+                $Laps.Password.Text | Should -Be 'Tq4#wR8!kM2@vZ6x' -Because 'a read'
+            }
+        }
+
+        It 'Says on the LAPS page why the password is not read' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            $Directory.FindObject('PAR-WS-001').LapsData.Password = ''
+            Start-OADUCUsersWindow -Directory $Directory -OnShown {
+                param($Ui)
+                & $Ui.OpenContainer 'OU=Workstations,OU=Paris,OU=Sites,DC=corp,DC=contoso,DC=com'
+                Wait-ObjectList $Ui
+                & $Ui.ShowProperties @($Ui.objectGrid.ItemsSource | Where-Object Name -EQ 'PAR-WS-001')[0] 'LAPS'
+                $State = $Ui.Console.PropertyWindows[0].Tag
+                Invoke-Click $State.Laps.ShowButton
+                $State.Ui.propertiesErrorTextBlock.Text | Should -Be 'The LAPS password of PAR-WS-001 is encrypted and is not decrypted: The description of the domain gives no password for it.'
+                $State.Laps.Password.RevealPassword | Should -BeFalse
+                $State.Laps.Read | Should -BeNullOrEmpty
+            }
+        }
+
         It 'Says why a search cannot be made' {
             $Directory = [OADUCLdapDirectory]::new('corp.contoso.com', 'DC=corp,DC=contoso,DC=com', 'dc1.corp.contoso.com', 'Samba AD')
             Mock Read-OADUCContainerObject { }

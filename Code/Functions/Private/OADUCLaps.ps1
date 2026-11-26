@@ -17,6 +17,13 @@ $script:OADUCLapsPasswordAttribute = @(
     'name', 'msLAPS-Password', 'msLAPS-EncryptedPassword', 'msLAPS-EncryptedPasswordHistory', 'msLAPS-EncryptedDSRMPassword',
     'msLAPS-EncryptedDSRMPasswordHistory', 'msLAPS-PasswordExpirationTime', 'ms-Mcs-AdmPwd', 'ms-Mcs-AdmPwdExpirationTime'
 )
+# The attributes that hold a LAPS password: never given with the other attributes of an object (its
+# properties), even to an account that may read them, so that each read goes through
+# ReadLapsPassword and the audit log.
+$script:OADUCLapsSecretAttribute = @(
+    'msLAPS-Password', 'msLAPS-EncryptedPassword', 'msLAPS-EncryptedPasswordHistory', 'msLAPS-EncryptedDSRMPassword',
+    'msLAPS-EncryptedDSRMPasswordHistory', 'ms-Mcs-AdmPwd'
+)
 
 # A text as a secure string, read only.
 function ConvertTo-OADUCLapsSecureString {

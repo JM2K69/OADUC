@@ -10,7 +10,8 @@
     With the directory (-Directory) that can be changed, the pages Members and Member Of have Add
     and Remove, as in Active Directory Users and Computers: Add the objects or the groups chosen
     (New-OADUCSelectObjectWindow), Remove those selected once confirmed; the page is read again,
-    a refusal said under the pages.
+    a refusal said under the pages. With the directory, the LAPS page of a computer reads its
+    password when it is asked for, and Expire now when it can be changed (OADUCPropertiesLaps.ps1).
 #>
 
 function Get-OADUCPropertiesWindowXaml {
@@ -52,7 +53,8 @@ $(Get-OADUCWindowResourceXaml)
 
 # The window of the properties of $Sheet, its tabs built, not shown: the console shows it owned by
 # its window. $Type, $IconData and $IconBrush: those of the row of the object in the list;
-# $Directory: the one of the object, for Add and Remove of its members and groups.
+# $Directory: the one of the object, for Add and Remove of its members and groups, and its LAPS
+# password; $SelectPage: the page selected (its English name), the first one by default.
 function New-OADUCPropertiesWindow {
     [CmdletBinding()]
     param(
@@ -60,7 +62,8 @@ function New-OADUCPropertiesWindow {
         [string]$Type,
         [string]$IconData,
         [string]$IconBrush,
-        [OADUCDirectory]$Directory
+        [OADUCDirectory]$Directory,
+        [string]$SelectPage
     )
 
     $xaml = Get-OADUCPropertiesWindowXaml
@@ -82,10 +85,14 @@ function New-OADUCPropertiesWindow {
     $secondary = [Avalonia.Controls.ResourceNodeExtensions]::GetResourceObservable($properties, 'SecondaryTextBrush', $null)
     # The state of the window in its Tag and in that of its buttons (no closure): the pages that can
     # be changed, their lists.
-    $state = @{ Window = $properties; Ui = $ui; Directory = $Directory; DistinguishedName = $Sheet.DistinguishedName; Name = $Sheet.Name; Lists = @{}; SelectWindow = $null; ActionWindow = $null }
+    $state = @{ Window = $properties; Ui = $ui; Directory = $Directory; DistinguishedName = $Sheet.DistinguishedName; Name = $Sheet.Name; Lists = @{}; SelectWindow = $null; ActionWindow = $null; Laps = $null }
     $properties.Tag = $state
     $editable = $Directory -and -not $Directory.IsReadOnly
+    $selected = 0
     foreach ($page in $Sheet.Pages) {
+        # The values of the LAPS page said again once its password is read or expired; its grid.
+        $lapsValues = @{}
+        $grid = $null
         $panel = [Avalonia.Controls.StackPanel]::new()
         $panel.Spacing = 10
         $panel.Margin = [Avalonia.Thickness]::new(4, 12, 4, 4)
@@ -125,6 +132,7 @@ function New-OADUCPropertiesWindow {
                     [Avalonia.Controls.Grid]::SetRow($value, $row)
                     [Avalonia.Controls.Grid]::SetColumn($value, 1)
                     $grid.Children.Add($value)
+                    $lapsValues[$field.Label] = $value
                 }
                 $row++
             }
@@ -183,6 +191,10 @@ function New-OADUCPropertiesWindow {
                 $state.Lists[$page.Name] = $listed
             }
         }
+        if ($page.Name -eq 'LAPS' -and $Directory) {
+            Add-OADUCPropertiesLapsPanel -State $state -Panel $panel -Grid $grid -Kind $lapsValues['Type'] -Expiration $lapsValues['Current LAPS password expiration'] -Editable $editable
+        }
+        if ($SelectPage -and $page.Name -eq $SelectPage) { $selected = $ui.propertyTabs.Items.Count }
         $scroll = [Avalonia.Controls.ScrollViewer]::new()
         $scroll.Content = $panel
         $tab = [Avalonia.Controls.TabItem]::new()
@@ -196,7 +208,7 @@ function New-OADUCPropertiesWindow {
         $tab.Tag = $page
         $null = $ui.propertyTabs.Items.Add($tab)
     }
-    $ui.propertyTabs.SelectedIndex = 0
+    $ui.propertyTabs.SelectedIndex = $selected
     $properties
 }
 

@@ -4,17 +4,18 @@
     opens the window of its properties (New-OADUCPropertySheet, New-OADUCPropertiesWindow), owned by
     the console; Open the folder opens the container of an object found by a search, the object
     selected. The properties are read when they are asked for, the page of every attribute in the
-    advanced view. Resultant Password Settings, for a user or a group, opens the window of what
+    advanced view. LAPS Password..., for a computer that has a LAPS password, opens its properties on
+    the LAPS page. Resultant Password Settings, for a user or a group, opens the window of what
     applies to it of the password policies and why (New-OADUCResultantPasswordWindow), as "View
     resultant password settings" of the Active Directory Administrative Center; a directory read only
     shows it too.
 #>
 
 function Initialize-OADUCUsersPropertiesView {
-    # The window of the properties of the object of $Row, beside the console; why it cannot be read
-    # under the list.
+    # The window of the properties of the object of $Row, beside the console, on the page $SelectPage
+    # (the first one by default); why it cannot be read under the list.
     function Show-ConsolePropertySheet {
-        param([Parameter(Mandatory)] [AvaloniaObjectRow]$Row)
+        param([Parameter(Mandatory)] [AvaloniaObjectRow]$Row, [string]$SelectPage)
         try {
             $sheet = New-OADUCPropertySheet -Directory $console.Directory -DistinguishedName $Row.Item.DistinguishedName -Advanced:$console.Advanced
         } catch {
@@ -22,7 +23,7 @@ function Initialize-OADUCUsersPropertiesView {
             Write-OADUCLogEntry -Level Error -Source 'Users and Computers' -Message "The properties of $($Row.Item.DistinguishedName) cannot be read." -ErrorRecord $_
             return
         }
-        $properties = New-OADUCPropertiesWindow -Sheet $sheet -Type $Row.Type -IconData $Row.IconData -IconBrush $Row.IconBrush -Directory $console.Directory
+        $properties = New-OADUCPropertiesWindow -Sheet $sheet -Type $Row.Type -IconData $Row.IconData -IconBrush $Row.IconBrush -Directory $console.Directory -SelectPage $SelectPage
         $console.PropertyWindows.Add($properties)
         # Not a closure: a handler that runs once this function has returned finds $console in
         # the scope of the window.
@@ -64,16 +65,21 @@ function Initialize-OADUCUsersPropertiesView {
     $objectOpenFolderMenuItem.Add_Click({
             if ($objectGrid.SelectedItem -is [AvaloniaObjectRow]) { Open-ConsoleFolder -Row $objectGrid.SelectedItem }
         })
+    $objectLapsMenuItem.Add_Click({
+            if ($objectGrid.SelectedItem -is [AvaloniaObjectRow]) { Show-ConsolePropertySheet -Row $objectGrid.SelectedItem -SelectPage 'LAPS' }
+        })
     $objectResultantPasswordMenuItem.Add_Click({
             if ($objectGrid.SelectedItem -is [AvaloniaObjectRow]) { Show-ConsoleResultantPassword -Row $objectGrid.SelectedItem }
         })
     # Properties for a row of the list; Open the folder for an object found by a search; Resultant
-    # Password Settings for one user or one group (the menu of the list is set when it opens: the
-    # changes view).
+    # Password Settings for one user or one group; LAPS Password... for one computer that has LAPS
+    # (the menu of the list is set when it opens: the changes view).
     function Update-ConsolePropertiesMenu {
         $row = $objectGrid.SelectedItem -is [AvaloniaObjectRow]
         $objectPropertiesMenuItem.IsVisible = $row
         $objectOpenFolderMenuItem.IsVisible = $row -and $console.Mode -eq 'Search'
+        $objectLapsMenuItem.IsVisible = $row -and @($objectGrid.SelectedItems).Count -eq 1 -and
+            $objectGrid.SelectedItem.Item -is [OADUCComputer] -and [bool]$objectGrid.SelectedItem.Item.LapsKind
         $objectResultantPasswordMenuItem.IsVisible = $row -and @($objectGrid.SelectedItems).Count -eq 1 -and
             ($objectGrid.SelectedItem.Item -is [OADUCUser] -or $objectGrid.SelectedItem.Item -is [OADUCGroup])
     }
