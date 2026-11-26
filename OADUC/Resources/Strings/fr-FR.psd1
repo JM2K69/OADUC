@@ -653,4 +653,6 @@
     'Expire the LAPS passwords of the computers' = 'Faire expirer les mots de passe LAPS des ordinateurs'
     'Let the computers write their own LAPS password (SELF)' = 'Laisser les ordinateurs écrire leur propre mot de passe LAPS (SELF)'
     'Control access to {0}' = 'Contrôle d''accès à {0}'
+    'what it does not manage is greyed' = 'ce qu''il ne gère pas est grisé'
+    'only what it manages is shown' = 'seul ce qu''il gère est affiché'
 }

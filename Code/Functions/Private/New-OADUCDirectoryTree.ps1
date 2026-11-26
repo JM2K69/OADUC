@@ -7,13 +7,15 @@
 
 # The tree of the domain: a node for the domain, each container below its parent, by name; the
 # containers of the advanced view (and those below them) with -Advanced only. The Tag of a node is
-# its OADUCContainer; the domain is expanded.
+# its OADUCContainer; the domain is expanded. A container the account does not manage is greyed;
+# with -HideUnmanaged, shown only when it holds one it manages (the path to it).
 function New-OADUCDirectoryTree {
     [CmdletBinding()]
     [OutputType([AvaloniaTreeNode])]
     param(
         [Parameter(Mandatory)] [OADUCDirectory]$Directory,
-        [switch]$Advanced
+        [switch]$Advanced,
+        [switch]$HideUnmanaged
     )
 
     $newNode = {
@@ -24,8 +26,10 @@ function New-OADUCDirectoryTree {
         $node.Parent = $Parent
         $node.ToolTip = $Container.DistinguishedName
         Set-OADUCTreeNodeIcon -Node $node -Name (Get-OADUCContainerIconName -Container $Container)
+        if (-not $Container.IsManaged) { $node.Opacity = 0.45 }
         foreach ($child in $Container.Children) {
             if ($child.IsAdvanced -and -not $Advanced) { continue }
+            if ($HideUnmanaged -and -not (Test-OADUCManagedBelow -Container $child)) { continue }
             $node.Children.Add((& $newNode $child $node))
         }
         $node
@@ -101,12 +105,16 @@ function New-OADUCObjectRow {
         [AllowEmptyCollection()] [OADUCContainer[]]$Container = @(),
         [AllowEmptyCollection()] [OADUCObject[]]$Object = @(),
         [switch]$Advanced,
+        # Only what the account manages: the objects it manages, the containers that hold one.
+        [switch]$HideUnmanaged,
         # The domain of the objects: each row gets its folder (the results of a search).
         [string]$DomainName
     )
 
     foreach ($item in @($Container | Where-Object { $Advanced -or -not $_.IsAdvanced }) + @($Object)) {
+        if ($HideUnmanaged -and -not $(if ($item -is [OADUCContainer]) { Test-OADUCManagedBelow -Container $item } else { $item.IsManaged })) { continue }
         $row = [AvaloniaObjectRow]::new()
+        if (-not $item.IsManaged) { $row.Opacity = 0.45 }
         $row.Item = $item
         $row.Name = $item.Name
         $row.Description = $item.Description

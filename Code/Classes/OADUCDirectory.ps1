@@ -30,6 +30,9 @@ class OADUCContainer {
     # In memory: its permissions (Owner, InheritanceDisabled, Permissions as described, Aces once
     # read); a domain controller keeps them in its security descriptor
     hidden [hashtable]$MemorySecurity
+    # The account manages it, or an object below it (ReadManagedState of the directory)
+    [bool]$IsManaged = $true
+    hidden [bool]$ManagedKnown
     # The classes of objects the account may create in it (allowedChildClassesEffective); in
     # memory, every class.
     [string[]]$CreatableClasses = @('*')
@@ -69,6 +72,9 @@ class OADUCObject {
     # In memory: its permissions (Owner, InheritanceDisabled, Permissions as described, Aces once
     # read); a domain controller keeps them in its security descriptor
     hidden [hashtable]$MemorySecurity
+    # The account may change it (ReadManagedState of the directory)
+    [bool]$IsManaged = $true
+    hidden [bool]$ManagedKnown
 
     # The container the object is in.
     [string] GetParentDistinguishedName() {
@@ -329,6 +335,22 @@ class OADUCDirectory {
     # SID found nowhere keeps its text.
     [hashtable] ResolveSidNames([string[]]$Sid) {
         return $this.LoadSidNames([string[]]@($Sid | Where-Object { $_ }))
+    }
+
+    # The SIDs of the account of the console (its own and those of its groups) when it is not an
+    # administrator of the domain: what it manages is read from them; $null: it manages everything.
+    hidden [string[]]$ManagerSids
+
+    # Whether the account manages each of these objects and containers (their IsManaged), read once
+    # for each; all of them for an administrator of the domain.
+    [void] ReadManagedState([object[]]$Items) {
+        $Unknown = @($Items | Where-Object { $_ -and -not $_.ManagedKnown })
+        if (-not $Unknown.Count) { return }
+        if ($null -eq $this.ManagerSids) {
+            foreach ($Each in $Unknown) { $Each.IsManaged = $true; $Each.ManagedKnown = $true }
+            return
+        }
+        $this.LoadManagedState([object[]]$Unknown)
     }
 
     # Adds entries to the permissions of an object or a container, as Advanced Security Settings of
@@ -812,6 +834,7 @@ class OADUCDirectory {
     hidden [bool] LoadProtection([object]$Item) { return [bool]$Item.IsProtected }
     hidden [string[]] LoadLapsSchema() { return [string[]]@() }
     hidden [hashtable] LoadSchemaGuids() { return Get-OADUCMemorySchemaGuid -Directory $this }
+    hidden [void] LoadManagedState([object[]]$Items) { Read-OADUCMemoryManagedState -Directory $this -Item $Items }
     hidden [OADUCSecurityDescriptor] LoadSecurityDescriptor([string]$DistinguishedName) {
         return Get-OADUCMemorySecurityDescriptor -Directory $this -DistinguishedName $DistinguishedName
     }
@@ -980,6 +1003,7 @@ class OADUCLdapDirectory : OADUCDirectory {
         return [string[]]@(Read-OADUCLdapLapsSchema -Directory $this)
     }
     hidden [hashtable] LoadSchemaGuids() { return Read-OADUCLdapSchemaGuid -Directory $this }
+    hidden [void] LoadManagedState([object[]]$Items) { Read-OADUCLdapManagedState -Directory $this -Item $Items }
     hidden [OADUCSecurityDescriptor] LoadSecurityDescriptor([string]$DistinguishedName) {
         return Read-OADUCLdapSecurityDescriptor -Directory $this -DistinguishedName $DistinguishedName
     }

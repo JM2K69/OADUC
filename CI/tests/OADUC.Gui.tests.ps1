@@ -1148,6 +1148,50 @@ InModuleScope -ModuleName OADUC {
             }
         }
 
+        It 'Greys what the account does not manage, or shows only what it manages, its changes not offered' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            $Directory.ManagerSids = Get-OADUCMemoryManagerSid -Directory $Directory -Principal 'GG-Paris-Helpdesk'
+            $Domain = 'DC=corp,DC=contoso,DC=com'
+            Start-OADUCUsersWindow -Directory $Directory -OnShown {
+                param($Ui)
+                $Ui.subtitleTextBlock.Text | Should -BeLike '* - what it does not manage is greyed'
+                $Root = @($Ui.domainTreeView.ItemsSource)[0]
+                $Root.Opacity | Should -BeLessThan 1
+                @($Root.Children | Where-Object Header -EQ 'Sites')[0].Opacity | Should -BeLessThan 1
+                @($Root.Children.Header) | Should -Contain 'Tier 0' -Because 'every account sees the whole domain'
+                & $Ui.OpenContainer "OU=Paris,OU=Sites,$Domain"
+                Wait-ObjectList $Ui
+                @($Ui.objectGrid.ItemsSource | Where-Object Name -EQ 'Users')[0].Opacity | Should -Be 1
+                @($Ui.objectGrid.ItemsSource | Where-Object Name -EQ 'Groups')[0].Opacity | Should -BeLessThan 1
+                & $Ui.OpenContainer "OU=Groups,OU=Paris,OU=Sites,$Domain"
+                Wait-ObjectList $Ui
+                $Ui.objectGrid.SelectedItem = @($Ui.objectGrid.ItemsSource | Where-Object Name -EQ 'GL-Paris-Share-RW')[0]
+                $Ui.objectGrid.SelectedItem.Opacity | Should -BeLessThan 1
+                & $Ui.UpdateObjectMenu | Should -BeTrue
+                $Ui.objectPropertiesMenuItem.IsVisible | Should -BeTrue -Because 'it reads it'
+                foreach ($Item in 'objectMoveMenuItem', 'objectDeleteMenuItem', 'objectRenameMenuItem', 'objectAddToGroupMenuItem') { $Ui[$Item].IsVisible | Should -BeFalse -Because "$Item changes what it does not manage" }
+                & $Ui.OpenContainer "OU=Users,OU=Paris,OU=Sites,$Domain"
+                Wait-ObjectList $Ui
+                $Ui.objectGrid.SelectedItem = @($Ui.objectGrid.ItemsSource | Where-Object Name -EQ 'Alice Martin')[0]
+                $null = & $Ui.UpdateObjectMenu
+                $Ui.objectResetPasswordMenuItem.IsVisible | Should -BeTrue -Because 'its password is delegated'
+            }
+            Mock Use-OADUCDomainConfiguration { }
+            $Before = $script:OADUCConfigurationState.Override
+            $script:OADUCConfigurationState.Override = @{ View = @{ ShowUnmanaged = $false } }
+            try {
+                Start-OADUCUsersWindow -Directory $Directory -OnShown {
+                    param($Ui)
+                    $Ui.subtitleTextBlock.Text | Should -BeLike '* - only what it manages is shown'
+                    $Root = @($Ui.domainTreeView.ItemsSource)[0]
+                    @($Root.Children.Header) | Should -Be @('Sites')
+                    & $Ui.OpenContainer "OU=Paris,OU=Sites,$Domain"
+                    Wait-ObjectList $Ui
+                    @($Ui.objectGrid.ItemsSource.Name) | Should -Be @('Users', 'Workstations')
+                }
+            } finally { $script:OADUCConfigurationState.Override = $Before }
+        }
+
         It 'Delegates the control of a container from the menus of the tree and of the list: the users or groups, the tasks' {
             $Directory = Import-OADUCDirectory -Path $SamplePath
             $Domain = 'DC=corp,DC=contoso,DC=com'

@@ -47,7 +47,8 @@ function Initialize-OADUCUsersSearchView {
             Write-OADUCLogEntry -Level Error -Source 'Users and Computers' -Message "The objects like '$($search.Text)' cannot be searched in $($search.Base.DistinguishedName)." -ErrorRecord $_
         }
         if ($console.Search -ne $search) { return }
-        $rows = [object[]]@(New-OADUCObjectRow -Object $found -DomainName $console.Directory.DomainName)
+        Read-ConsoleManagedState -Item $found
+        $rows = [object[]]@(New-OADUCObjectRow -Object $found -DomainName $console.Directory.DomainName -HideUnmanaged:(Test-ConsoleHideUnmanaged))
         $objectGrid.ItemsSource = $rows
         $objectGrid.IsVisible = $rows.Count -gt 0
         # The widths of the columns given again: a column of star width shown after the grid was

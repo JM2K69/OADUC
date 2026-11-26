@@ -18,6 +18,10 @@ function Initialize-OADUCUsersToolbarView {
         elseif ($directory -is [OADUCLdapDirectory]) {
             (Get-OADUCText '{0} - {1} ({2})' $directory.DomainName $directory.Server $directory.ServerType) + $(if ($directory.Account) { ' - ' + (Get-OADUCText 'Connected as {0}' $directory.Account) })
         } else { Get-OADUCText '{0} - read from a file' $directory.DomainName }
+        # An account that is not an administrator of the domain: what it does not manage.
+        if ($directory -and $null -ne $directory.ManagerSids) {
+            $subtitleTextBlock.Text += ' - ' + (Get-OADUCText $(if (Test-OADUCUnmanagedShown) { 'what it does not manage is greyed' } else { 'only what it manages is shown' }))
+        }
         $demoBanner.IsVisible = [bool]($directory -and $directory.IsDemonstration)
         $refreshButton.IsEnabled = [bool]($directory -or $console.DomainParameters.Count -or (Get-OADUCPlatform).DomainName)
         $statusBarList.ItemsSource = @(Get-OADUCStatusBarItem -Platform (Get-OADUCPlatform) -Directory $directory -DirectoryError $console.DirectoryError) + @($console.VersionItems)

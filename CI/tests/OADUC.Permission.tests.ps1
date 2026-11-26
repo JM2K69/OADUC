@@ -495,5 +495,80 @@ InModuleScope -ModuleName OADUC {
             "$Builtin" | Should -BeLike '*cannot be delegated*'
         }
     }
+
+    Describe 'What the account manages' {
+        BeforeAll {
+            $Helpdesk = "$DomainSid-1313"
+            $Paris = "OU=Paris,OU=Sites,$Domain"
+        }
+
+        It 'Reads it from the entries for the account: on the object for an object, on it or below it for a container' {
+            $Descriptor = [OADUCSecurityDescriptor]::new()
+            $Descriptor.Dacl = [System.Collections.Generic.List[OADUCAce]]::new()
+            $Descriptor.Dacl.Add((New-TestAce 5 0x12 0x100 $Helpdesk $ResetPassword $UserClass))
+            Test-OADUCManagedDescriptor -Descriptor $Descriptor -Sid @($Helpdesk) -Class $UserClass | Should -BeTrue -Because 'Reset Password applies to a user'
+            Test-OADUCManagedDescriptor -Descriptor $Descriptor -Sid @($Helpdesk) -Class ([guid]'bf967a9c-0de6-11d0-a285-00aa003049e2') | Should -BeFalse -Because 'not to a group'
+            Test-OADUCManagedDescriptor -Descriptor $Descriptor -Sid @('S-1-5-21-1-2-3-4') -Class $UserClass | Should -BeFalse -Because 'another account'
+            $Container = [OADUCSecurityDescriptor]::new()
+            $Container.Dacl = [System.Collections.Generic.List[OADUCAce]]::new()
+            $Container.Dacl.Add((New-TestAce 5 0x0A 0x100 $Helpdesk $ResetPassword $UserClass))
+            Test-OADUCManagedDescriptor -Descriptor $Container -Sid @($Helpdesk) -Container $true | Should -BeTrue -Because 'the users below it'
+            Test-OADUCManagedDescriptor -Descriptor $Container -Sid @($Helpdesk) -Class $UserClass | Should -BeFalse -Because 'an entry for the objects below only'
+            $Reading = [OADUCSecurityDescriptor]::new()
+            $Reading.Dacl = [System.Collections.Generic.List[OADUCAce]]::new()
+            $Reading.Dacl.Add((New-TestAce 0 0 0x20094 $Helpdesk))
+            $Reading.Dacl.Add((New-TestAce 5 0 0x100 $Helpdesk 'ab721a53-1e2f-11d0-9819-00aa0040529b'))
+            $Reading.Dacl.Add((New-TestAce 1 0 0xF01FF $Helpdesk))
+            Test-OADUCManagedDescriptor -Descriptor $Reading -Sid @($Helpdesk) | Should -BeFalse -Because 'reading, changing its own password, a denied entry change nothing'
+            $Self = [OADUCSecurityDescriptor]::new()
+            $Self.Dacl = [System.Collections.Generic.List[OADUCAce]]::new()
+            $Self.Dacl.Add((New-TestAce 5 0 0x30 'S-1-5-10' '77b5b886-944a-11d1-aebd-0000f80367c1'))
+            Test-OADUCManagedDescriptor -Descriptor $Self -Sid @("$DomainSid-1105") -Self | Should -BeTrue -Because 'SELF is the account on its own object'
+            Test-OADUCManagedDescriptor -Descriptor $Self -Sid @("$DomainSid-1105") | Should -BeFalse -Because 'not on another one'
+        }
+
+        It 'Gives an account of a directory in memory its SIDs: its own, its groups and theirs, its primary group' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            $null = $Directory.AddGroupMember($Directory.FindObject('GG-Paris-Helpdesk'), @($Directory.FindObject('bdurand')))
+            $Sids = Get-OADUCMemoryManagerSid -Directory $Directory -Principal 'bdurand'
+            $Sids[0] | Should -Be $Directory.FindObject('bdurand').ObjectSid
+            $Sids | Should -Contain $Helpdesk
+            $Sids | Should -Contain "$DomainSid-513" -Because 'Domain Users, its primary group'
+        }
+
+        It 'Says what a delegated account manages in the sample: its users and workstations, the containers that hold them' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            $Directory.ManagerSids = Get-OADUCMemoryManagerSid -Directory $Directory -Principal 'GG-Paris-Helpdesk'
+            $Directory.ReadManagedState(@($Directory.GetContainers()))
+            $Directory.FindObject($ParisUsers).IsManaged | Should -BeTrue -Because 'the users below it are delegated'
+            $Directory.FindObject("OU=Workstations,$Paris").IsManaged | Should -BeTrue
+            $Directory.FindObject("OU=Laptops,OU=Workstations,$Paris").IsManaged | Should -BeTrue -Because 'it inherits the delegation'
+            $Directory.FindObject("OU=Groups,$Paris").IsManaged | Should -BeFalse
+            $Directory.FindObject("OU=Tier 0,$Domain").IsManaged | Should -BeFalse
+            $Directory.Domain.IsManaged | Should -BeFalse
+            Test-OADUCManagedBelow -Container $Directory.Domain | Should -BeTrue -Because 'the path to what it manages'
+            $Objects = @($Directory.GetObjects($ParisUsers, $false)) + @($Directory.GetObjects("OU=Groups,$Paris", $false)) + @($Directory.GetObjects("OU=Workstations,$Paris", $false))
+            $Directory.ReadManagedState($Objects)
+            ($Objects | Where-Object Name -EQ 'Alice Martin').IsManaged | Should -BeTrue -Because 'its password is delegated'
+            ($Objects | Where-Object Name -EQ 'GL-Paris-Share-RW').IsManaged | Should -BeFalse
+            ($Objects | Where-Object Name -EQ 'PAR-WS-001').IsManaged | Should -BeFalse -Because 'creating computers is not managing those there'
+            $Rows = @(New-OADUCObjectRow -Container @($Directory.FindObject($Paris).Children) -Object @($Directory.GetObjects("OU=Groups,$Paris", $false)))
+            @($Rows | Where-Object Name -EQ 'Groups').Opacity | Should -BeLessThan 1
+            @($Rows | Where-Object Name -EQ 'Users').Opacity | Should -Be 1
+            $Hidden = @(New-OADUCObjectRow -Container @($Directory.FindObject($Paris).Children) -Object @($Directory.GetObjects("OU=Groups,$Paris", $false)) -HideUnmanaged)
+            @($Hidden.Name) | Should -Be @('Users', 'Workstations')
+            $Tree = New-OADUCDirectoryTree -Directory $Directory -HideUnmanaged
+            @($Tree.Children.Header) | Should -Be @('Sites') -Because 'only the path to what it manages'
+            $Tree.Opacity | Should -BeLessThan 1
+            @($Tree.Children[0].Children.Header) | Should -Be @('Paris')
+            @($Tree.Children[0].Children[0].Children.Header) | Should -Be @('Users', 'Workstations')
+        }
+
+        It 'Manages everything for an administrator of the domain, and in memory unless shown as an account' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            $Directory.ReadManagedState(@($Directory.GetContainers()))
+            @($Directory.GetContainers() | Where-Object { -not $_.IsManaged }).Count | Should -Be 0
+        }
+    }
 }
 

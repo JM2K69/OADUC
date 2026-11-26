@@ -38,6 +38,19 @@ function Initialize-OADUCUsersListView {
         [Avalonia.Threading.Dispatcher]::UIThread.Post([System.Action] { Read-ContainerObject }, [Avalonia.Threading.DispatcherPriority]::Background)
     }
 
+    # What the account manages of these objects, read once; nothing greyed when it cannot be read.
+    function Read-ConsoleManagedState {
+        param([AllowEmptyCollection()] [object[]]$Item)
+        try { $console.Directory.ReadManagedState(@($Item)) }
+        catch { Write-OADUCLogEntry -Level Warning -Source 'Users and Computers' -Message 'What the account manages cannot be read: nothing is greyed.' -ErrorRecord $_ }
+    }
+
+    # Only what the account manages is shown (View.ShowUnmanaged = $false), for an account that is
+    # not an administrator of the domain.
+    function Test-ConsoleHideUnmanaged {
+        [bool]($console.Directory -and $null -ne $console.Directory.ManagerSids -and -not (Test-OADUCUnmanagedShown))
+    }
+
     # The objects of the container of $console.Reading read, and listed after its containers;
     # left when another container was selected meanwhile.
     function Read-ContainerObject {
@@ -54,7 +67,8 @@ function Initialize-OADUCUsersListView {
             Write-OADUCLogEntry -Level Error -Source 'Users and Computers' -Message "The objects of $($container.DistinguishedName) cannot be read." -ErrorRecord $_
         }
         if ($console.Container -ne $container) { return }
-        $rows = [object[]]@(New-OADUCObjectRow -Container @($container.Children) -Object $objects -Advanced:$console.Advanced)
+        Read-ConsoleManagedState -Item $objects
+        $rows = [object[]]@(New-OADUCObjectRow -Container @($container.Children) -Object $objects -Advanced:$console.Advanced -HideUnmanaged:(Test-ConsoleHideUnmanaged))
         $objectGrid.ItemsSource = $rows
         $objectGrid.IsVisible = $rows.Count -gt 0
         # The widths of the columns given again: those of star width keep the room the column of

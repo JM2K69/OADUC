@@ -274,6 +274,34 @@ The console does what the account it reads the domain with may do: the domain co
 rights*, a password too short...) is said with the reason. An [add-on](../technical/add-ons.md)
 may refuse a change before it is made (`BeforeChange`): a ticket of change asked, for instance.
 
+### What the account manages { #what-the-account-manages }
+
+An account that is not an administrator of the domain sees the whole domain, as in Active
+Directory Users and Computers, and what it manages stands out: what it does not manage is **greyed
+and read only**, its menus offer no change of it (Move, Delete, Rename, Delegate Control, the
+actions on an account, Add to a group); its properties can still be read. The title says so.
+
+What an account manages is read from the permissions, for its SID and those of its groups
+(`tokenGroups`):
+
+- an object, when an entry of its DACL that applies to it gives the account a right that changes
+  it: delete, write, a validated write, an extended right (Reset Password, the LAPS password), the
+  permissions, the owner, Full control;
+- a container, when one of its entries gives such a right on it or on the objects below it (the
+  users of a unit delegated to a helpdesk), or to create objects in it.
+
+The entries of Everyone and Authenticated Users are not counted, nor Change Password (everyone
+changes their own). An administrator of the domain manages everything.
+
+![What the helpdesk of Paris manages](../assets/screenshots/22-users-computers-managed.png)
+
+With **`View.ShowUnmanaged`** set to `$false` in the [configuration of the
+domain](../reference/configuration.md#view), each account sees only what it manages: the
+containers above what it manages are shown greyed, as the path to it, the others not; the objects
+it does not manage are not listed.
+
+![Only what it manages](../assets/screenshots/23-users-computers-managed-only.png)
+
 ## The audit log
 
 Each change the domain accepts goes to the [audit log](audit-log.md): who, when, from which

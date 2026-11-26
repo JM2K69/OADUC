@@ -64,9 +64,10 @@ de nouveau. Mettez d'abord toutes les consoles à jour, puis réglez `Console.Mi
 |---|---|---|
 | `View.ShowUnmanaged` | `$true` | chaque compte voit tout le domaine, comme Utilisateurs et ordinateurs Active Directory : ce qu'il ne gère pas (ses délégations) est grisé, en lecture seule ; `$false` : il ne voit que ce qu'il gère |
 
-Aucune console ne le lit encore : la console des utilisateurs et des ordinateurs montre tout le
-domaine, et le contrôleur de domaine refuse ce que le compte ne peut pas modifier. Il arrive avec la
-délégation par rôles (lot 3), qui dit ce qu'un compte gère.
+La console des utilisateurs et des ordinateurs le lit pour un compte qui n'est pas administrateur
+du domaine : ce qu'il gère est lu dans les autorisations (voir
+[Qui peut faire quoi](../features/users-and-computers.md#qui-peut-faire-quoi)). Le contrôleur de
+domaine refuse de toute façon ce que le compte ne peut pas modifier.
 
 ## Password
 

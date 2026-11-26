@@ -513,6 +513,50 @@ InModuleScope -ModuleName OADUC {
             }
         }
 
+        It 'Reads what a delegated account manages in the test OU: the unit of its users, the users there, not the rest' {
+            # Seen as a group of the test OU would see it (its SID): the DACLs read in one search
+            # per container. A unit of its own in OU=OADUC Tests, deleted after.
+            $Read = Get-OADUCDirectory -Server $env:OADUC_TEST_LDAP_SERVER
+            $Tests = "OU=OADUC Tests,$($Read.Domain.DistinguishedName)"
+            $Connection = New-OADUCDirectoryConnection -Directory $Read
+            try {
+                if (-not (Invoke-OADUCLdapSearch -Connection $Connection -SearchBase $Tests -Scope Base -Attribute 'ou' -AllowMissing)) {
+                    [void]$Connection.SendRequest([System.DirectoryServices.Protocols.AddRequest]::new($Tests, 'organizationalUnit'))
+                }
+            } finally {
+                $Connection.Dispose()
+            }
+            $Unit = "OU=oaduc-test-managed,$Tests"
+            try {
+                $null = New-OADUCOrganizationalUnit -Directory $Read -Path $Tests -Name 'oaduc-test-managed' -ProtectedFromAccidentalDeletion $false
+                $null = New-OADUCOrganizationalUnit -Directory $Read -Path $Unit -Name 'users' -ProtectedFromAccidentalDeletion $false
+                $Group = New-OADUCGroup -Directory $Read -Path $Unit -Name 'oaduc-test-delegated'
+                $null = New-OADUCUser -Directory $Read -Path "OU=users,$Unit" -Name 'OADUC Managed User' -SamAccountName 'oaduc-test-mgd'
+                Grant-OADUCDelegation -Directory $Read -Identity "OU=users,$Unit" -Principal 'oaduc-test-delegated' -Task ResetUserPasswords
+                $Seen = Get-OADUCDirectory -Server $env:OADUC_TEST_LDAP_SERVER
+                # A user of the domain, member of the group delegated.
+                $Seen.ManagerSids = [string[]]@("$($Group.ObjectSid -replace '-\d+$', '')-999999", $Group.ObjectSid)
+                $Units = @($Seen.FindObject($Unit), $Seen.FindObject("OU=users,$Unit"))
+                $Objects = @($Seen.GetObjects("OU=users,$Unit", $false)) + @($Seen.GetObjects($Unit, $false))
+                $Seen.ReadManagedState(@($Units) + @($Objects))
+                $Units[0].IsManaged | Should -BeFalse -Because 'nothing is delegated on it'
+                $Units[1].IsManaged | Should -BeTrue -Because 'its users are delegated'
+                ($Objects | Where-Object Name -EQ 'OADUC Managed User').IsManaged | Should -BeTrue -Because 'its password is delegated'
+                ($Objects | Where-Object Name -EQ 'oaduc-test-delegated').IsManaged | Should -BeFalse
+            } finally {
+                $Connection = New-OADUCDirectoryConnection -Directory $Read
+                try {
+                    if (Invoke-OADUCLdapSearch -Connection $Connection -SearchBase $Unit -Scope Base -Attribute 'ou' -AllowMissing) {
+                        $Request = [System.DirectoryServices.Protocols.DeleteRequest]::new($Unit)
+                        [void]$Request.Controls.Add([System.DirectoryServices.Protocols.TreeDeleteControl]::new())
+                        [void]$Connection.SendRequest($Request)
+                    }
+                } finally {
+                    $Connection.Dispose()
+                }
+            }
+        }
+
         It 'Knows the GUIDs of the schema as the forest defines them' {
             # The table of a directory in memory, against the schema and the extended rights of the
             # domain controller: the same GUIDs for the same names (Samba AD names some extended

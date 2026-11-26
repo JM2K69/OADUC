@@ -62,9 +62,10 @@ first, then set `Console.MinimumVersion`.
 |---|---|---|
 | `View.ShowUnmanaged` | `$true` | every account sees the whole domain, as Active Directory Users and Computers: what it does not manage (its delegations) is greyed, read only; `$false`: it sees only what it manages |
 
-No console reads it yet: the console of the users and computers shows the whole domain, and the
-domain controller refuses what the account may not change. It comes with the delegation by roles
-(lot 3), which says what an account manages.
+The console of the users and computers reads it for an account that is not an administrator of
+the domain: what it manages is read from the permissions (see
+[Who may do what](../features/users-and-computers.md#who-may-do-what)). The domain controller
+refuses anyway what the account may not change.
 
 ## Password
 

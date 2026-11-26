@@ -123,7 +123,7 @@ $(Get-OADUCWindowResourceXaml)
                         </TreeView.ContextMenu>
                         <TreeView.ItemTemplate>
                             <TreeDataTemplate ItemsSource='{Binding Children}'>
-                                <Grid ColumnDefinitions='Auto,*' ToolTip.Tip='{Binding ToolTip}'>
+                                <Grid ColumnDefinitions='Auto,*' ToolTip.Tip='{Binding ToolTip}' Opacity='{Binding Opacity}'>
                                     <PathIcon Grid.Column='0' Data='{Binding IconData}' Foreground='{Binding IconBrush}' VerticalAlignment='Center' Margin='0,0,6,0'/>
                                     <TextBlock Grid.Column='1' Text='{Binding Header}' TextTrimming='CharacterEllipsis'/>
                                 </Grid>
@@ -183,6 +183,12 @@ $(Get-OADUCWindowResourceXaml)
                         <TextBlock Name='objectEmptyTextBlock' Margin='16' TextWrapping='Wrap' Foreground='{DynamicResource SecondaryTextBrush}'/>
                         <DataGrid Name='objectGrid' IsReadOnly='True' CanUserSortColumns='True' CanUserResizeColumns='True'
                                   GridLinesVisibility='Horizontal' HeadersVisibility='Column' SelectionMode='Extended' RowHeight='28' FontSize='12'>
+                            <!-- What the account does not manage, greyed -->
+                            <DataGrid.Styles>
+                                <Style Selector='DataGridRow'>
+                                    <Setter Property='Opacity' Value='{Binding Opacity}'/>
+                                </Style>
+                            </DataGrid.Styles>
                             <!-- New in the container listed or the one of the row; the properties of the object selected; the folder of an object found by a search; the actions on an account; Move, Delete, Rename -->
                             <DataGrid.ContextMenu>
                                 <ContextMenu Name='objectContextMenu'>

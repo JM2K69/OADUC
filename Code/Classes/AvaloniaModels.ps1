@@ -19,6 +19,8 @@ class AvaloniaTreeNode {
     [bool]$IsExpanded
     # What the tooltip of the node says instead of its header
     [string]$ToolTip
+    # Greyed when the account does not manage it
+    [double]$Opacity = 1.0
 
     AvaloniaTreeNode() {
         $this.Children = [System.Collections.ObjectModel.ObservableCollection[object]]::new()
@@ -80,6 +82,8 @@ class AvaloniaObjectRow {
     [bool]$IsContainer
     # The OADUCContainer, or the OADUCObject
     [object]$Item
+    # Greyed when the account does not manage it
+    [double]$Opacity = 1.0
 }
 
 # One entry of the permissions of an object on its Security page (the properties, in the advanced

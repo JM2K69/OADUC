@@ -92,6 +92,16 @@ function Get-OADUCDirectory {
             $directory.ServerVersion = "$(Get-OADUCLdapValue $rootDse 'vendorVersion')"
             # The configuration of OADUC for the domain is changed by its administrators only.
             $directory.IsDomainAdministrator = Test-OADUCDomainAdministrator -Connection $connection -DomainDistinguishedName $domainDN -Account $account
+            # What another account manages is read from its SIDs (its own, its groups); an
+            # administrator manages everything.
+            if (-not $directory.IsDomainAdministrator -and $account -and $account -ne 'Anonymous') {
+                try {
+                    $sids = @(Get-OADUCAccountGroupSid -Connection $connection -DomainDistinguishedName $domainDN -Account $account)
+                    if ($sids.Count) { $directory.AccountSid = $sids[0]; $directory.ManagerSids = [string[]]$sids }
+                } catch {
+                    Write-Verbose "The groups of $account are not read: $($_.Exception.GetBaseException().Message)"
+                }
+            }
             # The NetBIOS name of the domain (CORP): not a reason to fail the reading.
             $configuration = Get-OADUCLdapValue $rootDse 'configurationNamingContext'
             if ($configuration) {

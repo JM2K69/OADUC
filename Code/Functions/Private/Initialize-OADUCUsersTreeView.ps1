@@ -35,7 +35,10 @@ function Initialize-OADUCUsersTreeView {
             return
         }
         $open = Get-OpenContainer
-        $root = New-OADUCDirectoryTree -Directory $console.Directory -Advanced:$console.Advanced
+        # What the account manages: the containers greyed, or hidden, read once.
+        try { $console.Directory.ReadManagedState(@($console.Directory.GetContainers())) }
+        catch { Write-OADUCLogEntry -Level Warning -Source 'Users and Computers' -Message 'What the account manages cannot be read: nothing is greyed.' -ErrorRecord $_ }
+        $root = New-OADUCDirectoryTree -Directory $console.Directory -Advanced:$console.Advanced -HideUnmanaged:(Test-ConsoleHideUnmanaged)
         $stack = [System.Collections.Generic.Stack[AvaloniaTreeNode]]::new()
         $stack.Push($root)
         while ($stack.Count) {

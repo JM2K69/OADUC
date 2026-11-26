@@ -294,6 +294,35 @@ insuffisants*, un mot de passe trop court...) est dite avec sa raison. Un
 [add-on](../technical/add-ons.md) peut refuser une modification avant qu'elle soit faite
 (`BeforeChange`) : un ticket de changement exigé, par exemple.
 
+### Ce que le compte gère { #ce-que-le-compte-gere }
+
+Un compte qui n'est pas administrateur du domaine voit tout le domaine, comme dans Utilisateurs et
+ordinateurs Active Directory, et ce qu'il gère ressort : ce qu'il ne gère pas est **grisé et en
+lecture seule**, ses menus n'en proposent aucune modification (Déplacer, Supprimer, Renommer,
+Délégation de contrôle, les actions sur un compte, Ajouter à un groupe) ; ses propriétés restent
+lisibles. Le titre l'indique.
+
+Ce qu'un compte gère est lu dans les autorisations, pour son SID et ceux de ses groupes
+(`tokenGroups`) :
+
+- un objet, quand une entrée de sa DACL qui s'applique à lui donne au compte un droit qui le
+  modifie : supprimer, écrire, une écriture validée, un droit étendu (Réinitialiser le mot de
+  passe, le mot de passe LAPS), les autorisations, le propriétaire, le contrôle total ;
+- un conteneur, quand une de ses entrées donne un tel droit sur lui ou sur les objets en dessous
+  (les utilisateurs d'une unité délégués à une assistance), ou celui d'y créer des objets.
+
+Les entrées de Tout le monde et des Utilisateurs authentifiés ne comptent pas, ni Modifier le mot de
+passe (chacun change le sien). Un administrateur du domaine gère tout.
+
+![Ce que gère l'assistance de Paris](../assets/screenshots/22-users-computers-managed.fr.png)
+
+Avec **`View.ShowUnmanaged`** à `$false` dans la [configuration du
+domaine](../reference/configuration.md#view), chaque compte ne voit que ce qu'il gère : les
+conteneurs au-dessus de ce qu'il gère sont affichés grisés, comme le chemin qui y mène, les autres
+non ; les objets qu'il ne gère pas ne sont pas listés.
+
+![Seulement ce qu'il gère](../assets/screenshots/23-users-computers-managed-only.fr.png)
+
 ## Le journal d'audit
 
 Chaque modification que le domaine accepte va dans le [journal d'audit](audit-log.md) : qui,

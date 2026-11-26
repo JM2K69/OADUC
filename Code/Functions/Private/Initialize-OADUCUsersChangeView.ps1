@@ -92,7 +92,17 @@ function Initialize-OADUCUsersChangeView {
         Update-ConsoleAccountMenu
         Update-ConsoleNewMenu -Prefix 'object' -Container (Get-ConsoleListNewContainer)
         Update-ConsoleChangeMenu -Prefix 'object' -Item (Get-ConsoleListChangeItem)
+        Hide-ConsoleUnmanagedMenu -Prefix 'object' -Item (Get-ConsoleListChangeItem)
         Update-OADUCMenuSeparator -Menu $objectContextMenu
+    }
+
+    # What the account does not manage is read only: the changes of its menu hidden.
+    function Hide-ConsoleUnmanagedMenu {
+        param([Parameter(Mandatory)] [string]$Prefix, [AllowNull()] [object]$Item)
+        if (-not $Item -or $Item.IsManaged) { return }
+        $names = @('Delegate', 'Move', 'Delete', 'Rename')
+        if ($Prefix -eq 'object') { $names += @('AddToGroup', 'Enable', 'Disable', 'ResetPassword') }
+        foreach ($name in $names) { (Get-Variable -Name "$($Prefix)$($name)MenuItem" -ValueOnly).IsVisible = $false }
     }
 
     # The menu of the tree as it opens, for the container right-clicked; $false when it has nothing
@@ -102,6 +112,7 @@ function Initialize-OADUCUsersChangeView {
         Update-ConsoleDelegateMenu -Prefix 'tree' -Container $container
         Update-ConsoleNewMenu -Prefix 'tree' -Container $container
         Update-ConsoleChangeMenu -Prefix 'tree' -Item $container
+        Hide-ConsoleUnmanagedMenu -Prefix 'tree' -Item $container
         $treePropertiesMenuItem.IsVisible = [bool]$container
         Update-OADUCMenuSeparator -Menu $treeContextMenu
     }
