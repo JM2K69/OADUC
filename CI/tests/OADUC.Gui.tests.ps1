@@ -618,11 +618,11 @@ InModuleScope -ModuleName OADUC {
                     $Properties = $Ui.Console.PropertyWindows[0]
                     $Properties.Title | Should -Be ("Propri$([char]0xE9)t$([char]0xE9)s de Domain Admins")
                     $Tabs = Get-OADUCAvaloniaControl $Properties 'propertyTabs'
-                    @($Tabs.Items.Header) | Should -Be @("G$([char]0xE9)n$([char]0xE9)ral", 'Membres', 'Membre de', "G$([char]0xE9)r$([char]0xE9) par", 'Objet', 'Attributs')
+                    @($Tabs.Items.Header) | Should -Be @("G$([char]0xE9)n$([char]0xE9)ral", 'Membres', 'Membre de', "G$([char]0xE9)r$([char]0xE9) par", 'Objet', "S$([char]0xE9)curit$([char]0xE9)", 'Attributs')
                     $General = @((Get-TestPageControl $Tabs.Items[0])[0].Children | ForEach-Object Text)
                     $General | Should -Contain ("Nom du groupe (ant$([char]0xE9)rieur $([char]0xE0) Windows 2000) :")
                     $General | Should -Contain ("S$([char]0xE9)curit$([char]0xE9)")
-                    $Attributes = @((Get-TestPageControl $Tabs.Items[5])[0].Children | ForEach-Object Text)
+                    $Attributes = @((Get-TestPageControl $Tabs.Items[6])[0].Children | ForEach-Object Text)
                     $Attributes | Should -Contain 'objectClass :' -Because 'the names of the attributes as they are'
                     $Attributes | Should -Contain 'top; group'
                     (Get-TestPageControl $Tabs.Items[1])[2].Text | Should -Be 'Aucun' -Because 'Domain Admins has no member in the sample'
@@ -1145,6 +1145,129 @@ InModuleScope -ModuleName OADUC {
                 Wait-ObjectList $Ui
                 & $Ui.ShowProperties @($Ui.objectGrid.ItemsSource | Where-Object Name -EQ 'Staging')[0]
                 $Ui.Console.PropertyWindows[0].Tag.Protection | Should -BeNullOrEmpty -Because 'nothing is changed in a directory read only'
+            }
+        }
+
+        It 'Shows the permissions of an object on its Security page in the advanced view, and changes them from the menu of its list' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            $Domain = 'DC=corp,DC=contoso,DC=com'
+            Start-OADUCUsersWindow -Directory $Directory -OnShown {
+                param($Ui)
+                & $Ui.OpenContainer "OU=Lyon,OU=Sites,$Domain"
+                Wait-ObjectList $Ui
+                $Users = @($Ui.objectGrid.ItemsSource | Where-Object Name -EQ 'Users')[0]
+                & $Ui.ShowProperties $Users
+                @((Get-OADUCAvaloniaControl @($Ui.Console.PropertyWindows)[-1] 'propertyTabs').Items.Header) | Should -Not -Contain 'Security' -Because 'as Active Directory Users and Computers, in the advanced view only'
+                $Ui.Console.Advanced = $true
+                & $Ui.ShowProperties $Users 'Security'
+                $State = @($Ui.Console.PropertyWindows)[-1].Tag
+                (Get-OADUCAvaloniaControl $State.Window 'propertyTabs').SelectedItem.Header | Should -Be 'Security'
+                $Security = $State.Security
+                $Security.Loaded | Should -BeTrue -Because 'read when its page is shown'
+                $Security.Owner.Text | Should -Be 'CORP\Domain Admins'
+                $Security.Inheritance.Text | Should -Be 'The permissions of its container apply to it'
+                $Rows = @($Security.Grid.ItemsSource)
+                $Rows.Count | Should -BeGreaterThan 0
+                @($Rows | Where-Object InheritedFrom -NE 'corp.contoso.com').Count | Should -Be 0 -Because 'they all come from the domain'
+                @($Security.Grid.Columns.Header) | Should -Be @('Type', 'Principal', 'Access', 'Inherited from', 'Applies to')
+                Update-OADUCPropertiesSecurityMenu -State $State | Should -BeTrue
+                $Security.AddMenuItem.IsVisible | Should -BeTrue
+                $Security.EditMenuItem.IsVisible | Should -BeFalse -Because 'no entry selected'
+                $Security.OwnerMenuItem.IsVisible | Should -BeTrue
+                $Security.DisableMenuItem.IsVisible | Should -BeTrue
+                $Security.EnableMenuItem.IsVisible | Should -BeFalse
+                $Security.Grid.SelectedItems.Add($Rows[0])
+                $null = Update-OADUCPropertiesSecurityMenu -State $State
+                $Security.EditMenuItem.IsVisible | Should -BeFalse -Because 'an inherited entry is changed on the container it comes from'
+                $Security.RemoveMenuItem.IsVisible | Should -BeFalse
+
+                # Add: an extended right for the users below.
+                Invoke-Click $Security.AddMenuItem
+                $Entry = $Security.EntryWindow.Tag
+                $Security.EntryWindow.Title | Should -Be 'Permission Entry for Users'
+                Invoke-Click $Entry.Ui.entryOkButton
+                $Entry.Ui.entryErrorTextBlock.Text | Should -Be 'Type the account the permission is for, or select it.'
+                $Entry.Ui.entryPrincipalTextBox.Text = 'GG-Paris-Helpdesk'
+                $Entry.Ui.entryKindComboBox.SelectedIndex = 3
+                $Entry.Ui.entryRightsPanel.IsEnabled | Should -BeFalse -Because 'the permissions of one extended right'
+                $Entry.Ui.entryObjectBox.ItemsSource | Should -Contain 'Reset Password'
+                $Entry.Ui.entryObjectBox.Text = 'Reset Password'
+                $Entry.Ui.entryAppliesComboBox.SelectedItem = 'Descendant User objects'
+                Invoke-Click $Entry.Ui.entryOkButton
+                $Entry.Done | Should -BeTrue
+                $Added = @($Security.Grid.ItemsSource | Where-Object Access -EQ 'Reset Password')
+                $Added.Count | Should -Be 1
+                $Added[0].Principal | Should -Be 'CORP\GG-Paris-Helpdesk'
+                $Added[0].InheritedFrom | Should -Be 'None'
+                $Added[0].AppliesTo | Should -Be 'Descendant User objects'
+
+                # Edit: the entry filled in, denied now.
+                $Security.Grid.SelectedItems.Clear()
+                $Security.Grid.SelectedItems.Add($Added[0])
+                $null = Update-OADUCPropertiesSecurityMenu -State $State
+                $Security.EditMenuItem.IsVisible | Should -BeTrue
+                $Security.RemoveMenuItem.IsVisible | Should -BeTrue
+                Invoke-Click $Security.EditMenuItem
+                $Edit = $Security.EntryWindow.Tag
+                $Edit.Ui.entryPrincipalTextBox.Text | Should -Be 'CORP\GG-Paris-Helpdesk'
+                $Edit.Ui.entryKindComboBox.SelectedIndex | Should -Be 3
+                $Edit.Ui.entryObjectBox.Text | Should -Be 'Reset Password'
+                $Edit.Ui.entryAppliesComboBox.SelectedItem | Should -Be 'Descendant User objects'
+                $Edit.Ui.entryTypeComboBox.SelectedIndex = 1
+                Invoke-Click $Edit.Ui.entryOkButton
+                $Edited = @($Security.Grid.ItemsSource | Where-Object Access -EQ 'Reset Password')
+                $Edited.Count | Should -Be 1 -Because 'the entry replaced'
+                $Edited[0].Type | Should -Be 'Deny'
+
+                # Remove, once confirmed.
+                $Security.Grid.SelectedItems.Clear()
+                $Security.Grid.SelectedItems.Add($Edited[0])
+                Invoke-Click $Security.RemoveMenuItem
+                $Security.ActionWindow.Tag.Ui.actionMessageTextBlock.Text | Should -Be 'Do you want to remove the selected permission(s) from Users?'
+                Invoke-Click $Security.ActionWindow.Tag.Ui.actionOkButton
+                @($Security.Grid.ItemsSource | Where-Object Access -EQ 'Reset Password').Count | Should -Be 0
+
+                # The general permissions of an account.
+                Invoke-Click $Security.AddMenuItem
+                $General = $Security.EntryWindow.Tag
+                $General.Ui.entryPrincipalTextBox.Text = 'Nobody'
+                Invoke-Click $General.Ui.entryOkButton
+                $General.Ui.entryErrorTextBlock.Text | Should -Be 'Check at least one permission.'
+                $General.Rights['ListChildren'].IsChecked = $true
+                $General.Rights['ReadProperty'].IsChecked = $true
+                Invoke-Click $General.Ui.entryOkButton
+                $General.Ui.entryErrorTextBlock.Text | Should -BeLike "*No object 'Nobody'*"
+                $General.Ui.entryPrincipalTextBox.Text = 'NT AUTHORITY\Authenticated Users'
+                Invoke-Click $General.Ui.entryOkButton
+                @($Security.Grid.ItemsSource | Where-Object { $_.InheritedFrom -eq 'None' }).Access | Should -Be @('List contents, Read all properties')
+
+                # The owner, the inheritance.
+                Invoke-Click $Security.OwnerMenuItem
+                $Security.ActionWindow.Tag.Ui.actionNameTextBox.Text | Should -Be 'CORP\Domain Admins'
+                $Security.ActionWindow.Tag.Ui.actionNameTextBox.Text = 'GG-Paris-Helpdesk'
+                Invoke-Click $Security.ActionWindow.Tag.Ui.actionOkButton
+                $Security.Owner.Text | Should -Be 'CORP\GG-Paris-Helpdesk'
+                Invoke-Click $Security.ConvertMenuItem
+                Invoke-Click $Security.ActionWindow.Tag.Ui.actionOkButton
+                $Security.Inheritance.Text | Should -Be 'Disabled: only the permissions set on it apply'
+                @($Security.Grid.ItemsSource | Where-Object { $_.InheritedFrom -ne 'None' }).Count | Should -Be 0 -Because 'its inherited entries became its own'
+                $null = Update-OADUCPropertiesSecurityMenu -State $State
+                $Security.EnableMenuItem.IsVisible | Should -BeTrue
+                $Security.DisableMenuItem.IsVisible | Should -BeFalse
+                Invoke-Click $Security.EnableMenuItem
+                Invoke-Click $Security.ActionWindow.Tag.Ui.actionOkButton
+                $Security.Inheritance.Text | Should -Be 'The permissions of its container apply to it'
+            }
+            $Directory.IsReadOnly = $true
+            Start-OADUCUsersWindow -Directory $Directory -OnShown {
+                param($Ui)
+                $Ui.Console.Advanced = $true
+                & $Ui.OpenContainer "OU=Lyon,OU=Sites,$Domain"
+                Wait-ObjectList $Ui
+                & $Ui.ShowProperties @($Ui.objectGrid.ItemsSource | Where-Object Name -EQ 'Users')[0] 'Security'
+                $State = @($Ui.Console.PropertyWindows)[-1].Tag
+                @($State.Security.Grid.ItemsSource).Count | Should -BeGreaterThan 0 -Because 'a directory read only shows its permissions'
+                Update-OADUCPropertiesSecurityMenu -State $State | Should -BeFalse -Because 'and changes nothing'
             }
         }
 

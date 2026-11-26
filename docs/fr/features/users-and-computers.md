@@ -53,7 +53,7 @@ fenêtre à elles, à côté de la console, ses pages listées à gauche, comme 
 d'Utilisateurs et ordinateurs Active Directory pour son type : Général, Adresse, Compte (ses noms
 d'ouverture de session et ses options), Profil, Téléphones, Organisation, Membre de (son groupe
 principal indiqué dessous), Membres, Géré par, Système d'exploitation, Emplacement, [LAPS](#laps), Objet, et
-Attributs, chaque attribut et ses valeurs, dans l'affichage avancé. Elles sont lues à l'ouverture
+[Sécurité](#securite) et Attributs, chaque attribut et ses valeurs, dans l'affichage avancé. Elles sont lues à l'ouverture
 de la fenêtre ; plusieurs peuvent être ouvertes à la fois, et elles se ferment avec la console.
 
 ![Les propriétés d'un utilisateur](../assets/screenshots/07-users-computers-properties.fr.png)
@@ -106,6 +106,39 @@ Attributs de l'affichage avancé : seule la page LAPS les lit, pour que chaque l
 journal d'audit.
 
 ![La page LAPS d'un ordinateur](../assets/screenshots/17-users-computers-laps.fr.png)
+
+## Sécurité { #securite }
+
+Dans l'affichage avancé (**Fonctionnalités avancées**), les propriétés d'un objet ont une page
+**Sécurité**, comme l'onglet Sécurité et les Paramètres de sécurité avancés d'Utilisateurs et
+ordinateurs Active Directory : son propriétaire, s'il hérite des autorisations de son conteneur, et
+chaque entrée de ses autorisations en mots : autorisée ou refusée, le compte, l'accès (Contrôle
+total, Lecture, Réinitialiser le mot de passe, Créer des objets Utilisateur...), le conteneur d'où
+vient une entrée héritée, et ce à quoi elle s'applique (Cet objet uniquement, Objets Utilisateur
+descendants...). Les noms des classes, attributs et droits étendus sont lus une fois dans le schéma
+de la forêt ; les autorisations quand la page est affichée.
+
+Un clic droit sur la liste ouvre son menu, avec ce que le compte peut y faire :
+
+- **Ajouter...** et **Modifier...** ouvrent la fenêtre d'une entrée : le compte (tapé, ou choisi
+  avec **Sélectionner...**), Autoriser ou Refuser, ce à quoi elle s'applique ; puis soit les
+  autorisations générales (Contrôle total, Lecture, Écriture, les droits un par un), soit celles
+  pour une classe (Créer, Supprimer), une propriété ou un jeu de propriétés (Lire, Écrire), un droit
+  étendu ou une écriture validée, son nom proposé.
+- **Supprimer**, après confirmation : les entrées posées sur l'objet. Une entrée héritée se modifie
+  sur le conteneur d'où elle vient.
+- **Changer le propriétaire...** : le nom du nouveau propriétaire.
+- **Désactiver l'héritage** : les autorisations de son conteneur ne s'appliquent plus à lui,
+  celles dont il hérite converties en autorisations à lui ou supprimées, comme le demande
+  Utilisateurs et ordinateurs Active Directory ; **Activer l'héritage** les rétablit.
+
+Chaque modification est d'abord soumise aux add-ons, puis écrite dans le [journal
+d'audit](audit-log.md), l'entrée en SDDL. Un annuaire en lecture seule affiche la page sans son
+menu.
+
+![La page Sécurité](../assets/screenshots/19-users-computers-security.fr.png)
+
+![La fenêtre d'une entrée](../assets/screenshots/20-users-computers-permission-entry.fr.png)
 
 ## Les actions
 
@@ -212,8 +245,8 @@ aux groupes choisis dans la fenêtre Sélectionner. Ceux qui sont déjà membres
 
 - Un annuaire en lecture seule (`$Directory.IsReadOnly = $true`) n'affiche aucune action : ni
   Nouveau, ni action sur les comptes, ni Déplacer, Supprimer ou Renommer, ni Ajouter, Supprimer, la
-  protection ou Expirer maintenant dans les propriétés (un mot de passe LAPS peut toujours être
-  lu).
+  protection ou Expirer maintenant dans les propriétés, ni menu sur la page Sécurité (un mot de
+  passe LAPS et les autorisations peuvent toujours être lus).
 - Quand l'ordinateur n'est dans aucun domaine et qu'aucun `-Server` n'est donné, la console affiche
   **le domaine d'exemple d'OADUC** (`corp.contoso.com`), en démonstration : un bandeau le dit. Ses
   modifications sont gardées en mémoire, jamais écrites dans un domaine. `-Directory` affiche un
@@ -248,6 +281,7 @@ conteneur d'où vient un objet déplacé...). Les commandes font de même.
 | `RenameObject`, `MoveObject`, `RemoveObject` | Objet renommé, Objet déplacé, Objet supprimé |
 | `SetDeletionProtection` | Protection contre la suppression accidentelle modifiée |
 | `AddGroupMember`, `RemoveGroupMember` | Membres ajoutés à un groupe, Membres retirés d'un groupe |
+| `AddPermission`, `RemovePermission`, `SetOwner`, `SetInheritance` | Autorisation ajoutée, Autorisation supprimée, Propriétaire modifié, Héritage des autorisations modifié |
 | `ReadLapsPassword`, `SetLapsPasswordExpiration` | Mot de passe LAPS lu (une lecture, jamais le mot de passe), Expiration du mot de passe LAPS modifiée |
 
 ## La même chose, en ligne de commande
@@ -263,6 +297,7 @@ Chaque action de la console est une commande, pour les scripts :
 | Réinitialiser le mot de passe, Générer | [`Set-OADUCAccountPassword`](../reference/commands/set-oaducaccountpassword.md), [`New-OADUCPassword`](../reference/commands/new-oaducpassword.md), [`Get-OADUCResultantPasswordPolicy`](../reference/commands/get-oaducresultantpasswordpolicy.md) |
 | Déplacer, supprimer, renommer, la protection | [`Move-OADUCObject`](../reference/commands/move-oaducobject.md), [`Remove-OADUCObject`](../reference/commands/remove-oaducobject.md), [`Rename-OADUCObject`](../reference/commands/rename-oaducobject.md), [`Set-OADUCObject`](../reference/commands/set-oaducobject.md) |
 | Ajouter à un groupe, Membres, Membre de | [`Add-OADUCGroupMember`](../reference/commands/add-oaducgroupmember.md), [`Remove-OADUCGroupMember`](../reference/commands/remove-oaducgroupmember.md) |
+| Sécurité | [`Get-OADUCObjectSecurity`](../reference/commands/get-oaducobjectsecurity.md), [`Add-OADUCObjectPermission`](../reference/commands/add-oaducobjectpermission.md), [`Remove-OADUCObjectPermission`](../reference/commands/remove-oaducobjectpermission.md), [`Set-OADUCObjectOwner`](../reference/commands/set-oaducobjectowner.md), [`Disable-OADUCObjectInheritance`](../reference/commands/disable-oaducobjectinheritance.md), [`Enable-OADUCObjectInheritance`](../reference/commands/enable-oaducobjectinheritance.md) |
 | LAPS : Afficher le mot de passe, Expirer maintenant | [`Get-OADUCLapsPassword`](../reference/commands/get-oaduclapspassword.md), [`Set-OADUCLapsPasswordExpiration`](../reference/commands/set-oaduclapspasswordexpiration.md) |
 
 ```powershell

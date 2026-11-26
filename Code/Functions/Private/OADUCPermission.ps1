@@ -175,10 +175,14 @@ function Find-OADUCSchemaGuid {
     $parsed = [guid]::Empty
     if ([guid]::TryParse($Name.Trim(), [ref]$parsed)) { return $parsed }
     $names = $Directory.GetSchemaGuids()
+    $text = $Name.Trim()
     foreach ($wanted in $Kind) {
         foreach ($guid in $names.Keys) {
             $known = $names[$guid]
-            if ($known.ContainsKey($wanted) -and [string]::Equals($known[$wanted], $Name.Trim(), [System.StringComparison]::OrdinalIgnoreCase)) { return $guid }
+            if (-not $known.ContainsKey($wanted)) { continue }
+            if ([string]::Equals($known[$wanted], $text, [System.StringComparison]::OrdinalIgnoreCase)) { return $guid }
+            # A property set, an extended right, a validated write: by its name in the language of the interface too.
+            if ($wanted -notin 'Class', 'Attribute' -and [string]::Equals((Get-OADUCText $known[$wanted]), $text, [System.StringComparison]::OrdinalIgnoreCase)) { return $guid }
         }
     }
     throw "'$Name' names no $((@($Kind) | ForEach-Object { switch ($_) { 'PropertySet' { 'property set' } 'ExtendedRight' { 'extended right' } 'ValidatedWrite' { 'validated write' } default { $_.ToLowerInvariant() } } }) -join ' nor ') of the forest of $($Directory.DomainName)."

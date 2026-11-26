@@ -75,6 +75,9 @@ InModuleScope -ModuleName OADUC {
             Get-OADUCPermissionAccessText -Ace (New-TestAce 5 0 0x1 -Object $UserClass) -Names $Names | Should -Be "Cr$([char]0xE9)er des objets Utilisateur"
             Get-OADUCPermissionScopeText -Ace (New-TestAce 5 0x0A 0x100 -Object $ResetPassword -Inherited $UserClass) -Names $Names | Should -Be 'Objets Utilisateur descendants'
             Get-OADUCPermissionAccessText -Ace (New-TestAce 0 0 0xF01FF) -Names $Names | Should -Be "Contr$([char]0xF4)le total"
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            Find-OADUCSchemaGuid -Directory $Directory -Name "R$([char]0xE9)initialiser le mot de passe" -Kind ExtendedRight | Should -Be $ResetPassword -Because 'an extended right by its name in the language of the interface too'
+            Find-OADUCSchemaGuid -Directory $Directory -Name 'Reset Password' -Kind ExtendedRight | Should -Be $ResetPassword
         }
     }
 

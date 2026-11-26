@@ -51,7 +51,7 @@ A double-click on an object, or **Properties** in its menu, opens its properties
 their own, beside the console, its pages listed on the left, as the property pages of Active
 Directory Users and Computers for its kind: General, Address, Account (its logon names and its
 options), Profile, Telephones, Organization, Member Of (its primary group said under it), Members,
-Managed By, Operating System, Location, [LAPS](#laps), Object, and Attributes, every attribute and its values, in
+Managed By, Operating System, Location, [LAPS](#laps), Object, and [Security](#security) and Attributes, every attribute and its values, in
 the advanced view. They are read when the window opens; several can be open at once, and they
 close with the console.
 
@@ -99,6 +99,37 @@ The passwords are never among the attributes of the properties, not even on the 
 the advanced view: only the LAPS page reads them, so that each read is in the audit log.
 
 ![The LAPS page of a computer](../assets/screenshots/17-users-computers-laps.png)
+
+## Security { #security }
+
+In the advanced view (**Advanced Features**), the properties of an object have a **Security** page,
+as the Security tab and Advanced Security Settings of Active Directory Users and Computers: its
+owner, whether it inherits the permissions of its container, and each entry of its permissions in
+words: allowed or denied, the account, the access (Full control, Read, Reset Password, Create User
+objects...), the container an inherited one comes from, and what it applies to (This object only,
+Descendant User objects...). The names of the classes, attributes and extended rights are read once
+from the schema of the forest; the permissions when the page is shown.
+
+A right-click on the list opens its menu, with what the account may do there:
+
+- **Add...** and **Edit...** open the window of an entry: the account (typed, or chosen with
+  **Select...**), Allow or Deny, what it applies to; then either the general permissions (Full
+  control, Read, Write, the rights one by one), or those for one class (Create, Delete), one
+  property or property set (Read, Write), one extended right or one validated write, its name
+  suggested.
+- **Remove**, once confirmed: the entries set on the object. An inherited entry is changed on the
+  container it comes from.
+- **Change owner...**: the name of the new owner.
+- **Disable inheritance**: the permissions of its container no longer apply to it, those it
+  inherits converted into its own or removed, as Active Directory Users and Computers asks;
+  **Enable inheritance** brings them back.
+
+Each change is asked first to the add-ons, then written to the [audit log](audit-log.md), the entry
+in SDDL. A directory read only shows the page without its menu.
+
+![The Security page](../assets/screenshots/19-users-computers-security.png)
+
+![The window of an entry](../assets/screenshots/20-users-computers-permission-entry.png)
 
 ## The actions
 
@@ -200,7 +231,8 @@ groups chosen in the window Select. Those already members are left.
 
 - A directory read only (`$Directory.IsReadOnly = $true`) shows no action: no New, no account
   action, no Move, Delete or Rename, no Add or Remove, no protection nor Expire now in the
-  properties (a LAPS password can still be read).
+  properties, no menu on the Security page (a LAPS password and the permissions can still be
+  read).
 - When the computer is in no domain and no `-Server` is given, the console shows **the sample
   domain of OADUC** (`corp.contoso.com`), as a demonstration: a banner says so. Its changes are
   kept in memory, never written to a domain. `-Directory` shows a domain already read, or one read
@@ -233,6 +265,7 @@ from...). The commands do the same.
 | `RenameObject`, `MoveObject`, `RemoveObject` | Object renamed, Object moved, Object deleted |
 | `SetDeletionProtection` | Protection from accidental deletion changed |
 | `AddGroupMember`, `RemoveGroupMember` | Members added to a group, Members removed from a group |
+| `AddPermission`, `RemovePermission`, `SetOwner`, `SetInheritance` | Permission added, Permission removed, Owner changed, Inheritance of the permissions changed |
 | `ReadLapsPassword`, `SetLapsPasswordExpiration` | LAPS password read (a read, never the password), LAPS password expiration changed |
 
 ## The same, from the command line
@@ -248,6 +281,7 @@ Each action of the console is a command, for scripts:
 | Reset Password, Generate | [`Set-OADUCAccountPassword`](../reference/commands/set-oaducaccountpassword.md), [`New-OADUCPassword`](../reference/commands/new-oaducpassword.md), [`Get-OADUCResultantPasswordPolicy`](../reference/commands/get-oaducresultantpasswordpolicy.md) |
 | Move, Delete, Rename, the protection | [`Move-OADUCObject`](../reference/commands/move-oaducobject.md), [`Remove-OADUCObject`](../reference/commands/remove-oaducobject.md), [`Rename-OADUCObject`](../reference/commands/rename-oaducobject.md), [`Set-OADUCObject`](../reference/commands/set-oaducobject.md) |
 | Add to a group, Members, Member Of | [`Add-OADUCGroupMember`](../reference/commands/add-oaducgroupmember.md), [`Remove-OADUCGroupMember`](../reference/commands/remove-oaducgroupmember.md) |
+| Security | [`Get-OADUCObjectSecurity`](../reference/commands/get-oaducobjectsecurity.md), [`Add-OADUCObjectPermission`](../reference/commands/add-oaducobjectpermission.md), [`Remove-OADUCObjectPermission`](../reference/commands/remove-oaducobjectpermission.md), [`Set-OADUCObjectOwner`](../reference/commands/set-oaducobjectowner.md), [`Disable-OADUCObjectInheritance`](../reference/commands/disable-oaducobjectinheritance.md), [`Enable-OADUCObjectInheritance`](../reference/commands/enable-oaducobjectinheritance.md) |
 | LAPS: Show password, Expire now | [`Get-OADUCLapsPassword`](../reference/commands/get-oaduclapspassword.md), [`Set-OADUCLapsPasswordExpiration`](../reference/commands/set-oaduclapspasswordexpiration.md) |
 
 ```powershell

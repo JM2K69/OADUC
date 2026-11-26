@@ -3,7 +3,7 @@
     them: read when they are asked for (one base search of the object, every attribute), then
     turned into pages by the kind of the object (New-OADUCPropertyPage): General, Address, Account,
     Profile, Telephones, Organization, Member Of, Members, Managed By, Operating System, Location,
-    LAPS, Object, and Attributes in the advanced view. The attributes that hold a LAPS password are
+    LAPS, Object, and Security and Attributes in the advanced view. The attributes that hold a LAPS password are
     never read with the others: the LAPS page reads the password when it is asked for. Read only: the window of the properties changes the
     members (Add, Remove of the pages Members and Member Of) through the directory. The
     labels are the English texts, translated by the window; the values that are words (Never,
@@ -322,6 +322,8 @@ function New-OADUCPropertyPage {
     }
     & $object
     if ($Advanced) {
+        # Who may do what on it: read by the window when the page is shown (OADUCPropertiesSecurity.ps1).
+        & $page 'Security'
         $editor = & $page 'Attributes'
         foreach ($name in @($Attributes.Keys | Sort-Object)) {
             & $field $editor $name ((& $all $name) -join '; ')

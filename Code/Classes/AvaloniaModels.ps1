@@ -82,6 +82,20 @@ class AvaloniaObjectRow {
     [object]$Item
 }
 
+# One entry of the permissions of an object on its Security page (the properties, in the advanced
+# view), its texts in the language of the interface
+class AvaloniaSecurityRow {
+    # Allow, Deny
+    [string]$Type
+    [string]$Principal
+    [string]$Access
+    # The container it is inherited from; None for an entry set on the object
+    [string]$InheritedFrom
+    [string]$AppliesTo
+    # The OADUCPermission
+    [object]$Permission
+}
+
 # One setting of a password policy, in the language of the interface (Show-OADUCPasswordSettings):
 # what, and its value
 class AvaloniaSettingRow {

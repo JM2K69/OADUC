@@ -12,6 +12,8 @@
     (New-OADUCSelectObjectWindow), Remove those selected once confirmed; the page is read again,
     a refusal said under the pages. With the directory, the LAPS page of a computer reads its
     password when it is asked for, and Expire now when it can be changed (OADUCPropertiesLaps.ps1).
+    In the advanced view, the Security page reads the permissions of the object when it is first
+    shown, and changes them from the menu of its list (OADUCPropertiesSecurity.ps1).
     The option Protect object from accidental deletion of the page Object is changed when it is
     checked or cleared, as dsa.msc does once applied; a refusal clears it back and is said.
 #>
@@ -87,7 +89,7 @@ function New-OADUCPropertiesWindow {
     $secondary = [Avalonia.Controls.ResourceNodeExtensions]::GetResourceObservable($properties, 'SecondaryTextBrush', $null)
     # The state of the window in its Tag and in that of its buttons (no closure): the pages that can
     # be changed, their lists.
-    $state = @{ Window = $properties; Ui = $ui; Directory = $Directory; DistinguishedName = $Sheet.DistinguishedName; Name = $Sheet.Name; Lists = @{}; SelectWindow = $null; ActionWindow = $null; Laps = $null; Protection = $null; ProtectionReverting = $false }
+    $state = @{ Window = $properties; Ui = $ui; Directory = $Directory; DistinguishedName = $Sheet.DistinguishedName; Name = $Sheet.Name; Lists = @{}; SelectWindow = $null; ActionWindow = $null; Laps = $null; Protection = $null; ProtectionReverting = $false; Security = $null }
     $properties.Tag = $state
     $editable = $Directory -and -not $Directory.IsReadOnly
     $selected = 0
@@ -203,6 +205,7 @@ function New-OADUCPropertiesWindow {
         if ($page.Name -eq 'LAPS' -and $Directory) {
             Add-OADUCPropertiesLapsPanel -State $state -Panel $panel -Grid $grid -Kind $lapsValues['Type'] -Expiration $lapsValues['Current LAPS password expiration'] -Editable $editable
         }
+        if ($page.Name -eq 'Security' -and $Directory) { Add-OADUCPropertiesSecurityPanel -State $state -Panel $panel -Editable $editable }
         if ($SelectPage -and $page.Name -eq $SelectPage) { $selected = $ui.propertyTabs.Items.Count }
         $scroll = [Avalonia.Controls.ScrollViewer]::new()
         $scroll.Content = $panel
@@ -218,6 +221,10 @@ function New-OADUCPropertiesWindow {
         $null = $ui.propertyTabs.Items.Add($tab)
     }
     $ui.propertyTabs.SelectedIndex = $selected
+    # The permissions read when their page is first shown.
+    $ui.propertyTabs.Tag = $state
+    $ui.propertyTabs.add_SelectionChanged({ param($tabs) Update-OADUCPropertiesSecurityShown -State $tabs.Tag })
+    Update-OADUCPropertiesSecurityShown -State $state
     $properties
 }
 
