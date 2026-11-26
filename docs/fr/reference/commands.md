@@ -162,9 +162,15 @@ qui en ont le droit les lisent, et chaque lecture qui donne un mot de passe va d
 d'audit, jamais le mot de passe. L'expiration d'un ordinateur est lue avec lui (`LapsKind`,
 `LapsExpirationTime` de `Get-OADUCObject`).
 
+Un mot de passe chiffré est déchiffré quand le compte fait partie des lecteurs que nomme la stratégie
+de Windows LAPS : sous Windows par le système, sous Linux par OADUC avec la clé que donne le contrôleur
+de domaine (le service de distribution des clés de groupe, appelé avec les bindings Python de Samba,
+`python3-samba`, et le ticket Kerberos de la session). Seuls les contrôleurs de domaine Windows
+servent cette clé : un domaine Samba AD n'a pas de mot de passe chiffré.
+
 | Commande | Fait |
 |---|---|
-| [`Get-OADUCLapsPassword`](commands/get-oaduclapspassword.md) `-Identity [-AsPlainText]` `[-Directory] [-Server] [-Credential] [-UseSsl]` | le mot de passe LAPS d'ordinateurs : son compte, quand il a été posé, quand il expire, le mot de passe en SecureString (un texte avec `-AsPlainText`) ; un mot de passe chiffré est donné sans son mot de passe pour l'instant |
+| [`Get-OADUCLapsPassword`](commands/get-oaduclapspassword.md) `-Identity [-AsPlainText] [-IncludeHistory]` `[-Directory] [-Server] [-Credential] [-UseSsl]` | le mot de passe LAPS d'ordinateurs : son compte, quand il a été posé, quand il expire, le mot de passe en SecureString (un texte avec `-AsPlainText`), un mot de passe chiffré déchiffré (ou une erreur qui dit pourquoi il ne l'est pas) ; avec `-IncludeHistory` les mots de passe gardés avant lui aussi (Windows LAPS chiffré) |
 | [`Set-OADUCLapsPasswordExpiration`](commands/set-oaduclapspasswordexpiration.md) `-Identity [-WhenEffective] [-PassThru]` `[-Directory] [-Server] [-Credential] [-UseSsl]` `[-WhatIf] [-Confirm]` | quand le mot de passe LAPS d'ordinateurs expire : maintenant par défaut, pour que l'ordinateur en pose un nouveau à son prochain cycle |
 
 ```powershell

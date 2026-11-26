@@ -14,8 +14,8 @@
 # The LAPS attributes of a computer: the expirations are read with the objects, the passwords apart.
 $script:OADUCLapsExpirationAttribute = @{ Windows = 'msLAPS-PasswordExpirationTime'; Legacy = 'ms-Mcs-AdmPwdExpirationTime' }
 $script:OADUCLapsPasswordAttribute = @(
-    'name', 'msLAPS-Password', 'msLAPS-EncryptedPassword', 'msLAPS-EncryptedPasswordHistory', 'msLAPS-PasswordExpirationTime',
-    'ms-Mcs-AdmPwd', 'ms-Mcs-AdmPwdExpirationTime'
+    'name', 'msLAPS-Password', 'msLAPS-EncryptedPassword', 'msLAPS-EncryptedPasswordHistory', 'msLAPS-EncryptedDSRMPassword',
+    'msLAPS-EncryptedDSRMPasswordHistory', 'msLAPS-PasswordExpirationTime', 'ms-Mcs-AdmPwd', 'ms-Mcs-AdmPwdExpirationTime'
 )
 
 # A text as a secure string, read only.
@@ -102,8 +102,10 @@ function Get-OADUCLapsMissingMessage {
     "No LAPS password of $($Computer.Name) is read: the computer has none, or the account $(if ($Directory.Account) { $Directory.Account } else { 'of the console' }) may not read it (a confidential attribute)."
 }
 
-# The LAPS password of a computer as the domain controller gives it: Windows LAPS encrypted, else
-# clear, else legacy LAPS; an error when none is read. A clear password read goes to the audit log.
+# The LAPS password of a computer as the domain controller gives it: Windows LAPS encrypted (the
+# password of a computer, or of the Directory Services Restore Mode of a domain controller),
+# decrypted when the account may; else clear; else legacy LAPS; an error when none is read. A
+# password read goes to the audit log.
 function Read-OADUCLdapLapsPassword {
     [CmdletBinding()]
     [OutputType([OADUCLapsPassword])]
@@ -123,23 +125,41 @@ function Read-OADUCLdapLapsPassword {
     }
     if (-not $entry) { throw "$($Computer.Name) is not in the directory." }
     $text = { param($Name) Get-OADUCLdapBinaryText -Entry $entry -Name $Name }
+    $values = { param($Name) , @($entry.Values[$Name] | Where-Object { $_ } | ForEach-Object { , [byte[]]$_ }) }
     $laps = [OADUCLapsPassword]::new()
     $laps.ComputerName = $Computer.Name
     $laps.DistinguishedName = $Computer.DistinguishedName
-    $encrypted = @($entry.Values['msLAPS-EncryptedPassword'] | Where-Object { $_ })
+    $encrypted = & $values 'msLAPS-EncryptedPassword'
+    $history = & $values 'msLAPS-EncryptedPasswordHistory'
+    $dsrm = & $values 'msLAPS-EncryptedDSRMPassword'
+    if (-not $encrypted.Count -and $dsrm.Count) {
+        $encrypted = $dsrm
+        $history = & $values 'msLAPS-EncryptedDSRMPasswordHistory'
+        $laps.IsDsrm = $true
+    }
     $clear = & $text 'msLAPS-Password'
     $legacy = & $text 'ms-Mcs-AdmPwd'
     if ($encrypted.Count -or $clear) {
         $laps.ExpirationTime = ConvertFrom-OADUCFileTime (& $text 'msLAPS-PasswordExpirationTime')
-        $laps.HistoryCount = @($entry.Values['msLAPS-EncryptedPasswordHistory'] | Where-Object { $_ }).Count
+        $laps.HistoryCount = $history.Count
+        $laps.EncryptedHistory = $history
     }
     if ($encrypted.Count) {
         $laps.Source = 'WindowsLapsEncrypted'
         $laps.IsEncrypted = $true
         $laps.EncryptedData = [byte[]]$encrypted[0]
-        return $laps
-    }
-    if ($clear) {
+        try {
+            $data = Unprotect-OADUCLapsPassword -Directory $Directory -Bytes ([byte[]]$encrypted[0])
+        } catch {
+            $laps.DecryptionError = $_.Exception.GetBaseException().Message
+            try { $laps.PasswordUpdateTime = (ConvertFrom-OADUCLapsEncryptedBlob -Bytes ([byte[]]$encrypted[0])).Updated } catch { Write-Verbose "No time in the encrypted password: $($_.Exception.Message)" }
+            Write-OADUCLogEntry -Level Warning -Source 'LAPS' -Message "The LAPS password of $($Computer.DistinguishedName) is not decrypted." -ErrorRecord $_
+            return $laps
+        }
+        $laps.Account = $data.Account
+        $laps.PasswordUpdateTime = $data.Updated
+        $laps.Password = ConvertTo-OADUCLapsSecureString -Text $data.Password
+    } elseif ($clear) {
         $data = ConvertFrom-OADUCLapsPasswordJson -Text $clear
         $laps.Source = 'WindowsLaps'
         $laps.Account = $data.Account
@@ -153,11 +173,50 @@ function Read-OADUCLdapLapsPassword {
         throw (Get-OADUCLapsMissingMessage -Directory $Directory -Computer $Computer)
     }
     Write-OADUCAuditEntry -Directory $Directory -Action 'ReadLapsPassword' -Target $Computer.DistinguishedName -ObjectClass 'computer' -ObjectName $Computer.Name `
-        -Details ([ordered]@{ Source = $laps.Source; Account = $laps.Account; PasswordUpdateTime = $(if ($laps.PasswordUpdateTime) { $laps.PasswordUpdateTime.ToString('o') }) })
+        -Details ([ordered]@{ Source = $laps.Source; Dsrm = $laps.IsDsrm; Account = $laps.Account; PasswordUpdateTime = $(if ($laps.PasswordUpdateTime) { $laps.PasswordUpdateTime.ToString('o') }) })
     $laps
 }
 
-# The LAPS password of a computer of a directory in memory (its JSON description: laps).
+# The passwords kept before the current encrypted Windows LAPS password of a computer, decrypted,
+# newest first; the read goes to the audit log.
+function Read-OADUCLdapLapsPasswordHistory {
+    [CmdletBinding()]
+    [OutputType([OADUCLapsPassword])]
+    param(
+        [Parameter(Mandatory)] [OADUCLdapDirectory]$Directory,
+        [Parameter(Mandatory)] [OADUCLapsPassword]$Laps
+    )
+
+    $read = foreach ($value in @($Laps.EncryptedHistory)) {
+        $old = [OADUCLapsPassword]::new()
+        $old.ComputerName = $Laps.ComputerName
+        $old.DistinguishedName = $Laps.DistinguishedName
+        $old.Source = $Laps.Source
+        $old.IsEncrypted = $true
+        $old.IsDsrm = $Laps.IsDsrm
+        $old.IsHistory = $true
+        try {
+            $data = Unprotect-OADUCLapsPassword -Directory $Directory -Bytes ([byte[]]$value)
+            $old.Account = $data.Account
+            $old.PasswordUpdateTime = $data.Updated
+            $old.Password = ConvertTo-OADUCLapsSecureString -Text $data.Password
+        } catch {
+            $old.DecryptionError = $_.Exception.GetBaseException().Message
+            try { $old.PasswordUpdateTime = (ConvertFrom-OADUCLapsEncryptedBlob -Bytes ([byte[]]$value)).Updated } catch { Write-Verbose "No time in the encrypted password: $($_.Exception.Message)" }
+        }
+        $old
+    }
+    $read = @($read | Sort-Object PasswordUpdateTime -Descending)
+    $given = @($read | Where-Object Password).Count
+    if ($given) {
+        Write-OADUCAuditEntry -Directory $Directory -Action 'ReadLapsPassword' -Target $Laps.DistinguishedName -ObjectClass 'computer' -ObjectName $Laps.ComputerName `
+            -Details ([ordered]@{ Source = $Laps.Source; Dsrm = $Laps.IsDsrm; History = $given })
+    }
+    $read
+}
+
+# The LAPS password of a computer of a directory in memory (its JSON description: laps); an
+# encrypted one is decrypted when the description gives its password.
 function Read-OADUCMemoryLapsPassword {
     [CmdletBinding()]
     [OutputType([OADUCLapsPassword])]
@@ -176,16 +235,40 @@ function Read-OADUCMemoryLapsPassword {
         $laps.Source = 'LegacyLaps'
     } else {
         $laps.Source = if ($data.Encrypted) { 'WindowsLapsEncrypted' } else { 'WindowsLaps' }
+        $laps.IsEncrypted = [bool]$data.Encrypted
         $laps.Account = $data.Account
         $laps.PasswordUpdateTime = $data.Updated
-        $laps.HistoryCount = [int]$data.History
+        $laps.HistoryCount = @($data.History).Count
+        $laps.EncryptedHistory = @($data.History)
     }
-    if ($data.Encrypted -and $Computer.LapsKind -ne 'Legacy') {
-        $laps.IsEncrypted = $true
-        return $laps
-    }
-    $laps.Password = ConvertTo-OADUCLapsSecureString -Text "$($data.Password)"
+    if ($data.Password) { $laps.Password = ConvertTo-OADUCLapsSecureString -Text "$($data.Password)" }
+    else { $laps.DecryptionError = 'The description of the domain gives no password for it.' }
     $laps
+}
+
+# The passwords kept before the current LAPS password of a computer of a directory in memory, newest
+# first.
+function Read-OADUCMemoryLapsPasswordHistory {
+    [CmdletBinding()]
+    [OutputType([OADUCLapsPassword])]
+    param(
+        [Parameter(Mandatory)] [OADUCDirectory]$Directory,
+        [Parameter(Mandatory)] [OADUCLapsPassword]$Laps
+    )
+
+    $read = foreach ($item in @($Laps.EncryptedHistory)) {
+        $old = [OADUCLapsPassword]::new()
+        $old.ComputerName = $Laps.ComputerName
+        $old.DistinguishedName = $Laps.DistinguishedName
+        $old.Source = $Laps.Source
+        $old.IsEncrypted = $Laps.IsEncrypted
+        $old.IsHistory = $true
+        $old.Account = $Laps.Account
+        $old.PasswordUpdateTime = $item.Updated
+        $old.Password = ConvertTo-OADUCLapsSecureString -Text "$($item.Password)"
+        $old
+    }
+    @($read | Sort-Object PasswordUpdateTime -Descending)
 }
 
 # A new expiration of the LAPS password of a computer, written to the domain controller: the
@@ -235,6 +318,8 @@ function ConvertTo-OADUCLapsPasswordOutput {
         ExpirationTime = $Laps.ExpirationTime
         Source = $Laps.Source
         IsEncrypted = $Laps.IsEncrypted
+        IsDsrm = $Laps.IsDsrm
+        IsHistory = $Laps.IsHistory
         HistoryCount = $Laps.HistoryCount
         DistinguishedName = $Laps.DistinguishedName
     }

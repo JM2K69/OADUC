@@ -7,8 +7,8 @@ _L'aide de la commande, telle que `Get-Help Get-OADUCLapsPassword -Full` la donn
 ## Syntaxe
 
 ```powershell
-Get-OADUCLapsPassword [-Identity] <string> [-AsPlainText] [-Server <string>] [-Credential <pscredential>] [-UseSsl] [<CommonParameters>]
-Get-OADUCLapsPassword [-Identity] <string> -Directory <OADUCDirectory> [-AsPlainText] [<CommonParameters>]
+Get-OADUCLapsPassword [-Identity] <string> [-AsPlainText] [-IncludeHistory] [-Server <string>] [-Credential <pscredential>] [-UseSsl] [<CommonParameters>]
+Get-OADUCLapsPassword [-Identity] <string> -Directory <OADUCDirectory> [-AsPlainText] [-IncludeHistory] [<CommonParameters>]
 ```
 
 ## Description
@@ -17,7 +17,7 @@ As the LAPS tab of Active Directory Users and Computers and Get-LapsADPassword: 
 
 The passwords are confidential attributes: only the accounts given the right read them (by default, the administrators of the domain). A computer without a password the account may read is an error that says why. The password is a SecureString, its text with -AsPlainText. Each read that gives a password goes to the audit log (ReadLapsPassword), never the password.
 
-An encrypted password (msLAPS-EncryptedPassword, DPAPI-NG) is given without its password: OADUC does not decrypt it yet.
+An encrypted password (msLAPS-EncryptedPassword, DPAPI-NG; msLAPS-EncryptedDSRMPassword for a domain controller) is decrypted when the account is among its readers (the policy of Windows LAPS names them): on Windows by the system, on Linux with the key the domain controller gives (GetKey of the Group Key Distribution Service, called with the Samba Python bindings and the Kerberos ticket of the session). Only Windows domain controllers give it: a Samba AD domain has no encrypted password. When it is not decrypted, an error says why. -IncludeHistory gives the passwords kept before it too (encrypted Windows LAPS).
 
 ## Paramètres
 
@@ -32,6 +32,14 @@ The computers: their distinguished name, account name (PC01$) or name; the objec
 ### -AsPlainText
 
 The password as a text, not a SecureString.
+
+| Type | Obligatoire | Position | Valeur par défaut | Accepte le pipeline |
+|---|---|---|---|---|
+| `SwitchParameter` | Non | Nommé | Aucune | Non |
+
+### -IncludeHistory
+
+The passwords kept before the current one too (msLAPS-EncryptedPasswordHistory), newest first: their IsHistory is set.
 
 | Type | Obligatoire | Position | Valeur par défaut | Accepte le pipeline |
 |---|---|---|---|---|

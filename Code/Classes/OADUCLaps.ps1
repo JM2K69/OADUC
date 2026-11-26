@@ -14,17 +14,25 @@ class OADUCLapsPassword {
     [string]$Source
     # The local account it is the password of; $null for legacy LAPS (the policy names it)
     [string]$Account
-    # $null while an encrypted password is not decrypted
+    # $null when an encrypted password is not decrypted (DecryptionError says why)
     [securestring]$Password
     # When the computer set it (Windows LAPS)
     [Nullable[datetime]]$PasswordUpdateTime
     # When it expires: the computer sets a new one at its next processing cycle once it is past
     [Nullable[datetime]]$ExpirationTime
     [bool]$IsEncrypted
+    # The password of the Directory Services Restore Mode of a domain controller
+    # (msLAPS-EncryptedDSRMPassword)
+    [bool]$IsDsrm
+    # A password kept before the current one (ReadLapsPasswordHistory)
+    [bool]$IsHistory
     # The encrypted passwords kept before it (msLAPS-EncryptedPasswordHistory)
     [int]$HistoryCount
-    # The value of msLAPS-EncryptedPassword, for its decryption
+    # Why an encrypted password is not decrypted
+    [string]$DecryptionError
+    # The value of msLAPS-EncryptedPassword, and those of its history, for their decryption
     hidden [byte[]]$EncryptedData
+    hidden [object[]]$EncryptedHistory = @()
 
     [string] ToString() { return "$($this.ComputerName) ($($this.Source))" }
 }

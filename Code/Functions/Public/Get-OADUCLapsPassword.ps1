@@ -14,13 +14,21 @@ function Get-OADUCLapsPassword {
         read is an error that says why. The password is a SecureString, its text with -AsPlainText.
         Each read that gives a password goes to the audit log (ReadLapsPassword), never the password.
 
-        An encrypted password (msLAPS-EncryptedPassword, DPAPI-NG) is given without its password:
-        OADUC does not decrypt it yet.
+        An encrypted password (msLAPS-EncryptedPassword, DPAPI-NG; msLAPS-EncryptedDSRMPassword for
+        a domain controller) is decrypted when the account is among its readers (the policy of
+        Windows LAPS names them): on Windows by the system, on Linux with the key the domain
+        controller gives (GetKey of the Group Key Distribution Service, called with the Samba
+        Python bindings and the Kerberos ticket of the session). Only Windows domain controllers
+        give it: a Samba AD domain has no encrypted password. When it is not decrypted, an error
+        says why. -IncludeHistory gives the passwords kept before it too (encrypted Windows LAPS).
     .PARAMETER Identity
         The computers: their distinguished name, account name (PC01$) or name; the objects of
         Get-OADUCObject and Find-OADUCObject, piped.
     .PARAMETER AsPlainText
         The password as a text, not a SecureString.
+    .PARAMETER IncludeHistory
+        The passwords kept before the current one too (msLAPS-EncryptedPasswordHistory), newest
+        first: their IsHistory is set.
     .PARAMETER Directory
         The domain (Get-OADUCDirectory, Import-OADUCDirectory), already read.
     .PARAMETER Server
@@ -53,6 +61,8 @@ function Get-OADUCLapsPassword {
 
         [switch]$AsPlainText,
 
+        [switch]$IncludeHistory,
+
         [Parameter(Mandatory, ParameterSetName = 'Directory')]
         [OADUCDirectory]$Directory,
 
@@ -73,8 +83,14 @@ function Get-OADUCLapsPassword {
     process {
         try {
             $laps = $Directory.ReadLapsPassword($Directory.FindObject($Identity))
-            if ($laps.IsEncrypted -and -not $laps.Password) { Write-Warning "The LAPS password of $($laps.ComputerName) is encrypted (msLAPS-EncryptedPassword): OADUC does not decrypt it yet." }
+            if ($laps.DecryptionError) { throw "The LAPS password of $($laps.ComputerName) is encrypted and is not decrypted: $($laps.DecryptionError)" }
             ConvertTo-OADUCLapsPasswordOutput -Laps $laps -AsPlainText:$AsPlainText
+            if ($IncludeHistory) {
+                foreach ($old in $Directory.ReadLapsPasswordHistory($laps)) {
+                    if ($old.DecryptionError) { Write-Warning "A password kept before the LAPS password of $($laps.ComputerName) is not decrypted: $($old.DecryptionError)"; continue }
+                    ConvertTo-OADUCLapsPasswordOutput -Laps $old -AsPlainText:$AsPlainText
+                }
+            }
         } catch {
             $PSCmdlet.WriteError([System.Management.Automation.ErrorRecord]::new([System.InvalidOperationException]::new($_.Exception.GetBaseException().Message, $_.Exception), 'OADUCGetLapsPassword', 'ReadError', $Identity))
         }

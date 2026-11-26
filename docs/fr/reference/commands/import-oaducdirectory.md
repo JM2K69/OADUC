@@ -34,7 +34,7 @@ computer: samAccountName, dnsHostName, operatingSystem,
 operatingSystemVersion, disabled, domainController, memberOf,
 laps: { kind (Windows, the default, or Legacy), account,
 password, updated, expiration (ISO 8601 times), encrypted,
-history (the number of passwords kept) };
+history (the passwords kept before: [ { password, updated } ]) };
 contact: displayName, givenName, surname, mail, memberOf } ]
 passwordPolicy       the password policy of the domain: { minPasswordLength,
 passwordHistoryCount, complexityEnabled,

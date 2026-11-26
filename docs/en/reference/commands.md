@@ -158,9 +158,15 @@ Windows LAPS (`msLAPS-Password`, encrypted in `msLAPS-EncryptedPassword`) and le
 them, and each read that gives a password goes to the audit log, never the password. The expiration
 of a computer is read with it (`LapsKind`, `LapsExpirationTime` of `Get-OADUCObject`).
 
+An encrypted password is decrypted when the account is among the readers the policy of Windows LAPS
+names: on Windows by the system, on Linux by OADUC with the key the domain controller gives (the
+Group Key Distribution Service, called with the Samba Python bindings, `python3-samba`, and the
+Kerberos ticket of the session). Only Windows domain controllers serve that key: a Samba AD domain
+has no encrypted password.
+
 | Command | Does |
 |---|---|
-| [`Get-OADUCLapsPassword`](commands/get-oaduclapspassword.md) `-Identity [-AsPlainText]` `[-Directory] [-Server] [-Credential] [-UseSsl]` | the LAPS password of computers: its account, when it was set, when it expires, the password as a SecureString (a text with `-AsPlainText`); an encrypted one is given without its password for now |
+| [`Get-OADUCLapsPassword`](commands/get-oaduclapspassword.md) `-Identity [-AsPlainText] [-IncludeHistory]` `[-Directory] [-Server] [-Credential] [-UseSsl]` | the LAPS password of computers: its account, when it was set, when it expires, the password as a SecureString (a text with `-AsPlainText`), an encrypted one decrypted (or an error that says why not); with `-IncludeHistory` the passwords kept before it too (encrypted Windows LAPS) |
 | [`Set-OADUCLapsPasswordExpiration`](commands/set-oaduclapspasswordexpiration.md) `-Identity [-WhenEffective] [-PassThru]` `[-Directory] [-Server] [-Credential] [-UseSsl]` `[-WhatIf] [-Confirm]` | when the LAPS password of computers expires: now by default, so that the computer sets a new one at its next processing cycle |
 
 ```powershell

@@ -22,7 +22,7 @@ Each test file imports the built module: never build again while a suite runs.
 | `OADUC.GroupMember.tests.ps1` | the members of the groups: the scopes, a group not in itself, the primary group kept, in memory, over LDAP and by the commands |
 | `OADUC.Gui.tests.ps1` | the real windows (`-OnShown`): the launcher (its tiles, a console in a process of its own, **About**, the theme of every window and of another process, the loop of each window, its language), the console of the users and computers (the tree, the list, the search, the properties, the menus of a right-click, New, Reset Password, Resultant Password Settings, Move, Delete, Rename, Add to a group, the members in the properties, a directory read only), the console of the password settings (the PSOs, their menu, the window of a PSO, Delete, the resultant settings of an account), the audit log window, an error no handler caught, the operations in the background |
 | `OADUC.Ldap.tests.ps1` | `smb.conf` and `krb5.conf`, the platform, the directory read over LDAP (from entries, without a server: the tree of the containers, their kind, what the account may create), the PDC emulator, the directory service, the commands of the system, the LDAP errors; and against a domain controller, its changes in `OU=OADUC Tests` |
-| `OADUC.Laps.tests.ps1` | LAPS: the kind and expiration of a computer, the JSON of Windows LAPS, the passwords of each kind in memory and over LDAP (mocked), the audit log of the reads and expirations (never the password), the commands |
+| `OADUC.Laps.tests.ps1` | LAPS: the kind and expiration of a computer, the JSON of Windows LAPS, the passwords of each kind in memory and over LDAP (mocked), the audit log of the reads and expirations (never the password), the commands; the encrypted passwords: the key derivation of the group keys, the key agreement DH and ECDH, the key unwrap (RFC 3394), blobs encrypted by OADUC as Windows does and decrypted, the history, GetKey mocked |
 | `OADUC.Localization.tests.ps1` | the texts of the interface: each text of the code and of the XAML translated in each file of `Resources/Strings`, with the same values, the windows parsed once translated; the language chosen |
 | `OADUC.Log.tests.ps1` | the technical log (`Log.Level`, a file per day, its retention, a command that fails), the log of the system (the event IDs, `logger` on Linux, `Log.SystemLog` off), the retention of the audit log |
 | `OADUC.NewObject.tests.ps1` | the objects of New: their names and logon names, a name or an account twice refused, a user deleted again when its password is refused, the protection from accidental deletion of an organizational unit |
@@ -69,7 +69,8 @@ They write only below the organizational unit `OADUC Tests` of the domain (never
 `oaduc-test-pso`, is made in the Password Settings Container, applied only to accounts of that
 organizational unit, and deleted at the end. A computer of that organizational unit gets a Windows
 LAPS password written as a LAPS client writes it (when the schema has Windows LAPS), read and
-expired by OADUC.
+expired by OADUC, then an encrypted one for the Domain Admins, decrypted with the key of the domain
+controller (a Samba AD domain controller does not serve it: the error that says so is checked).
 
 ```powershell
 $env:OADUC_TEST_LDAP_SERVER = 'dc.contoso.com'      # Windows: the identity of the session

@@ -211,7 +211,10 @@
                             "operatingSystem": "Windows Server 2022 Standard",
                             "operatingSystemVersion": "10.0 (20348)",
                             "description": "File server of Paris",
-                            "laps": { "account": "Administrator", "updated": "2026-11-20T03:12:44Z", "expiration": "2026-12-20T03:12:44Z", "encrypted": true, "history": 3 }
+                            "laps": {
+                                "account": "Administrator", "password": "Wd3@nF7#qL5!xT9$", "updated": "2026-11-20T03:12:44Z", "expiration": "2026-12-20T03:12:44Z", "encrypted": true,
+                                "history": [ { "password": "Bm6%kR2&vZ8@pQ4#", "updated": "2026-10-21T03:10:02Z" }, { "password": "Jy9!cH4$wN1^sE7*", "updated": "2026-09-21T03:09:51Z" } ]
+                            }
                         }
                     ]
                 },

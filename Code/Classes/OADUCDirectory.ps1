@@ -311,6 +311,12 @@ class OADUCDirectory {
         return $this.LoadLapsPassword([OADUCComputer]$Computer)
     }
 
+    # The passwords kept before the current LAPS password of a computer (encrypted Windows LAPS
+    # only), newest first; a read that gives them goes to the audit log.
+    [OADUCLapsPassword[]] ReadLapsPasswordHistory([OADUCLapsPassword]$Laps) {
+        return [OADUCLapsPassword[]]@($this.LoadLapsPasswordHistory($Laps))
+    }
+
     # When the LAPS password of a computer expires: the computer sets a new one at its next
     # processing cycle once it is past ($When: now to have a new one at once). The expiration of
     # the LAPS the computer has (Windows, Legacy) is changed. The time written.
@@ -743,6 +749,9 @@ class OADUCDirectory {
         return Read-OADUCMemoryLapsPassword -Directory $this -Computer $Computer
     }
     hidden [void] SaveLapsExpiration([OADUCComputer]$Computer, [datetime]$When) {}
+    hidden [OADUCLapsPassword[]] LoadLapsPasswordHistory([OADUCLapsPassword]$Laps) {
+        return [OADUCLapsPassword[]]@(Read-OADUCMemoryLapsPasswordHistory -Directory $this -Laps $Laps)
+    }
 
     hidden [string] LoadDistinguishedNameBySid([string]$Sid) {
         if ($null -eq $this.MemoryObjects) { return $null }
@@ -897,6 +906,9 @@ class OADUCLdapDirectory : OADUCDirectory {
     }
     hidden [void] SaveLapsExpiration([OADUCComputer]$Computer, [datetime]$When) {
         Write-OADUCLdapLapsExpiration -Directory $this -Computer $Computer -When $When
+    }
+    hidden [OADUCLapsPassword[]] LoadLapsPasswordHistory([OADUCLapsPassword]$Laps) {
+        return [OADUCLapsPassword[]]@(Read-OADUCLdapLapsPasswordHistory -Directory $this -Laps $Laps)
     }
 
     hidden [byte[]] LoadConfigurationFile() {

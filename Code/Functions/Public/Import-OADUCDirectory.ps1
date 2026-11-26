@@ -27,7 +27,7 @@ function Import-OADUCDirectory {
                                  operatingSystemVersion, disabled, domainController, memberOf,
                                  laps: { kind (Windows, the default, or Legacy), account,
                                  password, updated, expiration (ISO 8601 times), encrypted,
-                                 history (the number of passwords kept) };
+                                 history (the passwords kept before: [ { password, updated } ]) };
                                  contact: displayName, givenName, surname, mail, memberOf } ]
             passwordPolicy       the password policy of the domain: { minPasswordLength,
                                  passwordHistoryCount, complexityEnabled,
@@ -115,7 +115,8 @@ function Import-OADUCDirectory {
                     $object.LapsKind = $kind
                     $object.LapsExpirationTime = if ($laps.expiration) { ([datetime]$laps.expiration).ToUniversalTime() }
                     $object.LapsData = @{
-                        Account = "$($laps.account)"; Password = "$($laps.password)"; Encrypted = [bool]$laps.encrypted; History = [int]$laps.history
+                        Account = "$($laps.account)"; Password = "$($laps.password)"; Encrypted = [bool]$laps.encrypted
+                        History = @(foreach ($old in @($laps.history | Where-Object { $_ })) { @{ Password = "$($old.password)"; Updated = $(if ($old.updated) { ([datetime]$old.updated).ToUniversalTime() }) } })
                         Updated = if ($laps.updated) { ([datetime]$laps.updated).ToUniversalTime() }
                     }
                 }

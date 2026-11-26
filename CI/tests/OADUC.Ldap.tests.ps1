@@ -691,6 +691,19 @@ InModuleScope -ModuleName OADUC {
                 Set-OADUCLapsPasswordExpiration -Directory $Read -Identity $Dn -WhenEffective $When
                 $Again = Get-OADUCLapsPassword -Directory (Get-OADUCDirectory -Server $env:OADUC_TEST_LDAP_SERVER) -Identity $Dn
                 [Math]::Abs(($Again.ExpirationTime - $When).TotalSeconds) | Should -BeLessThan 1 -Because 'read again from the domain controller'
+                # An encrypted password (a blob OADUC makes for a root key of its own): Samba serves no
+                # Group Key Distribution Service, so the domain controller gives no key to decrypt it.
+                $Admins = ($Computer.ObjectSid -replace '-\d+$', '') + '-512'
+                $Sd = New-OADUCGkdiSecurityDescriptor -Sid $Admins
+                $Root = [guid]::NewGuid()
+                $L2Key = Get-OADUCGkdiSeedKey -RootKeyData ([byte[]](1..64)) -RootKeyId $Root -SecurityDescriptor $Sd -L0 361 -L1 9 -L2 20
+                $Encrypted = New-OADUCLapsEncryptedBlob -Account 'Administrator' -Text (New-OADUCPassword -Length 20) -Updated ([datetime]::UtcNow) `
+                    -Protection @{ Sid = $Admins; L2Key = $L2Key; RootKeyId = $Root; L0 = 361; L1 = 9; L2 = 20; DomainName = $Read.DomainName }
+                $Connection = New-OADUCDirectoryConnection -Directory $Read
+                try { Invoke-OADUCLdapModify -Connection $Connection -DistinguishedName $Dn -Replace ([ordered]@{ 'msLAPS-EncryptedPassword' = $Encrypted }) } finally { $Connection.Dispose() }
+                Get-OADUCLapsPassword -Directory $Read -Identity $Dn -ErrorVariable Undecrypted -ErrorAction SilentlyContinue
+                "$Undecrypted" | Should -BeLike "*The LAPS password of OADUCTESTLAPS is encrypted and is not decrypted*"
+                if (-not $IsWindows) { "$Undecrypted" | Should -BeLike '*does not serve the Group Key Distribution Service*' -Because 'GetKey called with the Samba Python bindings' }
             } finally {
                 $Connection = New-OADUCDirectoryConnection -Directory $Read
                 try {
