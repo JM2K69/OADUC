@@ -31,6 +31,8 @@ $script:OADUCAuditEventId = @{
     AddGroupMember = 1131; RemoveGroupMember = 1132
     # LAPS: a password read, its expiration changed.
     ReadLapsPassword = 1141; SetLapsPasswordExpiration = 1142
+    # The permissions of an object: an entry added or removed, its owner, its inheritance.
+    AddPermission = 1151; RemovePermission = 1152; SetOwner = 1153; SetInheritance = 1154
 }
 
 # The folder of the data of the user: OADUC_DATA_PATH (the tests), else %LOCALAPPDATA%\OADUC or

@@ -268,4 +268,159 @@ InModuleScope -ModuleName OADUC {
             Should -Invoke Get-OADUCDomainSecurityDescriptor -Times 3 -Exactly
         }
     }
+
+    Describe 'Changes of the permissions' {
+        BeforeAll {
+            $Lyon = "OU=Users,OU=Lyon,OU=Sites,$Domain"
+            $LyonSite = "OU=Lyon,OU=Sites,$Domain"
+            $LyonWorkstations = "OU=Workstations,OU=Lyon,OU=Sites,$Domain"
+            $Own = { param($Directory, [string]$Dn) @((Get-OADUCObjectSecurity -Directory $Directory -Identity $Dn).Permissions | Where-Object { -not $_.IsInherited }) }
+        }
+
+        It 'Adds an entry set on the object, the denied ones first, once; its descendants inherit it' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            $Added = Add-OADUCObjectPermission -Directory $Directory -Identity $LyonSite -Principal 'GG-Paris-Helpdesk' -Rights ControlAccess -ObjectType 'Reset Password' -AppliesTo Descendants -InheritedObjectType user -PassThru
+            $Added.Access | Should -Be 'Reset Password'
+            $Added.AppliesTo | Should -Be 'Descendant User objects'
+            $Added.DistinguishedName | Should -Be $LyonSite
+            Add-OADUCObjectPermission -Directory $Directory -Identity $LyonSite -Principal 'GG-Paris-Helpdesk' -Rights ControlAccess -ObjectType 'Reset Password' -AppliesTo Descendants -InheritedObjectType user
+            Add-OADUCObjectPermission -Directory $Directory -Identity $LyonSite -Principal 'Everyone' -Type Deny -Rights WriteProperty -ObjectType description
+            $Entries = & $Own $Directory $LyonSite
+            $Entries.Count | Should -Be 2 -Because 'an entry it already has is left'
+            $Entries[0].Type | Should -Be 'Deny' -Because 'the denied entries first'
+            $Inherited = @((Get-OADUCObjectSecurity -Directory $Directory -Identity $Lyon).Permissions | Where-Object Access -EQ 'Reset Password')
+            $Inherited.Count | Should -Be 1
+            $Inherited[0].InheritedFrom | Should -Be $LyonSite
+            $Inherited[0].Ace.Flags -band [OADUCAce]::InheritOnly | Should -Be ([OADUCAce]::InheritOnly) -Because 'it passes through a unit to the users below'
+        }
+
+        It 'Removes the entries piped, or those of an account that match; never an inherited one' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            $Users = $ParisUsers
+            Get-OADUCObjectPermission -Directory $Directory -Identity $Users -Principal 'GG-Paris-Helpdesk' -Explicit | Where-Object Access -EQ 'Reset Password' | Remove-OADUCObjectPermission -Directory $Directory
+            @(& $Own $Directory $Users).Access | Should -Be @('Read and write pwdLastSet', 'Read and write lockoutTime')
+            Remove-OADUCObjectPermission -Directory $Directory -Identity $Users -Principal 'GG-Paris-Helpdesk' -ObjectType lockoutTime
+            @(& $Own $Directory $Users).Access | Should -Be @('Read and write pwdLastSet')
+            Remove-OADUCObjectPermission -Directory $Directory -Identity $Users -Principal 'GG-Paris-Helpdesk' -Type Deny 3>$null
+            @(& $Own $Directory $Users).Count | Should -Be 1 -Because 'none of its entries is denied'
+            Remove-OADUCObjectPermission -Directory $Directory -Identity $Users -Principal 'GG-Paris-Helpdesk' -WarningVariable Nothing -WarningAction SilentlyContinue -Rights GenericAll
+            "$Nothing" | Should -BeLike '*has no permission of GG-Paris-Helpdesk set on it that matches*'
+            Remove-OADUCObjectPermission -Directory $Directory -Identity $Users -Principal 'GG-Paris-Helpdesk'
+            @(& $Own $Directory $Users).Count | Should -Be 0
+            $Inherited = @(Get-OADUCObjectPermission -Directory $Directory -Identity "CN=Alice Martin,$Users" -Principal 'Enterprise Admins')[0]
+            $Inherited | Remove-OADUCObjectPermission -Directory $Directory -ErrorVariable Refused -ErrorAction SilentlyContinue
+            "$Refused" | Should -BeLike "*is inherited from $($Domain): remove it there, or disable the inheritance."
+        }
+
+        It 'Keeps the protection from accidental deletion as an entry of Everyone: added, it protects; removed, no longer' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            Add-OADUCObjectPermission -Directory $Directory -Identity $Lyon -Principal 'Everyone' -Type Deny -Rights Delete, DeleteTree
+            $Directory.TestDeletionProtection($Directory.FindObject($Lyon)) | Should -BeTrue
+            Remove-OADUCObjectPermission -Directory $Directory -Identity $Lyon -Principal 'Everyone'
+            $Directory.TestDeletionProtection($Directory.FindObject($Lyon)) | Should -BeFalse
+        }
+
+        It 'Gives an object another owner' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            (Set-OADUCObjectOwner -Directory $Directory -Identity $Lyon -Owner 'CORP\GG-Paris-Helpdesk' -PassThru).Owner | Should -Be 'CORP\GG-Paris-Helpdesk'
+            (Get-OADUCObjectSecurity -Directory $Directory -Identity $Lyon).OwnerSid | Should -Be "$DomainSid-1313"
+            Set-OADUCObjectOwner -Directory $Directory -Identity $Lyon -Owner 'Nobody' -ErrorVariable Problem -ErrorAction SilentlyContinue
+            "$Problem" | Should -BeLike "*No object 'Nobody'*"
+        }
+
+        It 'Disables the inheritance, the inherited entries kept as its own or removed, and enables it again' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            $Inherited = @((Get-OADUCObjectSecurity -Directory $Directory -Identity $LyonWorkstations).Permissions | Where-Object IsInherited).Count
+            $Inherited | Should -BeGreaterThan 0
+            Disable-OADUCObjectInheritance -Directory $Directory -Identity $LyonWorkstations -KeepInherited
+            $Kept = Get-OADUCObjectSecurity -Directory $Directory -Identity $LyonWorkstations
+            $Kept.InheritanceEnabled | Should -BeFalse
+            @($Kept.Permissions | Where-Object IsInherited).Count | Should -Be 0
+            @($Kept.Permissions).Count | Should -Be $Inherited -Because 'they became its own'
+            $Below = (Get-OADUCObjectSecurity -Directory $Directory -Identity "OU=Laptops,$LyonWorkstations").Permissions
+            @($Below | Where-Object { $_.Principal -eq 'CORP\Enterprise Admins' })[0].InheritedFrom | Should -Be $LyonWorkstations -Because 'its descendants inherit them from it now'
+            Enable-OADUCObjectInheritance -Directory $Directory -Identity $LyonWorkstations
+            $Again = Get-OADUCObjectSecurity -Directory $Directory -Identity $LyonWorkstations
+            $Again.InheritanceEnabled | Should -BeTrue
+            @($Again.Permissions | Where-Object IsInherited).Count | Should -Be $Inherited
+            @($Again.Permissions | Where-Object { -not $_.IsInherited }).Count | Should -Be $Inherited -Because 'the entries kept stay its own'
+
+            $Removed = Import-OADUCDirectory -Path $SamplePath
+            Disable-OADUCObjectInheritance -Directory $Removed -Identity $Lyon
+            @((Get-OADUCObjectSecurity -Directory $Removed -Identity $Lyon).Permissions).Count | Should -Be 0 -Because 'its inherited entries removed, it had none of its own'
+            { $Removed.SetInheritance($Removed.Domain, $false, $false) } | Should -Throw 'The domain inherits no permissions.'
+        }
+
+        It 'Changes nothing with -WhatIf, nor in a directory read only' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            Add-OADUCObjectPermission -Directory $Directory -Identity $Lyon -Principal 'SYSTEM' -Rights GenericAll -WhatIf
+            Set-OADUCObjectOwner -Directory $Directory -Identity $Lyon -Owner 'SYSTEM' -WhatIf
+            Disable-OADUCObjectInheritance -Directory $Directory -Identity $Lyon -WhatIf
+            $Security = Get-OADUCObjectSecurity -Directory $Directory -Identity $Lyon
+            @($Security.Permissions | Where-Object { -not $_.IsInherited }).Count | Should -Be 0
+            $Security.Owner | Should -Be 'CORP\Domain Admins'
+            $Security.InheritanceEnabled | Should -BeTrue
+            $Directory.IsReadOnly = $true
+            Add-OADUCObjectPermission -Directory $Directory -Identity $Lyon -Principal 'SYSTEM' -Rights GenericAll -ErrorVariable Refused -ErrorAction SilentlyContinue
+            "$Refused" | Should -BeLike '*is read only*'
+        }
+
+        It 'Writes the DACL of the domain controller without its inherited entries, then each change to the audit log' {
+            $Ldap = [OADUCLdapDirectory]::new('corp.contoso.com', $Domain, 'dc1.corp.contoso.com', 'Active Directory')
+            $Ldap.NetBiosName = 'CORP'
+            $Ldap.SchemaGuids = Get-OADUCBuiltInSchemaGuid
+            $script:TestWritten = [System.Collections.Generic.List[object]]::new()
+            $script:TestAudit = [System.Collections.Generic.List[object]]::new()
+            $script:TestRequests = [System.Collections.Generic.List[object]]::new()
+            Mock Invoke-OADUCAddOnBeforeChange { }
+            Mock New-OADUCDirectoryConnection {
+                [pscustomobject]@{} | Add-Member -MemberType ScriptMethod -Name Dispose -Value { } -PassThru |
+                    Add-Member -MemberType ScriptMethod -Name SendRequest -Value { param($Request) $script:TestRequests.Add($Request) } -PassThru
+            }
+            Mock Get-OADUCDomainSecurityDescriptor {
+                $Descriptor = [OADUCSecurityDescriptor]::new()
+                $Descriptor.Owner = 'S-1-5-21-1004336348-1177238915-682003330-512'
+                $Descriptor.Control = 0x0004
+                $Descriptor.Dacl = [System.Collections.Generic.List[OADUCAce]]::new()
+                $Descriptor.Dacl.Add([OADUCAce]::new(0, 0x02, 0xF01FF, 'S-1-5-18', [guid]::Empty))
+                $Descriptor.Dacl.Add([OADUCAce]::new(0, 0x12, 0x20094, 'S-1-5-11', [guid]::Empty))
+                $Descriptor
+            }
+            Mock Set-OADUCDomainDacl { $script:TestWritten.Add($Descriptor) }
+            Mock Write-OADUCAuditEntry { $script:TestAudit.Add(@{ Action = $Action; Target = $Target; Details = $Details }) }
+            Mock Resolve-OADUCLdapSidName { $result = @{}; foreach ($value in $Sid) { $result[$value] = "name of $value" }; $result }
+            $Item = [OADUCContainer]@{ Name = 'Users'; DistinguishedName = $ParisUsers; Kind = 'OrganizationalUnit' }
+            $Deny = [OADUCAce]::new(1, 0, 0x10040, 'S-1-1-0', [guid]::Empty)
+            $Ldap.AddPermission($Item, @($Deny)) | Should -Be 1
+            $Written = $script:TestWritten[0]
+            @($Written.Dacl | Where-Object { $_.Flags -band 0x10 }).Count | Should -Be 0 -Because 'the domain controller computes the inherited ones again'
+            $Written.Dacl[0].Sid | Should -Be 'S-1-1-0' -Because 'the denied entries first'
+            $script:TestAudit[0].Action | Should -Be 'AddPermission'
+            $script:TestAudit[0].Details.Entry | Should -Be '(D;;0x00010040;;;S-1-1-0)'
+            $script:TestAudit[0].Details.Principal | Should -Be 'name of S-1-1-0'
+            $Ldap.AddPermission($Item, @([OADUCAce]::new(0, 0x02, 0xF01FF, 'S-1-5-18', [guid]::Empty))) | Should -Be 0 -Because 'it has it already'
+            $Ldap.RemovePermission($Item, @([OADUCAce]::new(0, 0x02, 0xF01FF, 'S-1-5-18', [guid]::Empty))) | Should -Be 1
+            @($script:TestWritten[1].Dacl).Count | Should -Be 0
+            $script:TestAudit[1].Action | Should -Be 'RemovePermission'
+
+            $Ldap.SetInheritance($Item, $false, $true)
+            $Protected = $script:TestWritten[2]
+            $Protected.Control -band [OADUCSecurityDescriptor]::DaclProtected | Should -Be ([OADUCSecurityDescriptor]::DaclProtected)
+            @($Protected.Dacl.Sid) | Should -Be @('S-1-5-18', 'S-1-5-11') -Because 'the inherited entry kept as its own'
+            $Protected.Dacl[1].Flags | Should -Be 0x02
+            $script:TestAudit[2].Action | Should -Be 'SetInheritance'
+            $script:TestAudit[2].Details.KeepInherited | Should -BeTrue
+            $Ldap.SetInheritance($Item, $true, $false)
+            $script:TestWritten.Count | Should -Be 3 -Because 'it inherits already'
+
+            $Ldap.SetOwner($Item, 'S-1-5-21-1004336348-1177238915-682003330-1313')
+            $Request = $script:TestRequests[-1]
+            $Request | Should -BeOfType ([System.DirectoryServices.Protocols.ModifyRequest])
+            @($Request.Controls | Where-Object { $_ -is [System.DirectoryServices.Protocols.SecurityDescriptorFlagControl] })[0].SecurityMasks | Should -Be ([System.DirectoryServices.Protocols.SecurityMasks]::Owner)
+            $script:TestAudit[-1].Action | Should -Be 'SetOwner'
+            $script:TestAudit[-1].Details.AfterSid | Should -Be 'S-1-5-21-1004336348-1177238915-682003330-1313'
+            Should -Invoke Invoke-OADUCAddOnBeforeChange -Times 6 -Exactly -Because 'each change asked to the add-ons first, before the domain controller says it has nothing to do'
+        }
+    }
 }
+

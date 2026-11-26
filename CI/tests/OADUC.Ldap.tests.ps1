@@ -445,6 +445,64 @@ InModuleScope -ModuleName OADUC {
             @($Security.Permissions | Where-Object { $_.Access -match '^[0-9a-f]{8}-' -or $_.AppliesTo -match '[0-9a-f]{8}-' }).Count | Should -Be 0 -Because 'every GUID is named'
         }
 
+        It 'Changes the permissions in the test OU: an entry added and removed, its owner, its inheritance' {
+            # A unit of its own in OU=OADUC Tests (never Tier 0), a group of it the entry is for;
+            # deleted after.
+            $Read = Get-OADUCDirectory -Server $env:OADUC_TEST_LDAP_SERVER
+            $Tests = "OU=OADUC Tests,$($Read.Domain.DistinguishedName)"
+            $Connection = New-OADUCDirectoryConnection -Directory $Read
+            try {
+                if (-not (Invoke-OADUCLdapSearch -Connection $Connection -SearchBase $Tests -Scope Base -Attribute 'ou' -AllowMissing)) {
+                    [void]$Connection.SendRequest([System.DirectoryServices.Protocols.AddRequest]::new($Tests, 'organizationalUnit'))
+                }
+            } finally {
+                $Connection.Dispose()
+            }
+            $Unit = "OU=oaduc-test-permissions,$Tests"
+            try {
+                $null = New-OADUCOrganizationalUnit -Directory $Read -Path $Tests -Name 'oaduc-test-permissions' -ProtectedFromAccidentalDeletion $false
+                $null = New-OADUCGroup -Directory $Read -Path $Unit -Name 'oaduc-test-helpdesk'
+                $Added = Add-OADUCObjectPermission -Directory $Read -Identity $Unit -Principal 'oaduc-test-helpdesk' -Rights ControlAccess -ObjectType 'Reset Password' `
+                    -AppliesTo Descendants -InheritedObjectType user -PassThru
+                $Added.Access | Should -Be 'Reset Password'
+                $Added.Principal | Should -Match '\\oaduc-test-helpdesk$'
+                $Own = @(Get-OADUCObjectPermission -Directory $Read -Identity $Unit -Principal 'oaduc-test-helpdesk' -Explicit)
+                $Own.Count | Should -Be 1 -Because 'read again from the domain controller'
+                $Own[0].AppliesTo | Should -Be 'Descendant User objects'
+                $Below = @(Get-OADUCObjectPermission -Directory $Read -Identity "CN=oaduc-test-helpdesk,$Unit" -Principal 'oaduc-test-helpdesk')
+                $Below[0].InheritedFrom | Should -Be $Unit -Because 'the domain controller passes it on'
+
+                Set-OADUCObjectOwner -Directory $Read -Identity $Unit -Owner $Read.Account
+                (Get-OADUCObjectSecurity -Directory $Read -Identity $Unit).Owner | Should -Be $Read.Account
+                Set-OADUCObjectOwner -Directory $Read -Identity $Unit -Owner 'Domain Admins'
+                (Get-OADUCObjectSecurity -Directory $Read -Identity $Unit).Owner | Should -Match '\\Domain Admins$'
+
+                Disable-OADUCObjectInheritance -Directory $Read -Identity $Unit -KeepInherited
+                $Kept = Get-OADUCObjectSecurity -Directory $Read -Identity $Unit
+                $Kept.InheritanceEnabled | Should -BeFalse
+                @($Kept.Permissions | Where-Object IsInherited).Count | Should -Be 0
+                @($Kept.Permissions | Where-Object { $_.Principal -match '\\Enterprise Admins$' }).Count | Should -BeGreaterThan 0 -Because 'its inherited entries kept as its own'
+                Enable-OADUCObjectInheritance -Directory $Read -Identity $Unit
+                $Again = Get-OADUCObjectSecurity -Directory $Read -Identity $Unit
+                $Again.InheritanceEnabled | Should -BeTrue
+                @($Again.Permissions | Where-Object IsInherited).Count | Should -BeGreaterThan 0
+
+                Remove-OADUCObjectPermission -Directory $Read -Identity $Unit -Principal 'oaduc-test-helpdesk'
+                @(Get-OADUCObjectPermission -Directory $Read -Identity $Unit -Principal 'oaduc-test-helpdesk').Count | Should -Be 0
+            } finally {
+                $Connection = New-OADUCDirectoryConnection -Directory $Read
+                try {
+                    if (Invoke-OADUCLdapSearch -Connection $Connection -SearchBase $Unit -Scope Base -Attribute 'ou' -AllowMissing) {
+                        $Request = [System.DirectoryServices.Protocols.DeleteRequest]::new($Unit)
+                        [void]$Request.Controls.Add([System.DirectoryServices.Protocols.TreeDeleteControl]::new())
+                        [void]$Connection.SendRequest($Request)
+                    }
+                } finally {
+                    $Connection.Dispose()
+                }
+            }
+        }
+
         It 'Knows the GUIDs of the schema as the forest defines them' {
             # The table of a directory in memory, against the schema and the extended rights of the
             # domain controller: the same GUIDs for the same names (Samba AD names some extended

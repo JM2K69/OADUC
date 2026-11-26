@@ -183,15 +183,29 @@ rights and validated writes are read once from the schema and the extended right
 as Active Directory Users and Computers names them; an inherited entry says the container it comes
 from.
 
+The changes are those of Advanced Security Settings: an entry set on the object (the denied ones
+first, the domain controller computing again those its descendants inherit), another owner, the
+inheritance of the permissions of its container disabled or enabled again. Each one is asked first
+to the add-ons, then written to the audit log (event IDs 1151-1154), the entry in SDDL.
+
 | Command | Does |
 |---|---|
 | [`Get-OADUCObjectSecurity`](commands/get-oaducobjectsecurity.md) `-Identity` `[-Directory] [-Server] [-Credential] [-UseSsl]` | the permissions of objects: their owner, whether they inherit, their entries (`Permissions`): the account, Allow or Deny, the access (Full control, Read, Reset Password, Create User objects...), what it applies to, where an inherited one comes from |
 | [`Get-OADUCObjectPermission`](commands/get-oaducobjectpermission.md) `-Identity [-Principal] [-Explicit]` `[-Directory] [-Server] [-Credential] [-UseSsl]` | the entries of the permissions of objects: those of some accounts (`-Principal`, wildcards), those set on the object itself (`-Explicit`) |
+| [`Add-OADUCObjectPermission`](commands/add-oaducobjectpermission.md) `-Identity -Principal -Rights [-Type] [-ObjectType] [-AppliesTo] [-InheritedObjectType] [-PassThru]` `[-Directory] [-Server] [-Credential] [-UseSsl]` `[-WhatIf] [-Confirm]` | an entry set on objects: an account allowed or denied rights, for a class, an attribute, a property set, an extended right or a validated write, on the object, its descendants or those of a class |
+| [`Remove-OADUCObjectPermission`](commands/remove-oaducobjectpermission.md) `-InputObject` or `-Identity -Principal [-Rights] [-Type] [-ObjectType] [-AppliesTo] [-InheritedObjectType]` `[-Directory] [-Server] [-Credential] [-UseSsl]` `[-WhatIf] [-Confirm]` | entries set on objects removed: those piped from `Get-OADUCObjectPermission`, or those of an account that match; never an inherited one |
+| [`Set-OADUCObjectOwner`](commands/set-oaducobjectowner.md) `-Identity -Owner [-PassThru]` `[-Directory] [-Server] [-Credential] [-UseSsl]` `[-WhatIf] [-Confirm]` | another owner for objects |
+| [`Disable-OADUCObjectInheritance`](commands/disable-oaducobjectinheritance.md) `-Identity [-KeepInherited]` `[-Directory] [-Server] [-Credential] [-UseSsl]` `[-WhatIf] [-Confirm]` | the permissions of their container no longer apply to objects: those they inherit kept as their own (`-KeepInherited`) or removed |
+| [`Enable-OADUCObjectInheritance`](commands/enable-oaducobjectinheritance.md) `-Identity` `[-Directory] [-Server] [-Credential] [-UseSsl]` `[-WhatIf] [-Confirm]` | the permissions of their container apply to objects again |
 
 ```powershell
 (Get-OADUCObjectSecurity -Directory $Directory -Identity 'OU=Users,OU=Paris,OU=Sites,DC=corp,DC=contoso,DC=com').Permissions |
     Format-Table Type, Principal, Access, AppliesTo, InheritedFrom
 Get-OADUCObjectPermission -Directory $Directory -Identity amartin -Principal 'GG-Paris-Helpdesk'
+Add-OADUCObjectPermission -Directory $Directory -Identity 'OU=Users,OU=Lyon,OU=Sites,DC=corp,DC=contoso,DC=com' -Principal 'GG-Paris-Helpdesk' `
+    -Rights ControlAccess -ObjectType 'Reset Password' -AppliesTo Descendants -InheritedObjectType user
+Get-OADUCObjectPermission -Directory $Directory -Identity 'OU=Users,OU=Lyon,OU=Sites,DC=corp,DC=contoso,DC=com' -Principal 'GG-Paris-Helpdesk' -Explicit |
+    Remove-OADUCObjectPermission -Directory $Directory -WhatIf
 ```
 
 ## The configuration

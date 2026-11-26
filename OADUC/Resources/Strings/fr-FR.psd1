@@ -580,4 +580,8 @@
     'Validated write to DNS host name' = 'Écriture validée sur le nom d''hôte DNS'
     'Validated write to service principal name' = 'Écriture validée sur le nom principal de service'
     'Add/Remove self as member' = 'S''ajouter ou se supprimer en tant que membre'
+    'Permission added' = 'Autorisation ajoutée'
+    'Permission removed' = 'Autorisation supprimée'
+    'Owner changed' = 'Propriétaire modifié'
+    'Inheritance of the permissions changed' = 'Héritage des autorisations modifié'
 }

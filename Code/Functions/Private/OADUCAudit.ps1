@@ -32,6 +32,7 @@ $script:OADUCAuditActionText = [ordered]@{
     AddGroupMember = 'Members added to a group'; RemoveGroupMember = 'Members removed from a group'
     NewPasswordPolicy = 'Password policy created'; SetPasswordPolicy = 'Password policy changed'; RemovePasswordPolicy = 'Password policy deleted'
     ReadLapsPassword = 'LAPS password read'; SetLapsPasswordExpiration = 'LAPS password expiration changed'
+    AddPermission = 'Permission added'; RemovePermission = 'Permission removed'; SetOwner = 'Owner changed'; SetInheritance = 'Inheritance of the permissions changed'
 }
 
 # What an action is, in the language of the interface; the action itself when unknown.

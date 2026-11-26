@@ -187,15 +187,30 @@ attributs, jeux de propriétés, droits étendus et écritures validées sont lu
 et les droits étendus de la forêt, comme Utilisateurs et ordinateurs Active Directory les nomme ;
 une entrée héritée indique le conteneur d'où elle vient.
 
+Les modifications sont celles des Paramètres de sécurité avancés : une entrée posée sur l'objet
+(celles qui refusent d'abord, le contrôleur de domaine recalculant celles dont ses descendants
+héritent), un autre propriétaire, l'héritage des autorisations de son conteneur désactivé ou
+réactivé. Chacune est d'abord soumise aux add-ons, puis écrite dans le journal d'audit (ID
+d'événement 1151-1154), l'entrée en SDDL.
+
 | Commande | Fait |
 |---|---|
 | [`Get-OADUCObjectSecurity`](commands/get-oaducobjectsecurity.md) `-Identity` `[-Directory] [-Server] [-Credential] [-UseSsl]` | les autorisations d'objets : leur propriétaire, s'ils héritent, leurs entrées (`Permissions`) : le compte, Autoriser ou Refuser, l'accès (Contrôle total, Lecture, Réinitialiser le mot de passe, Créer des objets Utilisateur...), ce à quoi elle s'applique, d'où vient une entrée héritée |
 | [`Get-OADUCObjectPermission`](commands/get-oaducobjectpermission.md) `-Identity [-Principal] [-Explicit]` `[-Directory] [-Server] [-Credential] [-UseSsl]` | les entrées des autorisations d'objets : celles de certains comptes (`-Principal`, caractères génériques), celles posées sur l'objet lui-même (`-Explicit`) |
+| [`Add-OADUCObjectPermission`](commands/add-oaducobjectpermission.md) `-Identity -Principal -Rights [-Type] [-ObjectType] [-AppliesTo] [-InheritedObjectType] [-PassThru]` `[-Directory] [-Server] [-Credential] [-UseSsl]` `[-WhatIf] [-Confirm]` | une entrée posée sur des objets : un compte autorisé ou refusé des droits, pour une classe, un attribut, un jeu de propriétés, un droit étendu ou une écriture validée, sur l'objet, ses descendants ou ceux d'une classe |
+| [`Remove-OADUCObjectPermission`](commands/remove-oaducobjectpermission.md) `-InputObject` ou `-Identity -Principal [-Rights] [-Type] [-ObjectType] [-AppliesTo] [-InheritedObjectType]` `[-Directory] [-Server] [-Credential] [-UseSsl]` `[-WhatIf] [-Confirm]` | des entrées posées sur des objets supprimées : celles passées par `Get-OADUCObjectPermission`, ou celles d'un compte qui correspondent ; jamais une entrée héritée |
+| [`Set-OADUCObjectOwner`](commands/set-oaducobjectowner.md) `-Identity -Owner [-PassThru]` `[-Directory] [-Server] [-Credential] [-UseSsl]` `[-WhatIf] [-Confirm]` | un autre propriétaire pour des objets |
+| [`Disable-OADUCObjectInheritance`](commands/disable-oaducobjectinheritance.md) `-Identity [-KeepInherited]` `[-Directory] [-Server] [-Credential] [-UseSsl]` `[-WhatIf] [-Confirm]` | les autorisations de leur conteneur ne s'appliquent plus à des objets : celles dont ils héritent gardées comme les leurs (`-KeepInherited`) ou supprimées |
+| [`Enable-OADUCObjectInheritance`](commands/enable-oaducobjectinheritance.md) `-Identity` `[-Directory] [-Server] [-Credential] [-UseSsl]` `[-WhatIf] [-Confirm]` | les autorisations de leur conteneur s'appliquent de nouveau à des objets |
 
 ```powershell
 (Get-OADUCObjectSecurity -Directory $Directory -Identity 'OU=Users,OU=Paris,OU=Sites,DC=corp,DC=contoso,DC=com').Permissions |
     Format-Table Type, Principal, Access, AppliesTo, InheritedFrom
 Get-OADUCObjectPermission -Directory $Directory -Identity amartin -Principal 'GG-Paris-Helpdesk'
+Add-OADUCObjectPermission -Directory $Directory -Identity 'OU=Users,OU=Lyon,OU=Sites,DC=corp,DC=contoso,DC=com' -Principal 'GG-Paris-Helpdesk' `
+    -Rights ControlAccess -ObjectType 'Reset Password' -AppliesTo Descendants -InheritedObjectType user
+Get-OADUCObjectPermission -Directory $Directory -Identity 'OU=Users,OU=Lyon,OU=Sites,DC=corp,DC=contoso,DC=com' -Principal 'GG-Paris-Helpdesk' -Explicit |
+    Remove-OADUCObjectPermission -Directory $Directory -WhatIf
 ```
 
 ## La configuration

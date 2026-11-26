@@ -56,6 +56,7 @@ depuis la console ou ses commandes :
 | `AddGroupMember`, `RemoveGroupMember` | Membres ajoutés à un groupe, Membres retirés d'un groupe | Ajouter à un groupe, Membres, Membre de ; `Add-OADUCGroupMember`, `Remove-OADUCGroupMember` |
 | `NewPasswordPolicy`, `SetPasswordPolicy`, `RemovePasswordPolicy` | Stratégie de mot de passe créée, Stratégie de mot de passe modifiée, Stratégie de mot de passe supprimée | les stratégies de mot de passe affinées (PSO) : `New-`, `Set-`, `Remove-OADUCFineGrainedPasswordPolicy`, `Add-`, `Remove-OADUCFineGrainedPasswordPolicySubject` ; ce qui a changé, les sujets ajoutés et retirés |
 | `ReadLapsPassword`, `SetLapsPasswordExpiration` | Mot de passe LAPS lu, Expiration du mot de passe LAPS modifiée | `Get-OADUCLapsPassword` (une lecture qui donne un mot de passe, jamais le mot de passe), `Set-OADUCLapsPasswordExpiration` |
+| `AddPermission`, `RemovePermission`, `SetOwner`, `SetInheritance` | Autorisation ajoutée, Autorisation supprimée, Propriétaire modifié, Héritage des autorisations modifié | `Add-OADUCObjectPermission`, `Remove-OADUCObjectPermission` (le compte et l'entrée en SDDL), `Set-OADUCObjectOwner` (le propriétaire avant et après), `Disable-OADUCObjectInheritance`, `Enable-OADUCObjectInheritance` |
 
 ## Où est le journal { #ou-est-le-journal }
 
@@ -358,6 +359,10 @@ OADUC audit: InitializeAuditShare by HARDENBOX\Administrator from ADMIN01 on har
 | 1132 | RemoveGroupMember |
 | 1141 | ReadLapsPassword |
 | 1142 | SetLapsPasswordExpiration |
+| 1151 | AddPermission |
+| 1152 | RemovePermission |
+| 1153 | SetOwner |
+| 1154 | SetInheritance |
 | 2000, 3000 | un avertissement, une erreur |
 
 ```powershell

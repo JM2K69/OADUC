@@ -56,6 +56,7 @@ from the console or its commands:
 | `AddGroupMember`, `RemoveGroupMember` | Members added to a group, Members removed from a group | Add to a group, Members, Member Of; `Add-OADUCGroupMember`, `Remove-OADUCGroupMember` |
 | `NewPasswordPolicy`, `SetPasswordPolicy`, `RemovePasswordPolicy` | Password policy created, Password policy changed, Password policy deleted | the fine-grained password policies (PSO): `New-`, `Set-`, `Remove-OADUCFineGrainedPasswordPolicy`, `Add-`, `Remove-OADUCFineGrainedPasswordPolicySubject`; what changed, the subjects added and removed |
 | `ReadLapsPassword`, `SetLapsPasswordExpiration` | LAPS password read, LAPS password expiration changed | `Get-OADUCLapsPassword` (a read that gives a password, never the password), `Set-OADUCLapsPasswordExpiration` |
+| `AddPermission`, `RemovePermission`, `SetOwner`, `SetInheritance` | Permission added, Permission removed, Owner changed, Inheritance of the permissions changed | `Add-OADUCObjectPermission`, `Remove-OADUCObjectPermission` (the account and the entry in SDDL), `Set-OADUCObjectOwner` (the owner before and after), `Disable-OADUCObjectInheritance`, `Enable-OADUCObjectInheritance` |
 
 ## Where the log is { #where-the-log-is }
 
@@ -350,6 +351,10 @@ OADUC audit: InitializeAuditShare by HARDENBOX\Administrator from ADMIN01 on har
 | 1132 | RemoveGroupMember |
 | 1141 | ReadLapsPassword |
 | 1142 | SetLapsPasswordExpiration |
+| 1151 | AddPermission |
+| 1152 | RemovePermission |
+| 1153 | SetOwner |
+| 1154 | SetInheritance |
 | 2000, 3000 | a warning, an error |
 
 ```powershell

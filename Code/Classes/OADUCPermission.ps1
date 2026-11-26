@@ -8,6 +8,8 @@
 #>
 
 class OADUCPermission {
+    # The object or container it is an entry of
+    [string]$DistinguishedName
     # The account: DOMAIN\name, NT AUTHORITY\SYSTEM, Everyone...; its SID when it is not found
     [string]$Principal
     [string]$Sid

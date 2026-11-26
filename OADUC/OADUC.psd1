@@ -70,7 +70,9 @@ PowerShellVersion = '7.4'
 
 # Functions to export from this module, for best performance, do not use wildcards and do not delete the entry, use an empty array if there are no functions to export.
 FunctionsToExport = 'Add-OADUCFineGrainedPasswordPolicySubject', 'Add-OADUCGroupMember', 
-               'Disable-OADUCAccount', 'Enable-OADUCAccount', 'Find-OADUCObject', 
+               'Add-OADUCObjectPermission', 'Disable-OADUCAccount', 
+               'Disable-OADUCObjectInheritance', 'Enable-OADUCAccount', 
+               'Enable-OADUCObjectInheritance', 'Find-OADUCObject', 
                'Get-OADUCAddOnConfiguration', 'Get-OADUCAuditLog', 
                'Get-OADUCConfiguration', 'Get-OADUCDefaultPasswordPolicy', 
                'Get-OADUCDirectory', 'Get-OADUCFineGrainedPasswordPolicy', 
@@ -85,13 +87,14 @@ FunctionsToExport = 'Add-OADUCFineGrainedPasswordPolicySubject', 'Add-OADUCGroup
                'New-OADUCUser', 'Register-OADUCAddOn', 'Register-OADUCEventSource', 
                'Remove-OADUCFineGrainedPasswordPolicy', 
                'Remove-OADUCFineGrainedPasswordPolicySubject', 
-               'Remove-OADUCGroupMember', 'Remove-OADUCObject', 'Rename-OADUCObject', 
+               'Remove-OADUCGroupMember', 'Remove-OADUCObject', 
+               'Remove-OADUCObjectPermission', 'Rename-OADUCObject', 
                'Save-OADUCAddOnConfiguration', 'Set-OADUCAccountPassword', 
                'Set-OADUCFineGrainedPasswordPolicy', 
                'Set-OADUCLapsPasswordExpiration', 'Set-OADUCObject', 
-               'Show-OADUCAuditLog', 'Show-OADUCPasswordSettings', 
-               'Show-OADUCUsersAndComputers', 'Start-OADUC', 'Test-OADUCUpdate', 
-               'Unlock-OADUCAccount'
+               'Set-OADUCObjectOwner', 'Show-OADUCAuditLog', 
+               'Show-OADUCPasswordSettings', 'Show-OADUCUsersAndComputers', 
+               'Start-OADUC', 'Test-OADUCUpdate', 'Unlock-OADUCAccount'
 
 # Cmdlets to export from this module, for best performance, do not use wildcards and do not delete the entry, use an empty array if there are no cmdlets to export.
 CmdletsToExport = @()

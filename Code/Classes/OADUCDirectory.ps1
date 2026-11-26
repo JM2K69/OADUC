@@ -331,6 +331,40 @@ class OADUCDirectory {
         return $this.LoadSidNames([string[]]@($Sid | Where-Object { $_ }))
     }
 
+    # Adds entries to the permissions of an object or a container, as Advanced Security Settings of
+    # Active Directory Users and Computers: set on it (not inherited), the denied ones first; an
+    # entry it already has is left. The number added.
+    [int] AddPermission([object]$Item, [OADUCAce[]]$Ace) {
+        if (-not @($Ace).Count) { return 0 }
+        $this.AssertWritable()
+        return $this.SavePermission($Item, [OADUCAce[]]@($Ace), 'Add')
+    }
+
+    # Removes entries set on an object or a container; an inherited one is removed from the
+    # container it comes from, or by disabling the inheritance. The number removed.
+    [int] RemovePermission([object]$Item, [OADUCAce[]]$Ace) {
+        if (-not @($Ace).Count) { return 0 }
+        $this.AssertWritable()
+        return $this.SavePermission($Item, [OADUCAce[]]@($Ace), 'Remove')
+    }
+
+    # Gives an object or a container another owner (a SID): the account that may always change
+    # its permissions.
+    [void] SetOwner([object]$Item, [string]$Sid) {
+        if ([string]::IsNullOrWhiteSpace($Sid)) { throw 'The owner is required.' }
+        $this.AssertWritable()
+        $this.SaveOwner($Item, $Sid)
+    }
+
+    # Enables the inheritance of the permissions of its container on an object, or disables it: its
+    # inherited entries then kept as its own ($KeepInherited, "Convert inherited permissions into
+    # explicit permissions"), or removed.
+    [void] SetInheritance([object]$Item, [bool]$Enabled, [bool]$KeepInherited) {
+        if ($Item -is [OADUCContainer] -and $Item.Kind -eq [OADUCContainerKind]::Domain) { throw 'The domain inherits no permissions.' }
+        $this.AssertWritable()
+        $this.SaveInheritance($Item, $Enabled, $KeepInherited)
+    }
+
     # The LAPS password of a computer (Windows LAPS, encrypted or not, else legacy LAPS): an error
     # when it has none the account may read. A read that gives a password goes to the audit log.
     [OADUCLapsPassword] ReadLapsPassword([OADUCObject]$Computer) {
@@ -782,6 +816,13 @@ class OADUCDirectory {
         return Get-OADUCMemorySecurityDescriptor -Directory $this -DistinguishedName $DistinguishedName
     }
     hidden [hashtable] LoadSidNames([string[]]$Sid) { return Resolve-OADUCMemorySidName -Directory $this -Sid $Sid }
+    hidden [int] SavePermission([object]$Item, [OADUCAce[]]$Ace, [string]$Change) {
+        return Set-OADUCMemoryPermission -Directory $this -Item $Item -Ace $Ace -Change $Change
+    }
+    hidden [void] SaveOwner([object]$Item, [string]$Sid) { (Get-OADUCMemorySecurity -Directory $this -Item $Item).Owner = $Sid }
+    hidden [void] SaveInheritance([object]$Item, [bool]$Enabled, [bool]$KeepInherited) {
+        Set-OADUCMemoryInheritance -Directory $this -Item $Item -Enabled $Enabled -KeepInherited $KeepInherited
+    }
     hidden [OADUCLapsPassword] LoadLapsPassword([OADUCComputer]$Computer) {
         return Read-OADUCMemoryLapsPassword -Directory $this -Computer $Computer
     }
@@ -943,6 +984,13 @@ class OADUCLdapDirectory : OADUCDirectory {
         return Read-OADUCLdapSecurityDescriptor -Directory $this -DistinguishedName $DistinguishedName
     }
     hidden [hashtable] LoadSidNames([string[]]$Sid) { return Resolve-OADUCLdapSidName -Directory $this -Sid $Sid }
+    hidden [int] SavePermission([object]$Item, [OADUCAce[]]$Ace, [string]$Change) {
+        return Set-OADUCLdapPermission -Directory $this -Item $Item -Ace $Ace -Change $Change
+    }
+    hidden [void] SaveOwner([object]$Item, [string]$Sid) { Set-OADUCLdapOwner -Directory $this -Item $Item -Sid $Sid }
+    hidden [void] SaveInheritance([object]$Item, [bool]$Enabled, [bool]$KeepInherited) {
+        Set-OADUCLdapInheritance -Directory $this -Item $Item -Enabled $Enabled -KeepInherited $KeepInherited
+    }
     hidden [OADUCLapsPassword] LoadLapsPassword([OADUCComputer]$Computer) {
         return Read-OADUCLdapLapsPassword -Directory $this -Computer $Computer
     }

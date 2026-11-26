@@ -581,6 +581,7 @@ function ConvertTo-OADUCObjectSecurity {
             $ace = $descriptor.Dacl[$i]
             if (-not $ace.IsKnown()) { continue }
             $permission = [OADUCPermission]::new()
+            $permission.DistinguishedName = $DistinguishedName
             $permission.Sid = $ace.Sid
             $permission.Principal = if ($principals.ContainsKey($ace.Sid)) { $principals[$ace.Sid] } else { $ace.Sid }
             $permission.Type = if ($ace.IsDeny()) { 'Deny' } else { 'Allow' }
