@@ -19,6 +19,9 @@
 # generic Full control and Write.
 $script:OADUCManageMask = [long]0x500D016B
 $script:OADUCChangePasswordGuid = [guid]'ab721a53-1e2f-11d0-9819-00aa0040529b'
+# The links of the Group Policy (gPLink, gPOptions): a domain, an organizational unit or a site has
+# them, not an object; their delegation (Manage Group Policy links) changes no object below.
+$script:OADUCContainerOnlyAttribute = @([guid]'f30e3bbe-9ff0-11d1-b603-0000f80367c1', [guid]'f30e3bbf-9ff0-11d1-b603-0000f80367c1')
 
 # The account (its SIDs) manages the object or the container of this security descriptor ($Class:
 # the GUID of its class; $Self: the object is the account itself, its entries for SELF count).
@@ -47,10 +50,36 @@ function Test-OADUCManagedDescriptor {
         # A container: managed by an entry for it or for the objects below it.
         if ($Container) { return $true }
         if ($ace.Flags -band [OADUCAce]::InheritOnly) { continue }
+        if ($script:OADUCContainerOnlyAttribute -contains $ace.ObjectType) { continue }
         if ($ace.InheritedObjectType -ne [guid]::Empty -and $ace.InheritedObjectType -ne $Class) { continue }
         return $true
     }
     $false
+}
+
+# The SIDs of the account a directory is read with (its own first, then its groups, as tokenGroups
+# gives them), for what it manages; left unset when they cannot be read (nothing greyed: the domain
+# controller decides).
+function Set-OADUCDirectoryManager {
+    [CmdletBinding()]
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'The properties of a directory in memory.')]
+    param(
+        [Parameter(Mandatory)] [OADUCDirectory]$Directory,
+        [Parameter(Mandatory)] $Connection,
+        [Parameter(Mandatory)] [string]$DomainDistinguishedName,
+        [Parameter(Mandatory)] [string]$Account
+    )
+
+    try {
+        # One list: the function gives its SIDs as one object.
+        [string[]]$sids = Get-OADUCAccountGroupSid -Connection $Connection -DomainDistinguishedName $DomainDistinguishedName -Account $Account
+    } catch {
+        Write-Verbose "The groups of $Account are not read: $($_.Exception.GetBaseException().Message)"
+        return
+    }
+    if (-not $sids.Count) { return }
+    $Directory.AccountSid = $sids[0]
+    $Directory.ManagerSids = $sids
 }
 
 # The SIDs an account of a directory in memory has in its token: its own, those of its groups (and

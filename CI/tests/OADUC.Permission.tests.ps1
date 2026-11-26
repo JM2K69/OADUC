@@ -525,6 +525,24 @@ InModuleScope -ModuleName OADUC {
             $Self.Dacl.Add((New-TestAce 5 0 0x30 'S-1-5-10' '77b5b886-944a-11d1-aebd-0000f80367c1'))
             Test-OADUCManagedDescriptor -Descriptor $Self -Sid @("$DomainSid-1105") -Self | Should -BeTrue -Because 'SELF is the account on its own object'
             Test-OADUCManagedDescriptor -Descriptor $Self -Sid @("$DomainSid-1105") | Should -BeFalse -Because 'not on another one'
+            $Links = [OADUCSecurityDescriptor]::new()
+            $Links.Dacl = [System.Collections.Generic.List[OADUCAce]]::new()
+            $Links.Dacl.Add((New-TestAce 5 0x12 0x30 $Helpdesk 'f30e3bbe-9ff0-11d1-b603-0000f80367c1'))
+            Test-OADUCManagedDescriptor -Descriptor $Links -Sid @($Helpdesk) -Container $true | Should -BeTrue -Because 'a unit has its links'
+            Test-OADUCManagedDescriptor -Descriptor $Links -Sid @($Helpdesk) -Class $UserClass | Should -BeFalse -Because 'an object has none: Manage Group Policy links changes no object'
+        }
+
+        It 'Keeps the SIDs of the account a domain is read with, one by one' {
+            $Ldap = [OADUCLdapDirectory]::new('corp.contoso.com', $Domain, 'dc1.corp.contoso.com', 'Active Directory')
+            Mock Get-OADUCAccountGroupSid { , [string[]]@("$script:TestDomainSid-1105", "$script:TestDomainSid-1313", 'S-1-5-32-545') }
+            $script:TestDomainSid = $DomainSid
+            Set-OADUCDirectoryManager -Directory $Ldap -Connection ([pscustomobject]@{}) -DomainDistinguishedName $Domain -Account 'CORP\tiers1'
+            @($Ldap.ManagerSids) | Should -Be @("$DomainSid-1105", "$DomainSid-1313", 'S-1-5-32-545') -Because 'not one text of them'
+            $Ldap.AccountSid | Should -Be "$DomainSid-1105"
+            Mock Get-OADUCAccountGroupSid { throw 'no access' }
+            $Other = [OADUCLdapDirectory]::new('corp.contoso.com', $Domain, 'dc1.corp.contoso.com', 'Active Directory')
+            Set-OADUCDirectoryManager -Directory $Other -Connection ([pscustomobject]@{}) -DomainDistinguishedName $Domain -Account 'CORP\tiers1'
+            $Other.ManagerSids | Should -BeNullOrEmpty -Because 'nothing greyed when the groups cannot be read'
         }
 
         It 'Gives an account of a directory in memory its SIDs: its own, its groups and theirs, its primary group' {

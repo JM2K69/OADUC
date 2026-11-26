@@ -95,12 +95,7 @@ function Get-OADUCDirectory {
             # What another account manages is read from its SIDs (its own, its groups); an
             # administrator manages everything.
             if (-not $directory.IsDomainAdministrator -and $account -and $account -ne 'Anonymous') {
-                try {
-                    $sids = @(Get-OADUCAccountGroupSid -Connection $connection -DomainDistinguishedName $domainDN -Account $account)
-                    if ($sids.Count) { $directory.AccountSid = $sids[0]; $directory.ManagerSids = [string[]]$sids }
-                } catch {
-                    Write-Verbose "The groups of $account are not read: $($_.Exception.GetBaseException().Message)"
-                }
+                Set-OADUCDirectoryManager -Directory $directory -Connection $connection -DomainDistinguishedName $domainDN -Account $account
             }
             # The NetBIOS name of the domain (CORP): not a reason to fail the reading.
             $configuration = Get-OADUCLdapValue $rootDse 'configurationNamingContext'
