@@ -46,6 +46,22 @@ precedence (required), id, the settings of passwordPolicy,
 description, protectedFromAccidentalDeletion, appliesTo (account
 names or distinguished names of users and groups) } ]
 lapsSchema           the LAPS the schema has: [ Windows, Legacy ]; none by default
+owner, permissions, inheritanceDisabled
+the permissions of the domain (at the top), of a container, an
+organizational unit or an object (in its entry): its owner (an
+account; Domain Admins by default), whether it does not inherit
+those of its container, and its own entries: [ { principal (an
+account name, DOMAIN\name, a well-known name or a SID), type
+(Allow, the default, or Deny), rights (GenericAll, GenericRead,
+GenericWrite, CreateChild, DeleteChild, ListChildren, Self,
+ReadProperty, WriteProperty, DeleteTree, ListObject,
+ControlAccess, Delete, ReadControl, WriteDacl, WriteOwner),
+objectType (a class, attribute, property set, extended right or
+validated write: its name or GUID), appliesTo (This, the
+default, ThisAndDescendants, Descendants, Children,
+ThisAndChildren), inheritedObjectType (the class of the
+descendants it applies to) } ]; the entries of the containers
+above are inherited as a domain controller does
 
 A sample is shipped with the module: Samples/Directory.sample.json.
 

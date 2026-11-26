@@ -132,7 +132,7 @@ InModuleScope -ModuleName OADUC {
             $Directory = Import-OADUCDirectory -Path $SamplePath
             @(Get-OADUCObject -Directory $Directory -Container 'CN=Users,DC=corp,DC=contoso,DC=com' -Type Group).Name | Should -Be @('Domain Admins', 'Domain Computers', 'Domain Users', 'Enterprise Admins')
             $All = @($Directory.GetContainers() | Get-OADUCObject -Directory $Directory)
-            $All.Count | Should -Be 23
+            $All.Count | Should -Be 24
             @($All | Where-Object { $_ -is [OADUCComputer] -and $_.IsDomainController }).Name | Should -Be @('DC01', 'DC02')
             @($Directory.GetContainers() | Get-OADUCObject -Directory $Directory -Type Contact, Other).Name | Should -Be @('Paul Lambert (supplier)')
 
@@ -189,9 +189,9 @@ InModuleScope -ModuleName OADUC {
             $Paris = $Directory.FindContainer('OU=Paris,OU=Sites,DC=corp,DC=contoso,DC=com')
             $Groups = $Directory.GetObjects('OU=Groups,OU=Paris,OU=Sites,DC=corp,DC=contoso,DC=com', $false)
             $Rows = @(New-OADUCObjectRow -Container @($Paris.Children) -Object $Groups)
-            @($Rows.Name) | Should -Be @('Groups', 'Users', 'Workstations', 'GL-Paris-Share-RW', 'Paris - All')
-            @($Rows.IsContainer) | Should -Be @($true, $true, $true, $false, $false)
-            @($Rows.Type) | Should -Be @('Organizational unit', 'Organizational unit', 'Organizational unit', 'Security Group - Domain Local', 'Distribution Group - Universal')
+            @($Rows.Name) | Should -Be @('Groups', 'Users', 'Workstations', 'GG-Paris-Helpdesk', 'GL-Paris-Share-RW', 'Paris - All')
+            @($Rows.IsContainer) | Should -Be @($true, $true, $true, $false, $false, $false)
+            @($Rows.Type) | Should -Be @('Organizational unit', 'Organizational unit', 'Organizational unit', 'Security Group - Global', 'Security Group - Domain Local', 'Distribution Group - Universal')
             $Rows[3].Item | Should -BeOfType ([OADUCGroup])
             $System = $Directory.FindContainer('CN=System,DC=corp,DC=contoso,DC=com')
             @(New-OADUCObjectRow -Container @($System)) | Should -BeNullOrEmpty -Because 'kept for the advanced view'
@@ -226,7 +226,7 @@ InModuleScope -ModuleName OADUC {
             @(Find-OADUCObject -Directory $Directory -SearchBase 'OU=Sites,DC=corp,DC=contoso,DC=com' -Name 'martin').Name | Should -Be @('Alice Martin') -Because 'Tier 0 is not below Sites'
             @(Find-OADUCObject -Directory $Directory -SearchBase 'OU=Sites,DC=corp,DC=contoso,DC=com' -Type Computer).Name | Should -Be @('PAR-WS-001', 'PAR-WS-002')
             @(Find-OADUCObject -Directory $Directory -Type Contact).Name | Should -Be @('Paul Lambert (supplier)')
-            @(Find-OADUCObject -Directory $Directory -First 0).Count | Should -Be 23
+            @(Find-OADUCObject -Directory $Directory -First 0).Count | Should -Be 24
         }
 
         It 'Gives the first objects found only, and says so' {

@@ -27,6 +27,9 @@ class OADUCContainer {
     [bool]$IsAdvanced
     # In memory: protected from accidental deletion (a domain controller reads it in the DACL)
     hidden [bool]$IsProtected
+    # In memory: its permissions (Owner, InheritanceDisabled, Permissions as described, Aces once
+    # read); a domain controller keeps them in its security descriptor
+    hidden [hashtable]$MemorySecurity
     # The classes of objects the account may create in it (allowedChildClassesEffective); in
     # memory, every class.
     [string[]]$CreatableClasses = @('*')
@@ -63,6 +66,9 @@ class OADUCObject {
     [bool]$IsAdvanced
     # In memory: protected from accidental deletion (a domain controller reads it in the DACL)
     hidden [bool]$IsProtected
+    # In memory: its permissions (Owner, InheritanceDisabled, Permissions as described, Aces once
+    # read); a domain controller keeps them in its security descriptor
+    hidden [hashtable]$MemorySecurity
 
     # The container the object is in.
     [string] GetParentDistinguishedName() {
@@ -302,6 +308,27 @@ class OADUCDirectory {
     [string[]] GetLapsSchema() {
         if ($null -eq $this.LapsSchema) { $this.LapsSchema = [string[]]@($this.LoadLapsSchema()) }
         return $this.LapsSchema
+    }
+
+    # The names of the GUIDs of the schema and of the extended rights of the forest, as the
+    # permissions name them (classes, attributes, property sets, extended rights, validated
+    # writes), read once.
+    hidden [hashtable]$SchemaGuids
+    [hashtable] GetSchemaGuids() {
+        if ($null -eq $this.SchemaGuids) { $this.SchemaGuids = $this.LoadSchemaGuids() }
+        return $this.SchemaGuids
+    }
+
+    # The security descriptor of an object or a container: its owner, its group and its DACL.
+    [OADUCSecurityDescriptor] ReadSecurityDescriptor([string]$DistinguishedName) {
+        if ([string]::IsNullOrWhiteSpace($DistinguishedName)) { throw 'The object is required.' }
+        return $this.LoadSecurityDescriptor($DistinguishedName)
+    }
+
+    # The names of SIDs as an ACL shows them (CORP\name, NT AUTHORITY\SYSTEM, Everyone), by SID; a
+    # SID found nowhere keeps its text.
+    [hashtable] ResolveSidNames([string[]]$Sid) {
+        return $this.LoadSidNames([string[]]@($Sid | Where-Object { $_ }))
     }
 
     # The LAPS password of a computer (Windows LAPS, encrypted or not, else legacy LAPS): an error
@@ -750,6 +777,11 @@ class OADUCDirectory {
     }
     hidden [bool] LoadProtection([object]$Item) { return [bool]$Item.IsProtected }
     hidden [string[]] LoadLapsSchema() { return [string[]]@() }
+    hidden [hashtable] LoadSchemaGuids() { return Get-OADUCBuiltInSchemaGuid }
+    hidden [OADUCSecurityDescriptor] LoadSecurityDescriptor([string]$DistinguishedName) {
+        return Get-OADUCMemorySecurityDescriptor -Directory $this -DistinguishedName $DistinguishedName
+    }
+    hidden [hashtable] LoadSidNames([string[]]$Sid) { return Resolve-OADUCMemorySidName -Directory $this -Sid $Sid }
     hidden [OADUCLapsPassword] LoadLapsPassword([OADUCComputer]$Computer) {
         return Read-OADUCMemoryLapsPassword -Directory $this -Computer $Computer
     }
@@ -906,6 +938,11 @@ class OADUCLdapDirectory : OADUCDirectory {
     hidden [string[]] LoadLapsSchema() {
         return [string[]]@(Read-OADUCLdapLapsSchema -Directory $this)
     }
+    hidden [hashtable] LoadSchemaGuids() { return Read-OADUCLdapSchemaGuid -Directory $this }
+    hidden [OADUCSecurityDescriptor] LoadSecurityDescriptor([string]$DistinguishedName) {
+        return Read-OADUCLdapSecurityDescriptor -Directory $this -DistinguishedName $DistinguishedName
+    }
+    hidden [hashtable] LoadSidNames([string[]]$Sid) { return Resolve-OADUCLdapSidName -Directory $this -Sid $Sid }
     hidden [OADUCLapsPassword] LoadLapsPassword([OADUCComputer]$Computer) {
         return Read-OADUCLdapLapsPassword -Directory $this -Computer $Computer
     }

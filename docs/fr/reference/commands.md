@@ -178,6 +178,26 @@ Get-OADUCLapsPassword -Directory $Directory -Identity PAR-WS-001 -AsPlainText
 Set-OADUCLapsPasswordExpiration -Directory $Directory -Identity PAR-WS-001
 ```
 
+## Les autorisations
+
+Qui peut faire quoi sur un objet, comme l'onglet Sécurité d'Utilisateurs et ordinateurs Active
+Directory le montre (Paramètres de sécurité avancés) : son propriétaire, s'il hérite des
+autorisations de son conteneur, et chaque entrée de sa DACL en mots. Les noms des classes,
+attributs, jeux de propriétés, droits étendus et écritures validées sont lus une fois dans le schéma
+et les droits étendus de la forêt, comme Utilisateurs et ordinateurs Active Directory les nomme ;
+une entrée héritée indique le conteneur d'où elle vient.
+
+| Commande | Fait |
+|---|---|
+| [`Get-OADUCObjectSecurity`](commands/get-oaducobjectsecurity.md) `-Identity` `[-Directory] [-Server] [-Credential] [-UseSsl]` | les autorisations d'objets : leur propriétaire, s'ils héritent, leurs entrées (`Permissions`) : le compte, Autoriser ou Refuser, l'accès (Contrôle total, Lecture, Réinitialiser le mot de passe, Créer des objets Utilisateur...), ce à quoi elle s'applique, d'où vient une entrée héritée |
+| [`Get-OADUCObjectPermission`](commands/get-oaducobjectpermission.md) `-Identity [-Principal] [-Explicit]` `[-Directory] [-Server] [-Credential] [-UseSsl]` | les entrées des autorisations d'objets : celles de certains comptes (`-Principal`, caractères génériques), celles posées sur l'objet lui-même (`-Explicit`) |
+
+```powershell
+(Get-OADUCObjectSecurity -Directory $Directory -Identity 'OU=Users,OU=Paris,OU=Sites,DC=corp,DC=contoso,DC=com').Permissions |
+    Format-Table Type, Principal, Access, AppliesTo, InheritedFrom
+Get-OADUCObjectPermission -Directory $Directory -Identity amartin -Principal 'GG-Paris-Helpdesk'
+```
+
 ## La configuration
 
 | Commande | Fait |

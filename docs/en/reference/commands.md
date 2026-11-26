@@ -174,6 +174,26 @@ Get-OADUCLapsPassword -Directory $Directory -Identity PAR-WS-001 -AsPlainText
 Set-OADUCLapsPasswordExpiration -Directory $Directory -Identity PAR-WS-001
 ```
 
+## The permissions
+
+Who may do what on an object, as the Security tab of Active Directory Users and Computers shows it
+(Advanced Security Settings): its owner, whether it inherits the permissions of its container, and
+each entry of its DACL in words. The names of the classes, attributes, property sets, extended
+rights and validated writes are read once from the schema and the extended rights of the forest,
+as Active Directory Users and Computers names them; an inherited entry says the container it comes
+from.
+
+| Command | Does |
+|---|---|
+| [`Get-OADUCObjectSecurity`](commands/get-oaducobjectsecurity.md) `-Identity` `[-Directory] [-Server] [-Credential] [-UseSsl]` | the permissions of objects: their owner, whether they inherit, their entries (`Permissions`): the account, Allow or Deny, the access (Full control, Read, Reset Password, Create User objects...), what it applies to, where an inherited one comes from |
+| [`Get-OADUCObjectPermission`](commands/get-oaducobjectpermission.md) `-Identity [-Principal] [-Explicit]` `[-Directory] [-Server] [-Credential] [-UseSsl]` | the entries of the permissions of objects: those of some accounts (`-Principal`, wildcards), those set on the object itself (`-Explicit`) |
+
+```powershell
+(Get-OADUCObjectSecurity -Directory $Directory -Identity 'OU=Users,OU=Paris,OU=Sites,DC=corp,DC=contoso,DC=com').Permissions |
+    Format-Table Type, Principal, Access, AppliesTo, InheritedFrom
+Get-OADUCObjectPermission -Directory $Directory -Identity amartin -Principal 'GG-Paris-Helpdesk'
+```
+
 ## The configuration
 
 | Command | Does |

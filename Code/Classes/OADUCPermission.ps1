@@ -1,0 +1,47 @@
+<#
+    The permissions of an object of the directory, as the Security tab of Active Directory Users and
+    Computers shows them (Advanced Security Settings): for each access control entry of its DACL,
+    the account it is for, allowed or denied, the access in words (Full control, Read, Reset
+    Password, Create User objects...), what it applies to, and where an inherited one comes from.
+    Built from its security descriptor (OADUCSecurityDescriptor) by ConvertTo-OADUCObjectSecurity;
+    the words are those of the language of the interface.
+#>
+
+class OADUCPermission {
+    # The account: DOMAIN\name, NT AUTHORITY\SYSTEM, Everyone...; its SID when it is not found
+    [string]$Principal
+    [string]$Sid
+    # Allow, Deny
+    [string]$Type
+    # The access, in the words of Active Directory Users and Computers
+    [string]$Access
+    # What it applies to: This object only, This object and all descendant objects, Descendant
+    # User objects...
+    [string]$AppliesTo
+    [bool]$IsInherited
+    # The DN of the container it is inherited from; '' when it is not inherited, or not found
+    [string]$InheritedFrom
+    # The rights ([MS-ADTS] 5.1.3.2); for an object ACE, the name of the property, property set,
+    # extended right, validated write or class it is for, and of the class of the objects it
+    # applies to
+    [uint32]$Mask
+    [string]$ObjectType
+    [string]$InheritedObjectType
+    hidden [OADUCAce]$Ace
+
+    [string] ToString() { return "$($this.Type) $($this.Principal): $($this.Access)" }
+}
+
+class OADUCObjectSecurity {
+    [string]$Name
+    [string]$DistinguishedName
+    # Its owner: the account that may always change its permissions
+    [string]$Owner
+    [string]$OwnerSid
+    # The permissions of its container apply to it (inheritance not disabled: SE_DACL_PROTECTED)
+    [bool]$InheritanceEnabled
+    [OADUCPermission[]]$Permissions = @()
+    hidden [OADUCSecurityDescriptor]$Descriptor
+
+    [string] ToString() { return $this.Name }
+}

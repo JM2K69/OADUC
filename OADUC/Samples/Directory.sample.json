@@ -9,6 +9,19 @@
         "lockoutThreshold": 10, "lockoutDurationMinutes": 30, "lockoutObservationWindowMinutes": 30
     },
     "lapsSchema": [ "Windows", "Legacy" ],
+    "owner": "Domain Admins",
+    "permissions": [
+        { "principal": "NT AUTHORITY\\SYSTEM", "rights": [ "GenericAll" ] },
+        { "principal": "Domain Admins", "rights": [ "GenericAll" ] },
+        { "principal": "Enterprise Admins", "rights": [ "GenericAll" ], "appliesTo": "ThisAndDescendants" },
+        { "principal": "BUILTIN\\Administrators", "rights": [ "GenericRead", "GenericWrite", "CreateChild", "ControlAccess", "Delete", "WriteDacl", "WriteOwner" ], "appliesTo": "ThisAndDescendants" },
+        { "principal": "NT AUTHORITY\\Authenticated Users", "rights": [ "GenericRead" ] },
+        { "principal": "NT AUTHORITY\\ENTERPRISE DOMAIN CONTROLLERS", "rights": [ "ControlAccess" ], "objectType": "Replicating Directory Changes" },
+        { "principal": "BUILTIN\\Pre-Windows 2000 Compatible Access", "rights": [ "ListChildren" ], "appliesTo": "ThisAndDescendants" },
+        { "principal": "BUILTIN\\Pre-Windows 2000 Compatible Access", "rights": [ "GenericRead" ], "appliesTo": "Descendants", "inheritedObjectType": "user" },
+        { "principal": "BUILTIN\\Pre-Windows 2000 Compatible Access", "rights": [ "GenericRead" ], "appliesTo": "Descendants", "inheritedObjectType": "group" },
+        { "principal": "NT AUTHORITY\\SELF", "rights": [ "ReadProperty", "WriteProperty" ], "objectType": "Personal Information", "appliesTo": "Descendants", "inheritedObjectType": "user" }
+    ],
     "passwordPolicies": [
         {
             "name": "PSO - Tier 0 Admins", "id": "6c1d8e2a-4f3b-4a5c-9d7e-0b1a2c3d4e01", "precedence": 10,
@@ -155,6 +168,13 @@
         {
             "name": "Tier 0",
             "description": "The administrators of the domain, their workstations and the accounts of the services of Tier 0",
+            "inheritanceDisabled": true,
+            "permissions": [
+                { "principal": "NT AUTHORITY\\SYSTEM", "rights": [ "GenericAll" ], "appliesTo": "ThisAndDescendants" },
+                { "principal": "Domain Admins", "rights": [ "GenericAll" ], "appliesTo": "ThisAndDescendants" },
+                { "principal": "Enterprise Admins", "rights": [ "GenericAll" ], "appliesTo": "ThisAndDescendants" },
+                { "principal": "NT AUTHORITY\\Authenticated Users", "rights": [ "GenericRead" ], "appliesTo": "ThisAndDescendants" }
+            ],
             "organizationalUnits": [
                 {
                     "name": "Admin Accounts",
@@ -238,6 +258,9 @@
                     "organizationalUnits": [
                         {
                             "name": "Workstations",
+                            "permissions": [
+                                { "principal": "GG-Paris-Helpdesk", "rights": [ "CreateChild", "DeleteChild" ], "objectType": "computer", "appliesTo": "ThisAndDescendants" }
+                            ],
                             "organizationalUnits": [
                                 {
                                     "name": "Laptops"
@@ -276,6 +299,11 @@
                         },
                         {
                             "name": "Users",
+                            "permissions": [
+                                { "principal": "GG-Paris-Helpdesk", "rights": [ "ControlAccess" ], "objectType": "Reset Password", "appliesTo": "Descendants", "inheritedObjectType": "user" },
+                                { "principal": "GG-Paris-Helpdesk", "rights": [ "ReadProperty", "WriteProperty" ], "objectType": "pwdLastSet", "appliesTo": "Descendants", "inheritedObjectType": "user" },
+                                { "principal": "GG-Paris-Helpdesk", "rights": [ "ReadProperty", "WriteProperty" ], "objectType": "lockoutTime", "appliesTo": "Descendants", "inheritedObjectType": "user" }
+                            ],
                             "objects": [
                                 {
                                     "class": "user",
@@ -338,6 +366,14 @@
                                     "rid": 1311,
                                     "scope": "DomainLocal",
                                     "description": "Read and write on the share of Paris"
+                                },
+                                {
+                                    "class": "group",
+                                    "name": "GG-Paris-Helpdesk",
+                                    "samAccountName": "GG-Paris-Helpdesk",
+                                    "rid": 1313,
+                                    "scope": "Global",
+                                    "description": "The helpdesk of Paris: passwords of the users, workstations"
                                 },
                                 {
                                     "class": "group",

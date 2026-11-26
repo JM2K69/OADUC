@@ -39,6 +39,22 @@ function Import-OADUCDirectory {
                                  description, protectedFromAccidentalDeletion, appliesTo (account
                                  names or distinguished names of users and groups) } ]
             lapsSchema           the LAPS the schema has: [ Windows, Legacy ]; none by default
+            owner, permissions, inheritanceDisabled
+                                 the permissions of the domain (at the top), of a container, an
+                                 organizational unit or an object (in its entry): its owner (an
+                                 account; Domain Admins by default), whether it does not inherit
+                                 those of its container, and its own entries: [ { principal (an
+                                 account name, DOMAIN\name, a well-known name or a SID), type
+                                 (Allow, the default, or Deny), rights (GenericAll, GenericRead,
+                                 GenericWrite, CreateChild, DeleteChild, ListChildren, Self,
+                                 ReadProperty, WriteProperty, DeleteTree, ListObject,
+                                 ControlAccess, Delete, ReadControl, WriteDacl, WriteOwner),
+                                 objectType (a class, attribute, property set, extended right or
+                                 validated write: its name or GUID), appliesTo (This, the
+                                 default, ThisAndDescendants, Descendants, Children,
+                                 ThisAndChildren), inheritedObjectType (the class of the
+                                 descendants it applies to) } ]; the entries of the containers
+                                 above are inherited as a domain controller does
 
         A sample is shipped with the module: Samples/Directory.sample.json.
     .PARAMETER Path
@@ -61,6 +77,7 @@ function Import-OADUCDirectory {
     $directory.Source = "JSON file $((Resolve-Path -LiteralPath $Path).Path), changes in memory"
     $directory.NetBiosName = "$($data.netBiosName)"
     $directory.Domain.Description = "$($data.description)"
+    $directory.Domain.MemorySecurity = ConvertFrom-OADUCMemorySecurityEntry -Entry $data
 
     # An object of a container, as Get-OADUCDirectory reads one: its GUID from its DN (the same at
     # each import), its SID from the SID of the domain and its rid.
@@ -92,6 +109,7 @@ function Import-OADUCDirectory {
                 $object.SamAccountName = if ($entry.samAccountName) { "$($entry.samAccountName)" } else { $entry.name }
             }
             $object.MemberOf = [string[]]@($entry.memberOf | Where-Object { $_ })
+            $object.MemorySecurity = ConvertFrom-OADUCMemorySecurityEntry -Entry $entry
             if ($object -is [OADUCUser]) {
                 foreach ($name in 'UserPrincipalName', 'DisplayName', 'GivenName', 'Surname', 'Mail') { $object.$name = "$($entry[$name.Substring(0, 1).ToLowerInvariant() + $name.Substring(1)])" }
                 # NORMAL_ACCOUNT, ACCOUNTDISABLE, DONT_EXPIRE_PASSWORD
@@ -146,6 +164,7 @@ function Import-OADUCDirectory {
         $container = $directory.AddContainer($directory.Domain, $entry.name, ('CN={0},{1}' -f [OADUCDirectory]::EscapeRdnValue($entry.name), $directory.Domain.DistinguishedName), $kind)
         $container.Description = "$($entry.description)"
         $container.IsAdvanced = [bool]$entry.advanced
+        $container.MemorySecurity = ConvertFrom-OADUCMemorySecurityEntry -Entry $entry
         & $addObjects $container $entry.objects
     }
     # The OUs and the OUs below them.
@@ -156,6 +175,7 @@ function Import-OADUCDirectory {
             if (-not $entry.name) { throw "'$Path': an organizational unit below $($Parent.DistinguishedName) has no name." }
             $unit = $directory.AddOrganizationalUnit($Parent, $entry.name)
             $unit.Description = "$($entry.description)"
+            $unit.MemorySecurity = ConvertFrom-OADUCMemorySecurityEntry -Entry $entry
             & $addObjects $unit $entry.objects
             & $add $unit $entry.organizationalUnits
         }

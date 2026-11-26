@@ -429,6 +429,37 @@ InModuleScope -ModuleName OADUC {
             & $Field $Group 'General' 'Group type' | Should -Be (Get-OADUCText 'Security')
         }
 
+        It 'Reads the permissions of the test OU in words: its owner, its own entries, those the domain passes on to it' {
+            # Read only: nothing is written.
+            $DomainDn = $Directory.Domain.DistinguishedName
+            $Security = Get-OADUCObjectSecurity -Directory $Directory -Identity "OU=OADUC Tests,$DomainDn"
+            $Security.Owner | Should -Match '\\Domain Admins$'
+            $Security.InheritanceEnabled | Should -BeTrue
+            $Own = @($Security.Permissions | Where-Object { -not $_.IsInherited })
+            @($Own | Where-Object { $_.Principal -eq 'NT AUTHORITY\Authenticated Users' }).Access | Should -Contain 'Read'
+            @($Own | Where-Object { $_.Principal -eq 'BUILTIN\Account Operators' }).Access | Should -Contain 'Create User objects, Delete User objects'
+            $Inherited = @($Security.Permissions | Where-Object IsInherited)
+            $Inherited.Count | Should -BeGreaterThan 0
+            @($Inherited | Where-Object { $_.InheritedFrom -ne $DomainDn }).Count | Should -Be 0 -Because 'they come from the domain'
+            @($Inherited | Where-Object { $_.Principal -match '\\Enterprise Admins$' }).Access | Should -Contain 'Full control'
+            @($Security.Permissions | Where-Object { $_.Access -match '^[0-9a-f]{8}-' -or $_.AppliesTo -match '[0-9a-f]{8}-' }).Count | Should -Be 0 -Because 'every GUID is named'
+        }
+
+        It 'Knows the GUIDs of the schema as the forest defines them' {
+            # The table of a directory in memory, against the schema and the extended rights of the
+            # domain controller: the same GUIDs for the same names (Samba AD names some extended
+            # rights otherwise, and has no Validated write to computer attributes).
+            $Live = New-OADUCSchemaGuidName -Entry @(Read-OADUCLdapSchemaGuidEntry -Directory $Directory)
+            $Wrong = foreach ($Line in $script:OADUCSchemaGuidTable) {
+                $Guid, $Kind, $Name = $Line.Split('|')
+                if ($Guid -eq '9b026da6-0d3c-465c-8bee-5199d7165cba' -and -not $Live.ContainsKey([guid]$Guid)) { continue }
+                $Found = $Live[[guid]$Guid]
+                if (-not $Found -or -not $Found.ContainsKey($Kind)) { "$Kind $Name ($Guid) missing"; continue }
+                if ($Kind -in 'Class', 'Attribute' -and $Found[$Kind] -cne $Name) { "$Kind $Name ($Guid) is $($Found[$Kind])" }
+            }
+            @($Wrong) | Should -BeNullOrEmpty
+        }
+
         It 'Reads the password policies of the domain, and generates passwords as long as the policy of an account asks' {
             $Store = Get-OADUCPasswordPolicyStore -Directory $Directory
             $Store | Should -BeOfType ([OADUCLdapPasswordPolicyStore])

@@ -363,7 +363,7 @@ InModuleScope -ModuleName OADUC {
                 ($Rows | Where-Object Name -EQ 'Domain Admins').IconData | Should -Be (Get-OADUCIconData -Name 'people')
                 & $Ui.OpenContainer 'OU=Groups,OU=Paris,OU=Sites,DC=corp,DC=contoso,DC=com'
                 Wait-ObjectList $Ui
-                @($Ui.objectGrid.ItemsSource | ForEach-Object Type) | Should -Be @('Security Group - Domain Local', 'Distribution Group - Universal')
+                @($Ui.objectGrid.ItemsSource | ForEach-Object Type) | Should -Be @('Security Group - Global', 'Security Group - Domain Local', 'Distribution Group - Universal')
                 & $Ui.OpenContainer 'OU=Domain Controllers,DC=corp,DC=contoso,DC=com'
                 Wait-ObjectList $Ui
                 @($Ui.objectGrid.ItemsSource)[0].IconData | Should -Be (Get-OADUCIconData -Name 'server') -Because 'a domain controller'
@@ -517,7 +517,7 @@ InModuleScope -ModuleName OADUC {
                 $Ui.searchTypeComboBox.SelectedIndex = 2
                 Invoke-Click $Ui.searchButton
                 & $WaitSearch
-                @($Ui.objectGrid.ItemsSource | ForEach-Object Name) | Should -Be @('GL-Paris-Share-RW', 'Paris - All')
+                @($Ui.objectGrid.ItemsSource | ForEach-Object Name) | Should -Be @('GG-Paris-Helpdesk', 'GL-Paris-Share-RW', 'Paris - All')
                 $Ui.containerPathTextBlock.Text | Should -Be 'Every object in Sites and below'
                 $Ui.searchTextBox.Text = 'nobody'
                 Invoke-Click $Ui.searchButton
