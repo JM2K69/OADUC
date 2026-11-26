@@ -80,6 +80,7 @@ relisté, l'objet sélectionné, et la liste le dit dessous ; un refus y est dit
 | **Nouveau** | un conteneur de l'arborescence ; dans la liste, une unité d'organisation, sinon le conteneur listé | Utilisateur, Groupe, Ordinateur, Contact, Unité d'organisation : ceux que le compte peut y créer (aucun dans `Builtin`) |
 | **Propriétés** | un objet, un conteneur | ses propriétés |
 | **Ouvrir le dossier** | un objet trouvé | son conteneur, l'objet sélectionné |
+| **Paramètres de mot de passe résultants...** | un utilisateur, un groupe | la stratégie de mot de passe qui s'applique à lui, et pourquoi ([plus bas](#parametres-de-mot-de-passe-resultants)) |
 | **Activer le compte**, **Désactiver le compte** | un utilisateur, un ordinateur | celle dont le compte a besoin |
 | **Réinitialiser le mot de passe...** | un utilisateur | la fenêtre Réinitialiser le mot de passe |
 | **Ajouter à un groupe...** | les objets des lignes sélectionnées | les groupes choisis dans la fenêtre Sélectionner |
@@ -129,6 +130,21 @@ presse-papiers, et **Afficher le mot de passe** l'affiche. Le contrôleur de dom
 de passe : un refus est dit dans la fenêtre, qui reste ouverte.
 
 ![Réinitialiser le mot de passe](../assets/screenshots/10-users-computers-reset-password.fr.png)
+
+### Paramètres de mot de passe résultants { #parametres-de-mot-de-passe-resultants }
+
+**Paramètres de mot de passe résultants...** d'un utilisateur ou d'un groupe, comme *Afficher les
+paramètres de mot de passe résultants* du Centre d'administration Active Directory, ouvre une
+fenêtre à côté de la console : la stratégie de mot de passe affinée (PSO) qui s'applique au compte,
+ou la stratégie de mot de passe du domaine, et d'où elle vient (pour un utilisateur, le contrôleur de
+domaine a le dernier mot : `msDS-ResultantPSO`) ; chaque PSO qui le concerne par ordre de priorité,
+la façon dont il l'atteint (directement, par quels groupes) et pourquoi il s'applique ou non ; les
+paramètres qui s'appliquent. Pour un groupe : le PSO que ses membres reçoivent par lui. Elle ne fait
+que lire, un annuaire en lecture seule l'affiche aussi ; les groupes du compte sont lus tels qu'ils
+sont maintenant. La console [Paramètres de mot de passe](password-settings.md) gère les PSO, et
+affiche la même chose.
+
+![Paramètres de mot de passe résultants](../assets/screenshots/16-users-computers-resultant-password.fr.png)
 
 ### Déplacer, supprimer, renommer { #deplacer-supprimer-renommer }
 

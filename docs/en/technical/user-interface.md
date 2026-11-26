@@ -112,7 +112,9 @@ its own copy only.
 - **The windows of the actions** are made by functions of their own, owned by the console:
   `New-OADUCPropertiesWindow`, `New-OADUCNewObjectWindow`, `New-OADUCResetPasswordWindow`,
   `New-OADUCObjectActionWindow` (Delete, Rename, Move), `New-OADUCSelectObjectWindow` (Select
-  Groups, Select Users, Contacts, Computers, or Groups). Their state is in the `Tag` of the window
+  Groups, Select Users, Contacts, Computers, or Groups), `New-OADUCResultantPasswordWindow` (its
+  panel shared with the console of the password settings: `Get-OADUCResultantPasswordPanelXaml`,
+  `Update-OADUCResultantPasswordPanel`). Their state is in the `Tag` of the window
   and of its buttons, never in a closure: a handler finds it in the control that raised it. OK
   calls the block the console gave (`-OnAccept`) with the answer and a context (`-Context`); an
   error of the block is said in the window, which stays open; else it closes.

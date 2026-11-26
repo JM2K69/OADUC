@@ -17,7 +17,10 @@ domaine : longueur minimale, historique, complexité, anciennetés, verrouillage
 `msDS-PasswordSettings` de `CN=Password Settings Container,CN=System` du domaine ; Samba AD a le même
 schéma depuis la 4.9 (niveau fonctionnel 2008 ou plus), si bien que la console le lit et l'écrit en
 LDAP, de la même façon sur les deux. Le [générateur de mots de passe](users-and-computers.md#reinitialiser-le-mot-de-passe)
-donne à un compte un mot de passe au moins aussi long que son PSO le demande.
+donne à un compte un mot de passe au moins aussi long que son PSO le demande, et **Paramètres de mot
+de passe résultants...** dans le menu d'un utilisateur ou d'un groupe des
+[utilisateurs et ordinateurs](users-and-computers.md#parametres-de-mot-de-passe-resultants) affiche ce
+qui s'applique à lui.
 
 ## Paramètres de mot de passe
 

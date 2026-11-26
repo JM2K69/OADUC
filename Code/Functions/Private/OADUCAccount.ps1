@@ -185,6 +185,8 @@ function Get-OADUCAccountPasswordPolicy {
     )
 
     $store = Get-OADUCPasswordPolicyStore -Directory $Directory
+    # In memory, the accounts and their groups as the directory has them now.
+    if ($store -isnot [OADUCLdapPasswordPolicyStore]) { $store.Refresh() }
     $known = $store.GetAccount($Account.DistinguishedName)
     if (-not $known) { return $store.DomainPolicy }
     $resultant = Resolve-OADUCPasswordPolicy -Store $store -Account $known

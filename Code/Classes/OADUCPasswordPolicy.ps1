@@ -174,8 +174,11 @@ class OADUCPasswordPolicyStore {
         $this.Policies.Sort([System.Comparison[OADUCPasswordPolicy]] { param($A, $B) [OADUCPasswordPolicy]::Compare($A, $B) })
     }
 
-    # Reads the policies again from where they come from (nothing to read in memory).
-    [void] Refresh() {}
+    # Reads again where the policies come from: in memory, the users and groups of the directory
+    # (the policies are those of the store).
+    [void] Refresh() {
+        if ($this.Directory) { Read-OADUCMemoryPasswordAccount -Store $this -Directory $this.Directory }
+    }
 
     # Creates a PSO: its settings and the users and groups it applies to (AppliesTo).
     [OADUCPasswordPolicy] NewPolicy([OADUCPasswordPolicy]$Policy) {

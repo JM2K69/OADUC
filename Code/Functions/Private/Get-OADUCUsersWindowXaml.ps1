@@ -208,6 +208,9 @@ $(Get-OADUCWindowResourceXaml)
                                     <MenuItem Name='objectOpenFolderMenuItem' Header='Open the folder'>
                                         <MenuItem.Icon><PathIcon Data='{StaticResource Icon.folder}'/></MenuItem.Icon>
                                     </MenuItem>
+                                    <MenuItem Name='objectResultantPasswordMenuItem' Header='Resultant Password Settings...'>
+                                        <MenuItem.Icon><PathIcon Data='{StaticResource Icon.shield}'/></MenuItem.Icon>
+                                    </MenuItem>
                                     <Separator Name='objectAccountSeparator'/>
                                     <MenuItem Name='objectEnableMenuItem' Header='Enable Account'>
                                         <MenuItem.Icon><PathIcon Data='{StaticResource Icon.person}'/></MenuItem.Icon>

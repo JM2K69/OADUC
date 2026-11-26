@@ -123,7 +123,8 @@ sa propre copie.
   `New-OADUCPropertiesWindow`, `New-OADUCNewObjectWindow`, `New-OADUCResetPasswordWindow`,
   `New-OADUCObjectActionWindow` (Supprimer, Renommer, Déplacer), `New-OADUCSelectObjectWindow`
   (Sélectionner des groupes, Sélectionner des utilisateurs, des contacts, des ordinateurs ou des
-  groupes). Leur état est dans le `Tag` de la fenêtre et de ses boutons, jamais dans une closure :
+  groupes), `New-OADUCResultantPasswordWindow` (son panneau partagé avec la console des paramètres de
+  mot de passe : `Get-OADUCResultantPasswordPanelXaml`, `Update-OADUCResultantPasswordPanel`). Leur état est dans le `Tag` de la fenêtre et de ses boutons, jamais dans une closure :
   un gestionnaire le trouve dans le contrôle qui l'a déclenché. OK appelle le bloc que la console a
   donné (`-OnAccept`) avec la réponse et un contexte (`-Context`) ; une erreur du bloc est dite dans
   la fenêtre, qui reste ouverte ; sinon elle se ferme.

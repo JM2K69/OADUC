@@ -57,8 +57,8 @@ function Start-OADUCUsersWindow {
         Directory = $Directory; DirectoryError = $DirectoryError; DomainParameters = $DomainParameters
         Advanced = $false; Tree = $null; Container = $null; Reading = $null; VersionItems = @(Get-OADUCVersionStatusItem)
         Mode = 'Container'; Search = $null; SearchLimit = 1000; SelectAfterRead = $null; StatusAfterRead = $null
-        # The windows of the properties open
-        PropertyWindows = [System.Collections.Generic.List[object]]::new()
+        # The windows of the properties open, and those of the resultant password settings
+        PropertyWindows = [System.Collections.Generic.List[object]]::new(); ResultantWindows = [System.Collections.Generic.List[object]]::new()
         # The window Reset Password open
         ResetPasswordWindow = $null
         # The window New Object open, and the container it makes the object in
@@ -87,7 +87,7 @@ function Start-OADUCUsersWindow {
             UpdateAccountMenu = ${function:Update-ConsoleAccountMenu}; ShowNewObject = ${function:Show-ConsoleNewObject}
             UpdateObjectMenu = ${function:Update-ConsoleObjectMenu}; UpdateTreeMenu = ${function:Update-ConsoleTreeMenu}
             ShowDelete = ${function:Show-ConsoleDelete}; ShowRename = ${function:Show-ConsoleRename}; ShowMove = ${function:Show-ConsoleMove}
-            ShowAddToGroup = ${function:Show-ConsoleAddToGroup} }
+            ShowAddToGroup = ${function:Show-ConsoleAddToGroup}; ShowResultantPassword = ${function:Show-ConsoleResultantPassword} }
         foreach ($controlName in $ui.Keys) { $controls[$controlName] = $ui[$controlName] }
         [Avalonia.Threading.Dispatcher]::UIThread.Post([System.Action] {
                 try { & $OnShown $controls } catch { $onShownState.Error = $_ } finally { $window.Close() }

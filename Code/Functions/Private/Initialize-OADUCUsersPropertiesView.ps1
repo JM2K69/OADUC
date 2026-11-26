@@ -4,7 +4,10 @@
     opens the window of its properties (New-OADUCPropertySheet, New-OADUCPropertiesWindow), owned by
     the console; Open the folder opens the container of an object found by a search, the object
     selected. The properties are read when they are asked for, the page of every attribute in the
-    advanced view.
+    advanced view. Resultant Password Settings, for a user or a group, opens the window of what
+    applies to it of the password policies and why (New-OADUCResultantPasswordWindow), as "View
+    resultant password settings" of the Active Directory Administrative Center; a directory read only
+    shows it too.
 #>
 
 function Initialize-OADUCUsersPropertiesView {
@@ -27,6 +30,27 @@ function Initialize-OADUCUsersPropertiesView {
         $properties.Show($window)
     }
 
+    # The window of the resultant password settings of the user or the group of $Row, beside the
+    # console; why they cannot be read under the list. In memory, the accounts are read again: a
+    # member added since counts.
+    function Show-ConsoleResultantPassword {
+        param([Parameter(Mandatory)] [AvaloniaObjectRow]$Row)
+        try {
+            $store = Get-OADUCPasswordPolicyStore -Directory $console.Directory
+            if ($store -isnot [OADUCLdapPasswordPolicyStore]) { $store.Refresh() }
+            $account = $store.GetAccount($Row.Item.DistinguishedName)
+            if (-not $account) { throw (Get-OADUCText '{0} is not in the directory.' $Row.Name) }
+            $resultant = New-OADUCResultantPasswordWindow -Store $store -Account $account
+        } catch {
+            $objectStatusTextBlock.Text = Get-OADUCText 'The resultant password settings of {0} cannot be read: {1}' $Row.Name $_.Exception.GetBaseException().Message
+            Write-OADUCLogEntry -Level Error -Source 'Users and Computers' -Message "The resultant password settings of $($Row.Item.DistinguishedName) cannot be read." -ErrorRecord $_
+            return
+        }
+        $console.ResultantWindows.Add($resultant)
+        $resultant.add_Closed({ param($closed) $null = $console.ResultantWindows.Remove($closed) })
+        $resultant.Show($window)
+    }
+
     # The container of an object found by a search, opened, the object selected once listed.
     function Open-ConsoleFolder {
         param([Parameter(Mandatory)] [AvaloniaObjectRow]$Row)
@@ -40,11 +64,17 @@ function Initialize-OADUCUsersPropertiesView {
     $objectOpenFolderMenuItem.Add_Click({
             if ($objectGrid.SelectedItem -is [AvaloniaObjectRow]) { Open-ConsoleFolder -Row $objectGrid.SelectedItem }
         })
-    # Properties for a row of the list; Open the folder for an object found by a search (the menu
-    # of the list is set when it opens: the changes view).
+    $objectResultantPasswordMenuItem.Add_Click({
+            if ($objectGrid.SelectedItem -is [AvaloniaObjectRow]) { Show-ConsoleResultantPassword -Row $objectGrid.SelectedItem }
+        })
+    # Properties for a row of the list; Open the folder for an object found by a search; Resultant
+    # Password Settings for one user or one group (the menu of the list is set when it opens: the
+    # changes view).
     function Update-ConsolePropertiesMenu {
         $row = $objectGrid.SelectedItem -is [AvaloniaObjectRow]
         $objectPropertiesMenuItem.IsVisible = $row
         $objectOpenFolderMenuItem.IsVisible = $row -and $console.Mode -eq 'Search'
+        $objectResultantPasswordMenuItem.IsVisible = $row -and @($objectGrid.SelectedItems).Count -eq 1 -and
+            ($objectGrid.SelectedItem.Item -is [OADUCUser] -or $objectGrid.SelectedItem.Item -is [OADUCGroup])
     }
 }

@@ -707,21 +707,17 @@ function Set-OADUCMemoryPasswordPolicySetting {
     $Policy.LockoutObservationWindow = [TimeSpan]::FromMinutes([double](& $number 'lockoutObservationWindowMinutes' $Policy.LockoutObservationWindow.TotalMinutes))
 }
 
-# The password policies of a directory in memory: its users and groups (the primary group of a user
-# by its SID), the password policy and the PSOs of its JSON description (Import-OADUCDirectory:
-# passwordPolicy, passwordPolicies, each applied to accounts by their account name or DN).
-function New-OADUCMemoryPasswordPolicyStore {
+# The users and groups of a directory in memory, as the password policies see them, in the store
+# (those read before replaced): the primary group of a user by its SID, the groups of each one as
+# the directory has them now (an account made, a member added since are seen).
+function Read-OADUCMemoryPasswordAccount {
     [CmdletBinding()]
-    [OutputType([OADUCPasswordPolicyStore])]
-    param([Parameter(Mandatory)] [OADUCDirectory]$Directory)
+    param(
+        [Parameter(Mandatory)] [OADUCPasswordPolicyStore]$Store,
+        [Parameter(Mandatory)] [OADUCDirectory]$Directory
+    )
 
-    $store = [OADUCPasswordPolicyStore]::new($Directory.DomainName)
-    $store.Directory = $Directory
-    $store.DomainDistinguishedName = $Directory.Domain.DistinguishedName
-    $store.DomainPolicy.DistinguishedName = $Directory.Domain.DistinguishedName
-    $store.Source = $Directory.Source
-    $store.Account = $Directory.Account
-    $bySam = @{}
+    $Store.Accounts.Clear()
     foreach ($list in @(if ($Directory.MemoryObjects) { $Directory.MemoryObjects.Values })) {
         foreach ($object in $list) {
             if ($object -isnot [OADUCUser] -and $object -isnot [OADUCGroup]) { continue }
@@ -740,10 +736,28 @@ function New-OADUCMemoryPasswordPolicyStore {
                     $account.PrimaryGroup = $Directory.FindDistinguishedNameBySid("$($Matches[1])-$($object.PrimaryGroupId)")
                 }
             }
-            $store.Accounts[$account.DistinguishedName] = $account
-            if ($account.SamAccountName) { $bySam[$account.SamAccountName] = $account.DistinguishedName }
+            $Store.Accounts[$account.DistinguishedName] = $account
         }
     }
+}
+
+# The password policies of a directory in memory: its users and groups (Read-OADUCMemoryPasswordAccount),
+# the password policy and the PSOs of its JSON description (Import-OADUCDirectory: passwordPolicy,
+# passwordPolicies, each applied to accounts by their account name or DN).
+function New-OADUCMemoryPasswordPolicyStore {
+    [CmdletBinding()]
+    [OutputType([OADUCPasswordPolicyStore])]
+    param([Parameter(Mandatory)] [OADUCDirectory]$Directory)
+
+    $store = [OADUCPasswordPolicyStore]::new($Directory.DomainName)
+    $store.Directory = $Directory
+    $store.DomainDistinguishedName = $Directory.Domain.DistinguishedName
+    $store.DomainPolicy.DistinguishedName = $Directory.Domain.DistinguishedName
+    $store.Source = $Directory.Source
+    $store.Account = $Directory.Account
+    Read-OADUCMemoryPasswordAccount -Store $store -Directory $Directory
+    $bySam = @{}
+    foreach ($account in $store.Accounts.Values) { if ($account.SamAccountName) { $bySam[$account.SamAccountName] = $account.DistinguishedName } }
     $data = $Directory.PasswordPolicyData
     if (-not $data) { return $store }
     if ($data.Domain) { Set-OADUCMemoryPasswordPolicySetting -Policy $store.DomainPolicy -Values $data.Domain }

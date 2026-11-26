@@ -1057,6 +1057,61 @@ InModuleScope -ModuleName OADUC {
             }
         }
 
+        It 'Shows the resultant password settings of a user or a group from the menu of the list, its groups as they are now' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            $Directory.IsReadOnly = $true
+            Start-OADUCUsersWindow -Directory $Directory -OnShown {
+                param($Ui)
+                & $Ui.OpenContainer 'OU=Admin Accounts,OU=Tier 0,DC=corp,DC=contoso,DC=com'
+                Wait-ObjectList $Ui
+                $Ui.objectGrid.SelectedItem = @($Ui.objectGrid.ItemsSource | Where-Object Name -EQ 'Alice Martin (T0)')[0]
+                & $Ui.UpdateObjectMenu | Should -BeTrue
+                $Ui.objectResultantPasswordMenuItem.IsVisible | Should -BeTrue -Because 'it reads only: a directory read only shows it'
+                Invoke-Click $Ui.objectResultantPasswordMenuItem
+                $Resultant = $Ui.Console.ResultantWindows[0]
+                $Resultant.Title | Should -Be 'Resultant Password Settings: Alice Martin (T0)'
+                $Resultant.Owner | Should -Be $Ui.Window
+                $Resultant.Tag.Ui.resultTitleTextBlock.Text | Should -Be 'Alice Martin (T0) (User)'
+                $Resultant.Tag.Ui.appliedNameTextBlock.Text | Should -Be 'PSO - Tier 0 Admins'
+                @($Resultant.Tag.Ui.candidatesList.ItemsSource.Status) | Should -Be @('Applies', 'Not applied')
+                @($Resultant.Tag.Ui.resultSettingsList.ItemsSource | Where-Object Key -EQ 'Minimum password length')[0].Value | Should -Be '20 characters'
+                Invoke-Click $Resultant.Tag.Ui.resultantCloseButton
+                $Ui.Console.ResultantWindows.Count | Should -Be 0
+
+                & $Ui.OpenContainer 'OU=Workstations,OU=Paris,OU=Sites,DC=corp,DC=contoso,DC=com'
+                Wait-ObjectList $Ui
+                $Ui.objectGrid.SelectedItem = @($Ui.objectGrid.ItemsSource)[0]
+                $null = & $Ui.UpdateObjectMenu
+                $Ui.objectResultantPasswordMenuItem.IsVisible | Should -BeFalse -Because 'a PSO applies to users'
+                & $Ui.OpenContainer $Paris
+                Wait-ObjectList $Ui
+                $Ui.objectGrid.SelectedItems.Clear()
+                foreach ($Name in 'Bob Durand', 'Claire Petit') { $Ui.objectGrid.SelectedItems.Add(@($Ui.objectGrid.ItemsSource | Where-Object Name -EQ $Name)[0]) }
+                $null = & $Ui.UpdateObjectMenu
+                $Ui.objectResultantPasswordMenuItem.IsVisible | Should -BeFalse -Because 'one account at a time'
+            }
+            $Directory.IsReadOnly = $false
+            Start-OADUCUsersWindow -Directory $Directory -OnShown {
+                param($Ui)
+                & $Ui.OpenContainer $Paris
+                Wait-ObjectList $Ui
+                $Bob = @($Ui.objectGrid.ItemsSource | Where-Object Name -EQ 'Bob Durand')[0]
+                & $Ui.ShowResultantPassword $Bob
+                @($Ui.Console.ResultantWindows)[-1].Tag.Ui.appliedNameTextBlock.Text | Should -Be 'Default domain password policy'
+                $null = $Directory.AddGroupMember($Directory.FindObject('GG-Tier0-Admins'), @($Directory.FindObject('bdurand')))
+                & $Ui.ShowResultantPassword $Bob
+                @($Ui.Console.ResultantWindows)[-1].Tag.Ui.appliedNameTextBlock.Text | Should -Be 'PSO - Tier 0 Admins' -Because 'its groups as the directory has them now'
+                $Ui.Console.ResultantWindows.Count | Should -Be 2 -Because 'several can be open, as the properties'
+                & $Ui.OpenContainer 'OU=Groups,OU=Tier 0,DC=corp,DC=contoso,DC=com'
+                Wait-ObjectList $Ui
+                $Ui.objectGrid.SelectedItem = @($Ui.objectGrid.ItemsSource | Where-Object Name -EQ 'GG-Tier0-Admins')[0]
+                $null = & $Ui.UpdateObjectMenu
+                $Ui.objectResultantPasswordMenuItem.IsVisible | Should -BeTrue
+                Invoke-Click $Ui.objectResultantPasswordMenuItem
+                @($Ui.Console.ResultantWindows)[-1].Tag.Ui.appliedCaptionTextBlock.Text | Should -Be 'Password settings its members get through this group'
+            }
+        }
+
         It 'Says why a search cannot be made' {
             $Directory = [OADUCLdapDirectory]::new('corp.contoso.com', 'DC=corp,DC=contoso,DC=com', 'dc1.corp.contoso.com', 'Samba AD')
             Mock Read-OADUCContainerObject { }

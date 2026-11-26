@@ -65,13 +65,16 @@ function Start-OADUCPasswordPolicyWindow {
     }
 
     # The password policies of the domain read, or why they are not.
+    # -Refresh: those of a directory in memory read again (its users and groups as it has them now);
+    # those of a domain are read with the domain.
     function Read-PsoStore {
-        param([switch]$Force)
+        param([switch]$Refresh)
         $pso.Store = $null
         $pso.StoreError = $null
         if (-not $pso.Directory) { $pso.StoreError = $pso.DirectoryError; return }
         try {
-            $pso.Store = Get-OADUCPasswordPolicyStore -Directory $pso.Directory -Force:$Force
+            $pso.Store = Get-OADUCPasswordPolicyStore -Directory $pso.Directory
+            if ($Refresh -and $pso.Store -isnot [OADUCLdapPasswordPolicyStore]) { $pso.Store.Refresh() }
         } catch {
             $pso.StoreError = $_.Exception.GetBaseException().Message
             Write-OADUCLogEntry -Level Error -Source 'Password Settings' -Message "The password policies of $($pso.Directory.DomainName) cannot be read." -ErrorRecord $_
@@ -194,37 +197,12 @@ function Start-OADUCPasswordPolicyWindow {
         $psoUi.resultEmptyTextBlock.IsVisible = -not $Account
         $psoUi.resultPanel.IsVisible = [bool]$Account
         if (-not $Account) { return }
-        $store = $pso.Store
         try {
-            $result = Resolve-OADUCPasswordPolicy -Store $store -Account $Account
+            $pso.Result = Update-OADUCResultantPasswordPanel -Controls $psoUi -Store $pso.Store -Account $Account
         } catch {
             $psoUi.resultPanel.IsVisible = $false
             $psoUi.resultEmptyTextBlock.IsVisible = $true
             $psoUi.resultEmptyTextBlock.Text = Get-OADUCText 'What applies to {0} cannot be read: {1}' $Account.Name $_.Exception.GetBaseException().Message
-            return
-        }
-        $pso.Result = $result
-        $psoUi.resultTitleTextBlock.Text = '{0} ({1})' -f $Account.Name, (Get-OADUCPasswordAccountKindText -Account $Account)
-        $psoUi.resultSubtitleTextBlock.Text = $Account.DistinguishedName
-        $psoUi.appliedCaptionTextBlock.Text = Get-OADUCText $(if ($Account.Kind -eq 'Group') { 'Password settings its members get through this group' } else { 'Resultant password settings' })
-        $psoUi.appliedNameTextBlock.Text = if ($result.Settings -and $result.Settings.IsDefault) { Get-OADUCText 'Default domain password policy' } else { $result.AppliedPolicy }
-        $psoUi.appliedSourceTextBlock.Text = if ($result.Source -eq 'DomainController') {
-            Get-OADUCText 'Given by the domain controller {0} (msDS-ResultantPSO).' $store.Server
-        } elseif ($Account.Kind -eq 'Group') {
-            Get-OADUCText 'For the members of the group that no closer password settings object concerns: one applied to them directly, or with a lower precedence through another group.'
-        } else {
-            Get-OADUCText 'Computed from the password settings objects and the groups of the account.'
-        }
-        $psoUi.differsTextBlock.IsVisible = [bool]$result.Differs
-        $psoUi.differsTextBlock.Text = Get-OADUCText 'The domain controller applies {0}; the order of priority of the password settings objects this account reads gives {1}. The domain controller has the last word: the account may not read every password settings object.' $result.AppliedPolicy $result.ComputedPolicy
-        $psoUi.resultSettingsList.ItemsSource = if ($result.Settings) { @(Get-OADUCPasswordPolicySettingRow -Policy $result.Settings) } else {
-            $row = [AvaloniaSettingRow]::new(); $row.Key = Get-OADUCText 'Settings'; $row.Value = Get-OADUCText 'This account cannot read this password settings object.'; @($row)
-        }
-        $psoUi.candidatesList.ItemsSource = @(foreach ($candidate in $result.Candidates) { ConvertTo-OADUCPasswordCandidateRow -Candidate $candidate -Result $result -Store $store })
-        $psoUi.groupRuleTextBlock.Text = if ($store.GroupRule -eq 'Security') {
-            Get-OADUCText 'Samba AD: a password settings object applied to a group reaches its members through every security group but the built-in ones (Windows: global security groups only). One applied directly to a user wins over those of its groups; of several, the lowest precedence wins, then the smallest GUID.'
-        } else {
-            Get-OADUCText 'A password settings object applied to a group reaches its members through global security groups only. One applied directly to a user wins over those of its groups; of several, the lowest precedence wins, then the smallest GUID.'
         }
     }
 
@@ -285,7 +263,7 @@ function Start-OADUCPasswordPolicyWindow {
                 return
             }
         }
-        Read-PsoStore -Force
+        Read-PsoStore -Refresh
         Update-PsoHeader
         Update-PsoList -Select $(if ($pso.Store -and $selected) { $pso.Store.Policies | Where-Object DistinguishedName -EQ $selected | Select-Object -First 1 })
         if ($pso.Account -and $pso.Store) {

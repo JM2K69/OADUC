@@ -16,7 +16,9 @@ history, complexity, ages, lockout. It is an `msDS-PasswordSettings` object of
 `CN=Password Settings Container,CN=System` of the domain; Samba AD has the same schema since 4.9
 (functional level 2008 or later), so the console reads and writes it over LDAP, the same way on
 both. The [generator of the passwords](users-and-computers.md#reset-password) gives an account a
-password at least as long as its PSO asks.
+password at least as long as its PSO asks, and **Resultant Password Settings...** in the menu of a
+user or a group of the [users and computers](users-and-computers.md#resultant-password-settings)
+shows what applies to it.
 
 ## Password Settings
 

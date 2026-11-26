@@ -78,6 +78,7 @@ selected, and the list says it under it; a refusal is said there too, and in the
 | **New** | a container of the tree; in the list, an organizational unit, else the container listed | User, Group, Computer, Contact, Organizational unit: those the account may create there (none in `Builtin`) |
 | **Properties** | an object, a container | its properties |
 | **Open the folder** | an object found | its container, the object selected |
+| **Resultant Password Settings...** | a user, a group | the password policy that applies to it, and why ([below](#resultant-password-settings)) |
 | **Enable Account**, **Disable Account** | a user, a computer | the one the account needs |
 | **Reset Password...** | a user | the window Reset Password |
 | **Add to a group...** | the objects of the rows selected | the groups chosen in the window Select |
@@ -124,6 +125,19 @@ password** shows it. The domain controller checks the password: a refusal is sai
 which stays open.
 
 ![Reset Password](../assets/screenshots/10-users-computers-reset-password.png)
+
+### Resultant Password Settings { #resultant-password-settings }
+
+**Resultant Password Settings...** of a user or a group, as *View resultant password settings* of
+the Active Directory Administrative Center, opens a window beside the console: the fine-grained
+password policy (PSO) that applies to the account, or the password policy of the domain, and where
+it comes from (for a user, the domain controller has the last word: `msDS-ResultantPSO`); every PSO
+that concerns it by order of priority, how it reaches it (directly, through which groups) and why it
+applies or not; the settings that apply. For a group: the PSO its members get through it. It reads
+only, a directory read only shows it too; the groups of the account are read as they are now. The
+[Password Settings](password-settings.md) console manages the PSOs, and shows the same.
+
+![Resultant Password Settings](../assets/screenshots/16-users-computers-resultant-password.png)
 
 ### Move, Delete, Rename { #move-delete-rename }
 

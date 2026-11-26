@@ -211,6 +211,21 @@ InModuleScope -ModuleName OADUC {
             $Bare.DomainPolicy.MinPasswordLength | Should -Be 7 -Because 'a new domain'
         }
 
+        It 'Reads the users and groups of a directory in memory again: an account made, a member added since' {
+            $Directory = Import-OADUCDirectory -Path $DirectorySample
+            $Store = Get-OADUCPasswordPolicyStore -Directory $Directory
+            $Group = $Directory.FindObject('GG-Tier0-Admins')
+            $null = $Directory.AddGroupMember($Group, @($Directory.FindObject('bdurand')))
+            (Resolve-OADUCPasswordPolicy -Store $Store -Account $Store.ResolveAccount('bdurand')).AppliedPolicy | Should -Be 'Default domain password policy' -Because 'not read again yet'
+            $Store.Refresh()
+            (Resolve-OADUCPasswordPolicy -Store $Store -Account $Store.ResolveAccount('bdurand')).AppliedPolicy | Should -Be 'PSO - Tier 0 Admins'
+            $Store.Policies.Count | Should -Be 1 -Because 'the policies stay those of the store'
+            (Get-OADUCAccountPasswordPolicy -Directory $Directory -Account $Directory.FindObject('bdurand')).Name | Should -Be 'PSO - Tier 0 Admins'
+            $New = $Directory.NewObject($Group.GetParentDistinguishedName(), [OADUCUser]@{ Name = 'Zoe Martin'; ObjectClass = 'user'; SamAccountName = 'zmartin' }, $null, $false)
+            $null = $Directory.AddGroupMember($Group, @($New))
+            (Get-OADUCAccountPasswordPolicy -Directory $Directory -Account $New).MinPasswordLength | Should -Be 20 -Because 'a new account of the group, read again for the generator'
+        }
+
         It 'Says which account of a PSO of the description is unknown' {
             $Directory = Import-OADUCDirectory -Path $SamplePath
             $Directory.PasswordPolicyData.Policies[0].appliesTo = @('ghost')

@@ -239,62 +239,7 @@ $(Get-OADUCWindowResourceXaml)
                             <TextBlock Name='resultEmptyTextBlock' TextWrapping='Wrap' Foreground='{DynamicResource SecondaryTextBrush}'
                                        Text='Search a user or a group, then select it: the password settings objects that concern it show by order of priority, and the one that applies.'/>
                             <StackPanel Name='resultPanel' IsVisible='False' Spacing='4'>
-                                <TextBlock Name='resultTitleTextBlock' FontSize='18' FontWeight='SemiBold' TextWrapping='Wrap'/>
-                                <SelectableTextBlock Name='resultSubtitleTextBlock' FontSize='12' TextWrapping='Wrap' Foreground='{DynamicResource SecondaryTextBrush}'/>
-
-                                <!-- What applies -->
-                                <Border Margin='0,12,0,4' Padding='14,10' CornerRadius='6' BorderThickness='1' BorderBrush='{DynamicResource PrimaryBrush}'
-                                        Background='{DynamicResource SecondaryBackgroundBrush}'>
-                                    <StackPanel Spacing='2'>
-                                        <TextBlock Name='appliedCaptionTextBlock' Text='Resultant password settings' FontSize='12' Foreground='{DynamicResource SecondaryTextBrush}'/>
-                                        <StackPanel Orientation='Horizontal' Spacing='8'>
-                                            <PathIcon Data='{StaticResource Icon.key}' Foreground='{DynamicResource PrimaryBrush}'/>
-                                            <TextBlock Name='appliedNameTextBlock' FontSize='16' FontWeight='SemiBold' TextWrapping='Wrap'/>
-                                        </StackPanel>
-                                        <TextBlock Name='appliedSourceTextBlock' FontSize='12' TextWrapping='Wrap' Foreground='{DynamicResource SecondaryTextBrush}'/>
-                                        <TextBlock Name='differsTextBlock' FontSize='12' TextWrapping='Wrap' Foreground='#CA5010' IsVisible='False'/>
-                                    </StackPanel>
-                                </Border>
-                                <!-- Every PSO that concerns it, by order of priority -->
-                                <TextBlock Text='Password settings by order of priority' FontSize='12' FontWeight='SemiBold' Margin='0,16,0,4'
-                                           Foreground='{DynamicResource SecondaryTextBrush}'/>
-                                <ItemsControl Name='candidatesList'>
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <Border BorderThickness='0,0,0,1' BorderBrush='{DynamicResource BorderBrush}' Padding='0,8'>
-                                                <Grid ColumnDefinitions='32,*,Auto'>
-                                                    <TextBlock Grid.Column='0' Text='{Binding Order}' FontWeight='SemiBold' Foreground='{DynamicResource SecondaryTextBrush}'/>
-                                                    <StackPanel Grid.Column='1' Spacing='2'>
-                                                        <StackPanel Orientation='Horizontal' Spacing='10'>
-                                                            <TextBlock Text='{Binding Name}' FontWeight='SemiBold' TextWrapping='Wrap'/>
-                                                            <TextBlock Text='{Binding Precedence}' FontSize='12' VerticalAlignment='Center' Foreground='{DynamicResource SecondaryTextBrush}'/>
-                                                        </StackPanel>
-                                                        <TextBlock Text='{Binding Through}' FontSize='12' TextWrapping='Wrap' Foreground='{DynamicResource SecondaryTextBrush}'/>
-                                                        <TextBlock Text='{Binding Reason}' FontSize='12' TextWrapping='Wrap'/>
-                                                    </StackPanel>
-                                                    <Border Grid.Column='2' Background='{Binding StatusBrush}' CornerRadius='3' Padding='8,2' VerticalAlignment='Top' Margin='12,0,0,0'>
-                                                        <TextBlock Text='{Binding Status}' Foreground='White' FontSize='11' FontWeight='SemiBold'/>
-                                                    </Border>
-                                                </Grid>
-                                            </Border>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                                <!-- The settings that apply -->
-                                <TextBlock Text='Settings that apply' FontSize='12' FontWeight='SemiBold' Margin='0,16,0,4'
-                                           Foreground='{DynamicResource SecondaryTextBrush}'/>
-                                <ItemsControl Name='resultSettingsList'>
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <Grid ColumnDefinitions='220,*' Margin='0,2'>
-                                                <TextBlock Grid.Column='0' Text='{Binding Key}' TextWrapping='Wrap' Foreground='{DynamicResource SecondaryTextBrush}' Margin='0,0,12,0'/>
-                                                <SelectableTextBlock Grid.Column='1' Text='{Binding Value}' TextWrapping='Wrap'/>
-                                            </Grid>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-
-                                <TextBlock Name='groupRuleTextBlock' FontSize='11' TextWrapping='Wrap' Margin='0,8,0,0' Foreground='{DynamicResource SecondaryTextBrush}'/>
+$(Get-OADUCResultantPasswordPanelXaml)
                             </StackPanel>
                         </StackPanel>
                     </ScrollViewer>
