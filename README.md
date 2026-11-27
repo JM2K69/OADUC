@@ -12,8 +12,8 @@ domain, in the spirit of Active Directory Users and Computers, written in PowerS
 
 **Documentation: <https://jm2k69.github.io/OADUC/en/>** ([français](https://jm2k69.github.io/OADUC/fr/))
 
-OADUC is in alpha (0.1.0): its foundation and the console of the users and computers are done;
-LAPS, the delegation, DNS and DHCP come with the next versions. It is not on the PowerShell Gallery
+OADUC is in alpha (0.1.0): its foundation, the consoles of the users and computers, of the password
+settings, of the delegation and of the DNS, and LAPS are done; DHCP comes with the next version. It is not on the PowerShell Gallery
 yet.
 
 ![The launcher of OADUC](docs/assets/screenshots/01-launcher.png)
@@ -26,9 +26,9 @@ OADUC is built in lots:
 |---|---|---|
 | 0 | The foundation: LDAP (Windows and Samba domain controllers, from Windows and Linux, Kerberos or LDAPS), SYSVOL, the configuration of the domain, the technical log and the log of the system, the languages (English, French), the audit log, the add-ons, the updates, the directory of a domain in PowerShell classes, the security descriptors and the well-known accounts; the launcher and the audit log window | 0.1.0-alpha |
 | 1 | The users and computers console, as Active Directory Users and Computers (dsa.msc): the tree of the organizational units and containers, the objects, the search, their properties and actions | 0.1.0-alpha |
-| 2 | LAPS | to come |
-| 3 | The delegation by roles (RBAC): the editor of the permissions of an object, the delegation | to come |
-| 4 | DNS, over LDAP | to come |
+| 2 | LAPS: the passwords of Windows LAPS (encrypted ones too) and of legacy LAPS | 0.1.0-alpha |
+| 3 | The delegation by roles (RBAC): the editor of the permissions of an object, the delegation of control, its roles and the console Delegation and Roles | 0.1.0-alpha |
+| 4 | DNS, over LDAP: the DNS Manager, its zones and records read and written, their permissions, the delegation of the DNS | 0.1.0-alpha |
 | 5 | DHCP: Windows Server, Kea (REST), ISC dhcpd | to come |
 
 What version 0.1.0 has:
@@ -42,6 +42,13 @@ What version 0.1.0 has:
 - **Password Settings**: `Show-OADUCPasswordSettings`, the fine-grained password policies (PSO) of
   the domain as the Active Directory Administrative Center manages them: created, changed, applied
   and deleted, and the one a user or a group gets, and why (the rules of Windows and of Samba AD).
+- **LAPS**: the password of the local administrator of a computer (Windows LAPS, encrypted ones
+  too, and legacy LAPS) on the LAPS page of its properties: read when asked, expired, its history.
+- **Delegation and Roles**: `Show-OADUCDelegation`, the Security page of an object, the delegation
+  of control, the roles of the domain, and who holds what on its containers and DNS zones.
+- **DNS Manager**: `Show-OADUCDnsManager`, the DNS of the domain as the DNS Manager over LDAP, for
+  Windows and Samba AD alike: its forward and reverse zones and their records, made, changed and
+  deleted, their properties (SOA, dynamic updates, aging), their permissions and their delegation.
 - **The directory of a domain**: `Get-OADUCDirectory` reads the domain, its organizational units,
   its containers and its builtin domain as Active Directory Users and Computers shows them, with
   the rights of the account (the classes of objects it may create in each container).

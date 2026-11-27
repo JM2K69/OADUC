@@ -10,8 +10,8 @@ d'**Active Directory**.
     OADUC 0.1.0-alpha a ses fondations (lot 0) : l'accès au domaine, sa configuration, les
     journaux, le journal d'audit, les add-ons, les mises à jour et le lanceur ; les consoles des
     utilisateurs et des ordinateurs et des paramètres de mot de passe (lot 1) ; LAPS (lot 2) ; les
-    autorisations, la délégation de contrôle et ses rôles (lot 3). Le DNS arrive avec le lot
-    suivant : voir [la feuille de route](#feuille-de-route).
+    autorisations, la délégation de contrôle et ses rôles (lot 3) ; le DNS du domaine, en LDAP
+    (lot 4). Le DHCP arrive avec le lot suivant : voir [la feuille de route](#feuille-de-route).
 
 ![Le lanceur](assets/screenshots/01-launcher.fr.png)
 
@@ -103,8 +103,8 @@ d'audit sur le même partage ([à côté de HGPM](features/audit-log.md#a-cote-d
 | 1 | La console des utilisateurs et des ordinateurs, comme Utilisateurs et ordinateurs Active Directory (dsa.msc) : l'arborescence des unités d'organisation et des conteneurs, les objets, la recherche, leurs propriétés et leurs actions | cette version |
 | 2 | LAPS : les mots de passe de Windows LAPS (chiffrés aussi) et de l'ancien LAPS, dans les propriétés d'un ordinateur | cette version |
 | 3 | La délégation par rôles (RBAC) : la page Sécurité et son éditeur, la délégation de contrôle, ce qu'un compte gère, les rôles du domaine et la console Délégation et rôles | cette version |
-| 4 | Le DNS, en LDAP | la suivante |
-| 5 | Le DHCP : Windows Server, Kea (REST), ISC dhcpd | |
+| 4 | Le DNS, en LDAP : le Gestionnaire DNS, ses zones et enregistrements lus et écrits, leurs autorisations, la délégation du DNS | cette version |
+| 5 | Le DHCP : Windows Server, Kea (REST), ISC dhcpd | la suivante |
 
 Chaque console arrive comme une tuile du lanceur, et comme une commande.
 
