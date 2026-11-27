@@ -10,10 +10,21 @@
     },
     "lapsSchema": [ "Windows", "Legacy" ],
     "dns": {
+        "owner": "Domain Admins",
+        "permissions": [
+            { "principal": "NT AUTHORITY\\SYSTEM", "rights": ["GenericAll"], "appliesTo": "ThisAndDescendants" },
+            { "principal": "Domain Admins", "rights": ["GenericAll"], "appliesTo": "ThisAndDescendants" },
+            { "principal": "Enterprise Admins", "rights": ["GenericAll"], "appliesTo": "ThisAndDescendants" },
+            { "principal": "NT AUTHORITY\\ENTERPRISE DOMAIN CONTROLLERS", "rights": ["GenericAll"], "appliesTo": "ThisAndDescendants" },
+            { "principal": "Everyone", "rights": ["GenericRead"], "appliesTo": "ThisAndDescendants" }
+        ],
         "zones": [
             {
                 "name": "corp.contoso.com", "partition": "Domain", "dynamicUpdate": "Secure",
                 "aging": { "enabled": true, "noRefreshHours": 168, "refreshHours": 168 },
+                "permissions": [
+                    { "principal": "NT AUTHORITY\\Authenticated Users", "rights": ["CreateChild"] }
+                ],
                 "records": [
                     { "name": "@", "type": "SOA", "serial": 214, "primaryServer": "dc01.corp.contoso.com", "responsiblePerson": "hostmaster.corp.contoso.com", "refresh": 900, "retry": 600, "expire": 86400, "minimumTtl": 3600, "ttl": 3600 },
                     { "name": "@", "type": "NS", "data": "dc01.corp.contoso.com", "ttl": 3600 },

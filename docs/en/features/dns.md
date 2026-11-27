@@ -110,6 +110,24 @@ other properties of the zone (`dNSProperty`) are kept as they are. **Delete** a 
 its records, once confirmed; the zone of the domain and `_msdcs` of the forest are what the domain
 needs to work: the console keeps them, `Remove-OADUCDnsZone -Force` only deletes them.
 
+## Security
+
+The properties of a zone, and those of a record, have a **Security** page, as in the DNS Manager:
+the page of the properties of an object of the console of the users and computers (its owner, its
+inheritance, its entries in words, and the menu of a right-click on the list: Add..., Edit...,
+Remove, Change owner..., the inheritance), for the zone, or for the node of the record (the
+permissions of all the records of its name). The entries a zone inherits come from its partition
+(`DomainDnsZones`, `ForestDnsZones`): a partition of the DNS inherits nothing from the domain. The
+commands of the permissions take a zone or a node by its DN:
+
+![The Security page of a zone](../assets/screenshots/36-dns-zone-security.png)
+
+```powershell
+$zone = 'DC=corp.contoso.com,CN=MicrosoftDNS,DC=DomainDnsZones,DC=corp,DC=contoso,DC=com'
+Get-OADUCObjectPermission -Identity $zone | Format-Table Principal, Access, AppliesTo, InheritedFrom
+Add-OADUCObjectPermission -Identity $zone -Principal 'GG-DNS-Operators' -Rights GenericAll -AppliesTo Descendants -InheritedObjectType dnsNode
+```
+
 Each change is asked first to the add-ons, then written to the audit log: `AddDnsRecord`,
 `SetDnsRecord`, `RemoveDnsRecord`, `NewDnsZone`, `SetDnsZone`, `RemoveDnsZone` (event IDs
 1161-1166).

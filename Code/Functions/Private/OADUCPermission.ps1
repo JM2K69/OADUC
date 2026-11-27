@@ -24,6 +24,8 @@ $script:OADUCSchemaGuidTable = @(
     '5cb41ed0-0e4c-11d0-a286-00aa003049e2|Class|contact'
     'bf967aa5-0de6-11d0-a285-00aa003049e2|Class|organizationalUnit'
     '4828cc14-1437-45bc-9b07-ad6f015e5f28|Class|inetOrgPerson'
+    'e0fa1e8b-9b45-11d0-afdd-00c04fd930c9|Class|dnsZone'
+    'e0fa1e8c-9b45-11d0-afdd-00c04fd930c9|Class|dnsNode'
     'ce206244-5827-4a86-ba1c-1c0c386c1b64|Class|msDS-ManagedServiceAccount'
     '7b8b558a-93a5-4af7-adca-c017e67f1057|Class|msDS-GroupManagedServiceAccount'
     'bf967aa8-0de6-11d0-a285-00aa003049e2|Class|printQueue'
@@ -31,6 +33,9 @@ $script:OADUCSchemaGuidTable = @(
     'f30e3bc2-9ff0-11d1-b603-0000f80367c1|Class|groupPolicyContainer'
     # Attributes
     'bf9679c0-0de6-11d0-a285-00aa003049e2|Attribute|member'
+    'e0fa1e69-9b45-11d0-afdd-00c04fd930c9|Attribute|dnsRecord'
+    '675a15fe-3b70-11d2-90cc-00c04fd91ab1|Attribute|dNSProperty'
+    'd5eb2eb7-be4e-463b-a214-634a44d7392e|Attribute|dNSTombstoned'
     'bf967a0a-0de6-11d0-a285-00aa003049e2|Attribute|pwdLastSet'
     '28630ebf-41d5-11d1-a9c1-0000f80367c1|Attribute|lockoutTime'
     'bf967a68-0de6-11d0-a285-00aa003049e2|Attribute|userAccountControl'

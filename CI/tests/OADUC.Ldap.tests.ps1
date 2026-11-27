@@ -689,6 +689,15 @@ InModuleScope -ModuleName OADUC {
                     @((& $Ask SOA $Name) -split '\s+')[2] | Should -Be '10'
                 }
 
+                # Its permissions, as those of any object: an entry for the DNS administrators of the
+                # domain set on the zone, inherited by its nodes, then removed.
+                $ZoneDn = "DC=$Name,CN=MicrosoftDNS,DC=DomainDnsZones,$($Read.Domain.DistinguishedName)"
+                (Get-OADUCObjectSecurity -Directory $Read -Identity $ZoneDn).Permissions.Count | Should -BeGreaterThan 0
+                Add-OADUCObjectPermission -Directory $Read -Identity $ZoneDn -Principal 'Domain Admins' -Rights GenericAll -AppliesTo Descendants -InheritedObjectType dnsNode -Confirm:$false
+                @(Get-OADUCObjectPermission -Directory (Get-OADUCDirectory -Server $Server) -Identity "DC=www,$ZoneDn" | Where-Object { $_.IsInherited -and $_.InheritedFrom -eq $ZoneDn -and $_.Access -eq 'Full control' }).Count | Should -Be 1 -Because 'the domain controller passes it to the nodes'
+                Get-OADUCObjectPermission -Directory $Read -Identity $ZoneDn -Explicit | Where-Object { $_.InheritedObjectType -eq 'dnsNode' } | Remove-OADUCObjectPermission -Directory $Read -Confirm:$false
+                @(Get-OADUCObjectPermission -Directory $Read -Identity $ZoneDn -Explicit | Where-Object InheritedObjectType -EQ 'dnsNode') | Should -BeNullOrEmpty
+
                 $null = Set-OADUCDnsZone -Directory $Read -Zone $Name -DynamicUpdate Secure -AgingEnabled $true -MinimumTimeToLive 300 3>$null
                 $Again = Get-OADUCDirectory -Server $Server
                 $Found = @(Get-OADUCDnsZone -Directory $Again -Name $Name)[0]

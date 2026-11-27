@@ -320,6 +320,10 @@ class OADUCDirectory {
     # memory, those of the JSON description and their records (DnsRecordData: a list by zone name).
     hidden [OADUCDnsZone[]]$DnsZones
     hidden [hashtable]$DnsRecordData
+    # In memory: the permissions of the partitions of the DNS (owner, permissions of dns of the
+    # description), and the objects of the DNS a permission is read or set on, by DN, made once.
+    hidden [hashtable]$DnsMemorySecurity
+    hidden [hashtable]$DnsSecurityItems
 
     # The DNS zones of the domain: forward and reverse, and those of the root hints and of the
     # trust anchors (their Kind).
@@ -873,6 +877,8 @@ class OADUCDirectory {
                 }
             }
         }
+        # An object of the DNS (a zone, a node, their containers), for its permissions.
+        if (-not $Found.Count -and $Identity -match '^\w+=') { $Dns = Get-OADUCMemoryDnsItem -Directory $this -DistinguishedName $Identity; if ($Dns -is [OADUCObject]) { $Found.Add($Dns) } }
         $Exact = @($Found | Where-Object { [string]::Equals($_.DistinguishedName, $Name, [System.StringComparison]::OrdinalIgnoreCase) -or ($_.PSObject.Properties['SamAccountName'] -and [string]::Equals($_.SamAccountName, $Name, [System.StringComparison]::OrdinalIgnoreCase)) })
         if ($Exact.Count -eq 1) { return [OADUCObject[]]$Exact }
         return $Found.ToArray()

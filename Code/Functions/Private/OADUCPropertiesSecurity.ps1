@@ -104,6 +104,17 @@ function Get-OADUCContainerPath {
     [OutputType([string])]
     param([Parameter(Mandatory)] [string]$DistinguishedName, [Parameter(Mandatory)] [string]$DomainName)
 
+    # The DNS: its partitions, CN=MicrosoftDNS, its zones and their nodes, as folders of the domain.
+    if ($DistinguishedName -match '^(?:(?<below>.+?),)?(?<dns>CN=MicrosoftDNS,(?:DC=(?<partition>DomainDnsZones|ForestDnsZones)|CN=System)),DC=') {
+        $path = @($DomainName, $(if ($Matches['partition']) { $Matches['partition'] } else { 'System' }), 'MicrosoftDNS')
+        if ($Matches['below']) {
+            $below = @($Matches['below'] -split ',(?=(?:DC|CN)=)' | ForEach-Object { [OADUCDirectory]::GetRdnValue($_) })
+            [array]::Reverse($below)
+            $path += $below
+        }
+        return $path -join '/'
+    }
+    if ($DistinguishedName -match '^DC=(DomainDnsZones|ForestDnsZones),DC=') { return "$DomainName/$($Matches[1])" }
     if ($DistinguishedName -match '^DC=') { return $DomainName }
     (Get-OADUCObjectFolder -DistinguishedName $DistinguishedName -DomainName $DomainName) + '/' + [OADUCDirectory]::GetRdnValue($DistinguishedName)
 }

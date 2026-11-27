@@ -119,6 +119,24 @@ enregistrements NS. Les autres propriétés de la zone (`dNSProperty`) sont gard
 et `_msdcs` de la forêt sont nécessaires au fonctionnement du domaine : la console les garde, seul
 `Remove-OADUCDnsZone -Force` les supprime.
 
+## Sécurité
+
+Les propriétés d'une zone, et celles d'un enregistrement, ont une page **Sécurité**, comme dans le
+Gestionnaire DNS : la page des propriétés d'un objet de la console des utilisateurs et ordinateurs
+(son propriétaire, son héritage, ses entrées en mots, et le menu d'un clic droit sur la liste :
+Ajouter..., Modifier..., Supprimer, Changer le propriétaire..., l'héritage), pour la zone, ou pour le
+nœud de l'enregistrement (les autorisations de tous les enregistrements de son nom). Les entrées dont
+une zone hérite viennent de sa partition (`DomainDnsZones`, `ForestDnsZones`) : une partition du DNS
+n'hérite de rien du domaine. Les commandes des autorisations prennent une zone ou un nœud par son DN :
+
+![La page Sécurité d'une zone](../assets/screenshots/36-dns-zone-security.fr.png)
+
+```powershell
+$zone = 'DC=corp.contoso.com,CN=MicrosoftDNS,DC=DomainDnsZones,DC=corp,DC=contoso,DC=com'
+Get-OADUCObjectPermission -Identity $zone | Format-Table Principal, Access, AppliesTo, InheritedFrom
+Add-OADUCObjectPermission -Identity $zone -Principal 'GG-DNS-Operators' -Rights GenericAll -AppliesTo Descendants -InheritedObjectType dnsNode
+```
+
 Chaque modification est d'abord soumise aux modules complémentaires, puis écrite dans le journal
 d'audit : `AddDnsRecord`, `SetDnsRecord`, `RemoveDnsRecord`, `NewDnsZone`, `SetDnsZone`,
 `RemoveDnsZone` (ID d'événement 1161-1166).

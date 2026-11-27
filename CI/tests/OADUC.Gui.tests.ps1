@@ -2120,6 +2120,13 @@ InModuleScope -ModuleName OADUC {
                 $Window.Title | Should -Be 'www.corp.contoso.com Properties'
                 $Record = $Window.Tag.Ui
                 @($Record.recordNameTextBox.IsReadOnly, $Record.recordDataTextBox.Text, $Record.recordPtrCheckBox.Content) | Should -Be @($true, '10.0.1.80', 'Update associated pointer (PTR) record')
+                # Its Security page: the permissions of its node, inherited from the partition of the DNS.
+                $Record.recordSecurityTab.IsVisible | Should -BeTrue
+                $Record.recordTabs.SelectedItem = $Record.recordSecurityTab
+                $Security = $Window.Tag.Security
+                $Security.Owner.Text | Should -Be 'CORP\Domain Admins'
+                @($Security.Grid.ItemsSource | Where-Object Principal -EQ 'CORP\Domain Admins').InheritedFrom | Should -Be 'corp.contoso.com/DomainDnsZones'
+                $Record.recordTabs.SelectedItem = $Record.recordGeneralTab
                 $Record.recordDataTextBox.Text = '10.0.1.81'
                 $Record.recordTtlUpDown.Value = 600
                 $Record.recordPtrCheckBox.IsChecked = $true
@@ -2156,6 +2163,7 @@ InModuleScope -ModuleName OADUC {
                 $Window = $Ui.Dns.EditorWindow
                 $Zone = $Window.Tag.Ui
                 @($Window.Title, $Zone.zoneReverseRadio.IsChecked, $Zone.zonePartitionComboBox.SelectedIndex) | Should -Be @('New Zone', $true, 1) -Because 'from the reverse lookup zones, replicated in the domain'
+                $Zone.zoneSecurityTab.IsVisible | Should -BeFalse -Because 'a zone not made yet has no permissions'
                 $Zone.zoneNetworkTextBox.Text = '10.0.2.0/24'
                 $Zone.zoneReverseNameTextBox.Text | Should -Be '2.0.10.in-addr.arpa'
                 Invoke-Click $Zone.zoneOkButton
@@ -2170,6 +2178,12 @@ InModuleScope -ModuleName OADUC {
                 $Zone = $Window.Tag.Ui
                 @($Window.Title, $Zone.zoneSerialTextBlock.Text, $Zone.zonePrimaryTextBox.Text, $Zone.zoneNameServersTextBlock.Text) | Should -Be @(
                     '2.0.10.in-addr.arpa Properties', 'Serial number: 1', 'dc01.corp.contoso.com', 'Name servers: dc01.corp.contoso.com')
+                # Its Security page: the entries it inherits from the partition of the DNS.
+                $Zone.zoneTabs.SelectedItem = $Zone.zoneSecurityTab
+                $Security = $Window.Tag.Security
+                @($Security.Grid.ItemsSource).Count | Should -Be 5 -Because 'the entries of the partition of the DNS'
+                $Security.Owner.Text | Should -Be 'CORP\Domain Admins'
+                $Zone.zoneTabs.SelectedItem = $Zone.zoneGeneralTab
                 $Zone.zoneNoRefreshUpDown.IsEnabled | Should -BeFalse -Because 'the aging is off'
                 $Zone.zoneAgingCheckBox.IsChecked = $true
                 $Zone.zoneNoRefreshUpDown.IsEnabled | Should -BeTrue

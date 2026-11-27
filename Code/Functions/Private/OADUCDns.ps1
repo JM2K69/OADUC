@@ -289,7 +289,9 @@ function Import-OADUCMemoryDnsData {
 
     $Directory.DnsZones = [OADUCDnsZone[]]@()
     $Directory.DnsRecordData = @{}
+    $Directory.DnsSecurityItems = @{}
     if (-not $Data) { return }
+    $Directory.DnsMemorySecurity = ConvertFrom-OADUCMemorySecurityEntry -Entry $Data
     $partitions = Get-OADUCDnsPartitionName -DomainDistinguishedName $Directory.Domain.DistinguishedName -ForestDistinguishedName $Directory.Domain.DistinguishedName
     $zones = [System.Collections.Generic.List[OADUCDnsZone]]::new()
     foreach ($item in @($Data['zones'])) {
@@ -308,6 +310,7 @@ function Import-OADUCMemoryDnsData {
             if ($aging['noRefreshHours']) { $zone.NoRefreshInterval = [int]$aging['noRefreshHours'] }
             if ($aging['refreshHours']) { $zone.RefreshInterval = [int]$aging['refreshHours'] }
         }
+        $zone.MemorySecurity = ConvertFrom-OADUCMemorySecurityEntry -Entry $item
         $records = [System.Collections.Generic.List[OADUCDnsRecord]]::new()
         foreach ($entry in @($item['records'])) { $records.Add((New-OADUCMemoryDnsRecord -Zone $name -Data $entry)) }
         $zones.Add($zone)

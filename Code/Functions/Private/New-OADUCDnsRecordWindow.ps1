@@ -3,7 +3,8 @@
     record in the DNS Manager: its name (below the zone or the folder it is made in; not changed
     once made), its data as its type asks (an address, a host, a mail server and its priority, a
     service and its priority, weight and port, a text of several strings), its TTL, its aging
-    ("Delete this record when it becomes stale") and, for a host, its pointer (PTR). OK checks the
+    ("Delete this record when it becomes stale") and, for a host, its pointer (PTR); for a record
+    made, the Security page of its node (the permissions of all the records of its name). OK checks the
     record, then adds or changes it over LDAP (the serial of the zone incremented, the add-ons, the
     audit log); the window stays open with the reason when it is refused.
 #>
@@ -31,6 +32,9 @@ $(Get-OADUCWindowResourceXaml)
                 <TextBlock Name='recordZoneTextBlock' FontSize='12' TextWrapping='Wrap' Foreground='{DynamicResource SecondaryTextBrush}'/>
             </StackPanel>
         </Grid>
+        <TabControl Name='recordTabs'>
+        <TabItem Name='recordGeneralTab' Header='General'>
+        <StackPanel Spacing='8' Margin='0,8,0,0'>
         <StackPanel Name='recordTypePanel' Spacing='4'>
             <TextBlock Text='Select a resource record type:'/>
             <ComboBox Name='recordTypeComboBox' HorizontalAlignment='Stretch'/>
@@ -66,6 +70,13 @@ $(Get-OADUCWindowResourceXaml)
             <TextBlock Text='Time to live (TTL), in seconds:' VerticalAlignment='Center' Margin='0,0,8,0'/>
             <NumericUpDown Grid.Column='1' Name='recordTtlUpDown' Minimum='0' Maximum='2147483647' Increment='60' FormatString='0' Width='180'/>
         </Grid>
+        </StackPanel>
+        </TabItem>
+        <!-- Security: the permissions of the node of the record (OADUCPropertiesSecurity.ps1) -->
+        <TabItem Name='recordSecurityTab' Header='Security'>
+            <StackPanel Name='recordSecurityPanel' Spacing='8' Margin='0,8,0,0'/>
+        </TabItem>
+        </TabControl>
         <TextBlock Name='recordDelayTextBlock' FontSize='12' TextWrapping='Wrap' Foreground='{DynamicResource SecondaryTextBrush}'/>
         <TextBlock Name='recordErrorTextBlock' TextWrapping='Wrap' Foreground='#C42B1C'/>
         <StackPanel Orientation='Horizontal' HorizontalAlignment='Right' Spacing='8' Margin='0,8,0,0'>
@@ -142,6 +153,12 @@ function New-OADUCDnsRecordWindow {
         $window.Title = if ($state.Type -in 'A', 'AAAA' -and $Type) { Get-OADUCText 'New Host' } else { Get-OADUCText 'New Resource Record' }
     }
     $ui.recordTimeStampTextBlock.IsVisible = [bool]$ui.recordTimeStampTextBlock.Text
+    # The Security page of its node, for a record made.
+    $ui.recordSecurityTab.IsVisible = [bool]$Record
+    if ($Record) {
+        $node = if ($Record.NodeDistinguishedName) { $Record.NodeDistinguishedName } else { "DC=$([OADUCDirectory]::EscapeRdnValue($Record.Name)),$($Zone.DistinguishedName)" }
+        Add-OADUCDnsSecurityPage -State $state -Name $Record.HostName -DistinguishedName $node -Tabs $ui.recordTabs -Tab $ui.recordSecurityTab -Panel $ui.recordSecurityPanel -ErrorText $ui.recordErrorTextBlock
+    }
     $ui.recordDelayTextBlock.Text = if (Test-OADUCWindowsDnsServer -Directory $Directory) { Get-OADUCText 'The DNS servers of Windows answer the change once they read the directory again, within 3 minutes by default.' } else { '' }
     $ui.recordDelayTextBlock.IsVisible = [bool]$ui.recordDelayTextBlock.Text
     Update-OADUCDnsRecordWindowType -State $state

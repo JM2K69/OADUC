@@ -359,6 +359,35 @@ InModuleScope -ModuleName OADUC {
         }
     }
 
+    Describe 'Permissions of the DNS in memory' {
+        It 'Reads the permissions of a zone and of a node: their own, those of the partition of the DNS inherited, not those of the domain' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            $Zone = 'DC=corp.contoso.com,CN=MicrosoftDNS,DC=DomainDnsZones,DC=corp,DC=contoso,DC=com'
+            $Read = @(Get-OADUCObjectPermission -Directory $Directory -Identity $Zone)
+            @($Read | Where-Object { -not $_.IsInherited } | ForEach-Object { "$($_.Principal) $($_.Access) $($_.AppliesTo)" }) | Should -Be @('NT AUTHORITY\Authenticated Users Create all child objects This object only')
+            @($Read | Where-Object IsInherited | ForEach-Object InheritedFrom | Select-Object -Unique) | Should -Be @('DC=DomainDnsZones,DC=corp,DC=contoso,DC=com')
+            @($Read.Principal) | Should -Not -Contain 'BUILTIN\Administrators' -Because 'a partition of the DNS inherits nothing from the domain'
+            (Get-OADUCObjectSecurity -Directory $Directory -Identity $Zone).Owner | Should -Be 'CORP\Domain Admins'
+            $Node = @(Get-OADUCObjectPermission -Directory $Directory -Identity "DC=fs01,$Zone")
+            $Node.Count | Should -Be 5
+            Get-OADUCObjectPermission -Directory $Directory -Identity "DC=nothere,$Zone" -ErrorVariable Missing -ErrorAction SilentlyContinue
+            "$Missing" | Should -BeLike '*No object*' -Because 'a node without records is not there'
+        }
+
+        It 'Sets a permission on a zone, which its nodes inherit; a zone made again starts without it' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            $Zone = 'DC=corp.contoso.com,CN=MicrosoftDNS,DC=DomainDnsZones,DC=corp,DC=contoso,DC=com'
+            Add-OADUCObjectPermission -Directory $Directory -Identity $Zone -Principal 'GG-Paris-Helpdesk' -Rights GenericAll -AppliesTo Descendants -InheritedObjectType dnsNode -Confirm:$false
+            @(Get-OADUCObjectPermission -Directory $Directory -Identity "DC=fs01,$Zone" -Principal 'GG-Paris-Helpdesk').InheritedFrom | Should -Be $Zone
+            New-OADUCDnsZone -Directory $Directory -Name 'apps.corp.contoso.com'
+            $Apps = 'DC=apps.corp.contoso.com,CN=MicrosoftDNS,DC=DomainDnsZones,DC=corp,DC=contoso,DC=com'
+            Add-OADUCObjectPermission -Directory $Directory -Identity $Apps -Principal 'GG-Paris-Helpdesk' -Rights GenericRead -Confirm:$false
+            Remove-OADUCDnsZone -Directory $Directory -Zone 'apps.corp.contoso.com' -Confirm:$false
+            New-OADUCDnsZone -Directory $Directory -Name 'apps.corp.contoso.com'
+            @(Get-OADUCObjectPermission -Directory $Directory -Identity $Apps -Explicit) | Should -BeNullOrEmpty
+        }
+    }
+
     Describe 'DNS over LDAP' {
         BeforeAll {
             $Domain = 'DC=hardenbox,DC=labo'

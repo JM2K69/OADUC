@@ -4,7 +4,7 @@
     network ID, its name shown), where it is replicated, its dynamic updates. Properties: its type
     and where it is replicated, its dynamic updates, the aging of its records and its intervals
     (Aging...), its start of authority (SOA: serial, primary server, responsible person, intervals)
-    and its name servers. OK creates the zone, or writes what changed (the add-ons, the audit log);
+    and its name servers; its Security page, as that of the properties of an object. OK creates the zone, or writes what changed (the add-ons, the audit log);
     the window stays open with the reason when it is refused.
 #>
 
@@ -32,6 +32,9 @@ $(Get-OADUCWindowResourceXaml)
             </StackPanel>
         </Grid>
 
+        <TabControl Name='zoneTabs'>
+        <TabItem Name='zoneGeneralTab' Header='General'>
+        <StackPanel Spacing='8' Margin='0,8,0,0'>
         <!-- New Zone -->
         <StackPanel Name='zoneNewPanel' Spacing='8'>
             <TextBlock Text='Zone type: a primary zone, stored in Active Directory.' TextWrapping='Wrap' Foreground='{DynamicResource SecondaryTextBrush}'/>
@@ -103,6 +106,14 @@ $(Get-OADUCWindowResourceXaml)
                 <TextBlock Name='zoneNameServersTextBlock' FontSize='12' TextWrapping='Wrap' Margin='0,4,0,0' Foreground='{DynamicResource SecondaryTextBrush}'/>
             </StackPanel>
         </Border>
+
+        </StackPanel>
+        </TabItem>
+        <!-- Security: the permissions of the zone (OADUCPropertiesSecurity.ps1) -->
+        <TabItem Name='zoneSecurityTab' Header='Security'>
+            <StackPanel Name='zoneSecurityPanel' Spacing='8' Margin='0,8,0,0'/>
+        </TabItem>
+        </TabControl>
 
         <TextBlock Name='zoneDelayTextBlock' FontSize='12' TextWrapping='Wrap' Foreground='{DynamicResource SecondaryTextBrush}'/>
         <TextBlock Name='zoneErrorTextBlock' TextWrapping='Wrap' Foreground='#C42B1C'/>
@@ -188,6 +199,9 @@ function New-OADUCDnsZoneWindow {
             $ui.zoneNameServersTextBlock.Text = Get-OADUCText 'Name servers: {0}' $(if ($servers.Count) { $servers -join ', ' } else { '-' })
         }
     }
+    # Its Security page: the permissions of the zone, read when the page is first shown.
+    $ui.zoneSecurityTab.IsVisible = -not $isNew
+    if (-not $isNew) { Add-OADUCDnsSecurityPage -State $state -Name $Zone.Name -DistinguishedName $Zone.DistinguishedName -Tabs $ui.zoneTabs -Tab $ui.zoneSecurityTab -Panel $ui.zoneSecurityPanel -ErrorText $ui.zoneErrorTextBlock }
     $ui.zoneDelayTextBlock.Text = if (Test-OADUCWindowsDnsServer -Directory $Directory) { Get-OADUCText 'The DNS servers of Windows answer the change once they read the directory again, within 3 minutes by default.' } else { '' }
     $ui.zoneDelayTextBlock.IsVisible = [bool]$ui.zoneDelayTextBlock.Text
     Update-OADUCDnsZoneWindowState -State $state

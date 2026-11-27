@@ -25,6 +25,9 @@ class OADUCDnsZone {
     # The DNS servers that may scavenge it: all of them when empty
     [string[]]$ScavengingServers = @()
     [Nullable[datetime]]$WhenCreated
+    # In memory: its owner, its inheritance and the permissions set on it, as the JSON description
+    # gives them (owner, permissions, inheritanceDisabled of the zone).
+    hidden [hashtable]$MemorySecurity
 
     [string] ToString() { return $this.Name }
 }

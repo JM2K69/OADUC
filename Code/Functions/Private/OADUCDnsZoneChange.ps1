@@ -165,6 +165,11 @@ function Set-OADUCMemoryDnsZone {
             $result = $null
         }
     }
+    # The objects of its permissions made for the zone deleted, or of a zone of the same name before, forgotten.
+    if ($Change -ne 'Set' -and $Directory.DnsSecurityItems) {
+        $suffix = $Zone.DistinguishedName.ToLowerInvariant()
+        foreach ($key in @($Directory.DnsSecurityItems.Keys)) { if ($key -eq $suffix -or $key.EndsWith(",$suffix")) { $Directory.DnsSecurityItems.Remove($key) } }
+    }
     $Directory.DnsZones = [OADUCDnsZone[]]@($zones | Sort-Object @{ Expression = { @('Forward', 'Reverse', 'RootHints', 'TrustAnchors').IndexOf($_.Kind) } }, Name)
     $result
 }
