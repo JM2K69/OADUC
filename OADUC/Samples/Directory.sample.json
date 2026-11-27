@@ -9,6 +9,70 @@
         "lockoutThreshold": 10, "lockoutDurationMinutes": 30, "lockoutObservationWindowMinutes": 30
     },
     "lapsSchema": [ "Windows", "Legacy" ],
+    "dns": {
+        "zones": [
+            {
+                "name": "corp.contoso.com", "partition": "Domain", "dynamicUpdate": "Secure",
+                "aging": { "enabled": true, "noRefreshHours": 168, "refreshHours": 168 },
+                "records": [
+                    { "name": "@", "type": "SOA", "serial": 214, "primaryServer": "dc01.corp.contoso.com", "responsiblePerson": "hostmaster.corp.contoso.com", "refresh": 900, "retry": 600, "expire": 86400, "minimumTtl": 3600, "ttl": 3600 },
+                    { "name": "@", "type": "NS", "data": "dc01.corp.contoso.com", "ttl": 3600 },
+                    { "name": "@", "type": "NS", "data": "dc02.corp.contoso.com", "ttl": 3600 },
+                    { "name": "@", "type": "A", "data": "10.0.0.10", "ttl": 600, "timestamp": "2026-11-26T06:00:00Z" },
+                    { "name": "@", "type": "A", "data": "10.0.0.11", "ttl": 600, "timestamp": "2026-11-26T06:00:00Z" },
+                    { "name": "@", "type": "MX", "data": "mail.contoso.com", "preference": 10 },
+                    { "name": "@", "type": "TXT", "data": "v=spf1 include:spf.protection.outlook.com -all" },
+                    { "name": "dc01", "type": "A", "data": "10.0.0.10" },
+                    { "name": "dc01", "type": "AAAA", "data": "fd00:10::10" },
+                    { "name": "dc02", "type": "A", "data": "10.0.0.11" },
+                    { "name": "fs01", "type": "A", "data": "10.0.0.20" },
+                    { "name": "intranet", "type": "CNAME", "data": "fs01.corp.contoso.com" },
+                    { "name": "par-ws-001", "type": "A", "data": "10.0.1.101", "ttl": 1200, "timestamp": "2026-11-25T07:00:00Z" },
+                    { "name": "par-ws-002", "type": "A", "data": "10.0.1.102", "ttl": 1200, "timestamp": "2026-10-28T07:00:00Z" },
+                    { "name": "DomainDnsZones", "type": "A", "data": "10.0.0.10", "ttl": 600, "timestamp": "2026-11-26T06:00:00Z" },
+                    { "name": "ForestDnsZones", "type": "A", "data": "10.0.0.10", "ttl": 600, "timestamp": "2026-11-26T06:00:00Z" },
+                    { "name": "_msdcs", "type": "NS", "data": "dc01.corp.contoso.com" },
+                    { "name": "_ldap._tcp", "type": "SRV", "data": "dc01.corp.contoso.com", "priority": 0, "weight": 100, "port": 389, "ttl": 600 },
+                    { "name": "_ldap._tcp", "type": "SRV", "data": "dc02.corp.contoso.com", "priority": 0, "weight": 100, "port": 389, "ttl": 600 },
+                    { "name": "_kerberos._tcp", "type": "SRV", "data": "dc01.corp.contoso.com", "priority": 0, "weight": 100, "port": 88, "ttl": 600 },
+                    { "name": "_kerberos._tcp", "type": "SRV", "data": "dc02.corp.contoso.com", "priority": 0, "weight": 100, "port": 88, "ttl": 600 },
+                    { "name": "_kerberos._udp", "type": "SRV", "data": "dc01.corp.contoso.com", "priority": 0, "weight": 100, "port": 88, "ttl": 600 },
+                    { "name": "_kpasswd._tcp", "type": "SRV", "data": "dc01.corp.contoso.com", "priority": 0, "weight": 100, "port": 464, "ttl": 600 },
+                    { "name": "_gc._tcp", "type": "SRV", "data": "dc01.corp.contoso.com", "priority": 0, "weight": 100, "port": 3268, "ttl": 600 },
+                    { "name": "_ldap._tcp.Default-First-Site-Name._sites", "type": "SRV", "data": "dc01.corp.contoso.com", "priority": 0, "weight": 100, "port": 389, "ttl": 600 },
+                    { "name": "_ldap._tcp.Default-First-Site-Name._sites", "type": "SRV", "data": "dc02.corp.contoso.com", "priority": 0, "weight": 100, "port": 389, "ttl": 600 },
+                    { "name": "_kerberos._tcp.Default-First-Site-Name._sites", "type": "SRV", "data": "dc01.corp.contoso.com", "priority": 0, "weight": 100, "port": 88, "ttl": 600 }
+                ]
+            },
+            {
+                "name": "_msdcs.corp.contoso.com", "partition": "Forest", "dynamicUpdate": "Secure",
+                "records": [
+                    { "name": "@", "type": "SOA", "serial": 87, "primaryServer": "dc01.corp.contoso.com", "responsiblePerson": "hostmaster.corp.contoso.com", "refresh": 900, "retry": 600, "expire": 86400, "minimumTtl": 3600, "ttl": 3600 },
+                    { "name": "@", "type": "NS", "data": "dc01.corp.contoso.com", "ttl": 3600 },
+                    { "name": "gc", "type": "A", "data": "10.0.0.10", "ttl": 600 },
+                    { "name": "2f4c1e6a-3b8d-4d0e-9a71-5c2e8f0b4d13", "type": "CNAME", "data": "dc01.corp.contoso.com", "ttl": 600 },
+                    { "name": "7a0d9c52-81e4-4b6f-a3c9-0e5d2b7f1a86", "type": "CNAME", "data": "dc02.corp.contoso.com", "ttl": 600 },
+                    { "name": "_ldap._tcp.dc", "type": "SRV", "data": "dc01.corp.contoso.com", "priority": 0, "weight": 100, "port": 389, "ttl": 600 },
+                    { "name": "_ldap._tcp.dc", "type": "SRV", "data": "dc02.corp.contoso.com", "priority": 0, "weight": 100, "port": 389, "ttl": 600 },
+                    { "name": "_kerberos._tcp.dc", "type": "SRV", "data": "dc01.corp.contoso.com", "priority": 0, "weight": 100, "port": 88, "ttl": 600 },
+                    { "name": "_ldap._tcp.gc", "type": "SRV", "data": "dc01.corp.contoso.com", "priority": 0, "weight": 100, "port": 3268, "ttl": 600 },
+                    { "name": "_ldap._tcp.pdc", "type": "SRV", "data": "dc01.corp.contoso.com", "priority": 0, "weight": 100, "port": 389, "ttl": 600 }
+                ]
+            },
+            {
+                "name": "0.10.in-addr.arpa", "partition": "Domain", "dynamicUpdate": "Secure",
+                "records": [
+                    { "name": "@", "type": "SOA", "serial": 41, "primaryServer": "dc01.corp.contoso.com", "responsiblePerson": "hostmaster.corp.contoso.com", "refresh": 900, "retry": 600, "expire": 86400, "minimumTtl": 3600, "ttl": 3600 },
+                    { "name": "@", "type": "NS", "data": "dc01.corp.contoso.com", "ttl": 3600 },
+                    { "name": "10.0", "type": "PTR", "data": "dc01.corp.contoso.com" },
+                    { "name": "11.0", "type": "PTR", "data": "dc02.corp.contoso.com" },
+                    { "name": "20.0", "type": "PTR", "data": "fs01.corp.contoso.com" },
+                    { "name": "101.1", "type": "PTR", "data": "par-ws-001.corp.contoso.com", "ttl": 1200, "timestamp": "2026-11-25T07:00:00Z" },
+                    { "name": "102.1", "type": "PTR", "data": "par-ws-002.corp.contoso.com", "ttl": 1200, "timestamp": "2026-10-28T07:00:00Z" }
+                ]
+            }
+        ]
+    },
     "owner": "Domain Admins",
     "permissions": [
         { "principal": "NT AUTHORITY\\SYSTEM", "rights": [ "GenericAll" ] },

@@ -316,6 +316,24 @@ class OADUCDirectory {
         return $this.LapsSchema
     }
 
+    # The DNS zones of the domain integrated in Active Directory, read once (GetDnsZones); in
+    # memory, those of the JSON description and their records (DnsRecordData: a list by zone name).
+    hidden [OADUCDnsZone[]]$DnsZones
+    hidden [hashtable]$DnsRecordData
+
+    # The DNS zones of the domain: forward and reverse, and those of the root hints and of the
+    # trust anchors (their Kind).
+    [OADUCDnsZone[]] GetDnsZones() {
+        if ($null -eq $this.DnsZones) { $this.DnsZones = [OADUCDnsZone[]]@($this.LoadDnsZones()) }
+        return $this.DnsZones
+    }
+
+    # The records of a zone, read each time: those of its nodes that are not deleted.
+    [OADUCDnsRecord[]] ReadDnsRecords([OADUCDnsZone]$Zone) {
+        if ($null -eq $Zone) { throw 'The zone is required.' }
+        return [OADUCDnsRecord[]]@($this.LoadDnsRecords($Zone))
+    }
+
     # The names of the GUIDs of the schema and of the extended rights of the forest, as the
     # permissions name them (classes, attributes, property sets, extended rights, validated
     # writes), read once.
@@ -833,6 +851,8 @@ class OADUCDirectory {
     }
     hidden [bool] LoadProtection([object]$Item) { return [bool]$Item.IsProtected }
     hidden [string[]] LoadLapsSchema() { return [string[]]@() }
+    hidden [OADUCDnsZone[]] LoadDnsZones() { return [OADUCDnsZone[]]@() }
+    hidden [OADUCDnsRecord[]] LoadDnsRecords([OADUCDnsZone]$Zone) { return [OADUCDnsRecord[]]@(Read-OADUCMemoryDnsRecord -Directory $this -Zone $Zone) }
     hidden [hashtable] LoadSchemaGuids() { return Get-OADUCMemorySchemaGuid -Directory $this }
     hidden [void] LoadManagedState([object[]]$Items) { Read-OADUCMemoryManagedState -Directory $this -Item $Items }
     hidden [OADUCSecurityDescriptor] LoadSecurityDescriptor([string]$DistinguishedName) {
@@ -1002,6 +1022,8 @@ class OADUCLdapDirectory : OADUCDirectory {
     hidden [string[]] LoadLapsSchema() {
         return [string[]]@(Read-OADUCLdapLapsSchema -Directory $this)
     }
+    hidden [OADUCDnsZone[]] LoadDnsZones() { return [OADUCDnsZone[]]@(Read-OADUCLdapDnsZone -Directory $this) }
+    hidden [OADUCDnsRecord[]] LoadDnsRecords([OADUCDnsZone]$Zone) { return [OADUCDnsRecord[]]@(Read-OADUCLdapDnsRecord -Directory $this -Zone $Zone) }
     hidden [hashtable] LoadSchemaGuids() { return Read-OADUCLdapSchemaGuid -Directory $this }
     hidden [void] LoadManagedState([object[]]$Items) { Read-OADUCLdapManagedState -Directory $this -Item $Items }
     hidden [OADUCSecurityDescriptor] LoadSecurityDescriptor([string]$DistinguishedName) {

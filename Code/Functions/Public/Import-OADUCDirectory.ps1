@@ -39,6 +39,15 @@ function Import-OADUCDirectory {
                                  description, protectedFromAccidentalDeletion, appliesTo (account
                                  names or distinguished names of users and groups) } ]
             lapsSchema           the LAPS the schema has: [ Windows, Legacy ]; none by default
+            dns                  the DNS zones integrated in Active Directory: { zones: [ { name,
+                                 partition (Domain, the default, Forest or Legacy), dynamicUpdate
+                                 (None, NonsecureAndSecure, Secure: the default), aging { enabled,
+                                 noRefreshHours, refreshHours }, records: [ { name (@ for the
+                                 zone), type (A, AAAA, CNAME, MX, NS, PTR, SRV, TXT, SOA...), data
+                                 (the address or the host), ttl, timestamp (ISO 8601: a dynamic
+                                 record; static without), preference (MX), priority, weight, port
+                                 (SRV), text (TXT), and for the SOA serial, primaryServer,
+                                 responsiblePerson, refresh, retry, expire, minimumTtl } ] } ] }
             owner, permissions, inheritanceDisabled
                                  the permissions of the domain (at the top), of a container, an
                                  organizational unit or an object (in its entry): its owner (an
@@ -187,6 +196,7 @@ function Import-OADUCDirectory {
     if ($data.passwordPolicy -or $data.passwordPolicies) {
         $directory.PasswordPolicyData = @{ Domain = $data.passwordPolicy; Policies = @($data.passwordPolicies) }
     }
+    try { Import-OADUCMemoryDnsData -Directory $directory -Data $data.dns } catch { throw "'$Path': $($_.Exception.Message)" }
     $directory.LapsSchema = [string[]]@($data.lapsSchema | Where-Object { $_ } | ForEach-Object { "$_" })
     foreach ($kind in $directory.LapsSchema) { if ($kind -notin 'Windows', 'Legacy') { throw "'$Path': the LAPS of the schema is of kind ${kind}: Windows or Legacy." } }
     $directory

@@ -64,6 +64,8 @@ nav = [
       "reference/commands/get-oaducdelegationrole.md",
       "reference/commands/get-oaducdelegationtask.md",
       "reference/commands/get-oaducdirectory.md",
+      "reference/commands/get-oaducdnsrecord.md",
+      "reference/commands/get-oaducdnszone.md",
       "reference/commands/get-oaducfinegrainedpasswordpolicy.md",
       "reference/commands/get-oaducinterfacelanguage.md",
       "reference/commands/get-oaduclapspassword.md",

@@ -46,6 +46,15 @@ precedence (required), id, the settings of passwordPolicy,
 description, protectedFromAccidentalDeletion, appliesTo (account
 names or distinguished names of users and groups) } ]
 lapsSchema           the LAPS the schema has: [ Windows, Legacy ]; none by default
+dns                  the DNS zones integrated in Active Directory: { zones: [ { name,
+partition (Domain, the default, Forest or Legacy), dynamicUpdate
+(None, NonsecureAndSecure, Secure: the default), aging { enabled,
+noRefreshHours, refreshHours }, records: [ { name (@ for the
+zone), type (A, AAAA, CNAME, MX, NS, PTR, SRV, TXT, SOA...), data
+(the address or the host), ttl, timestamp (ISO 8601: a dynamic
+record; static without), preference (MX), priority, weight, port
+(SRV), text (TXT), and for the SOA serial, primaryServer,
+responsiblePerson, refresh, retry, expire, minimumTtl } ] } ] }
 owner, permissions, inheritanceDisabled
 the permissions of the domain (at the top), of a container, an
 organizational unit or an object (in its entry): its owner (an

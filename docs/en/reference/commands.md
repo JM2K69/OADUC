@@ -249,6 +249,22 @@ Grant-OADUCDelegation -Identity 'OU=Users,OU=Lyon,OU=Sites,DC=corp,DC=contoso,DC
 Get-OADUCRoleAssignment | Where-Object State -EQ 'Partial'
 ```
 
+## DNS
+
+The zones integrated in Active Directory and their records, read over LDAP for Windows and Samba
+AD domains alike: the zones of the partitions DomainDnsZones and ForestDnsZones and of
+`CN=MicrosoftDNS,CN=System`, the values of `dnsRecord` of their nodes ([MS-DNSP]).
+
+| Command | Does |
+|---|---|
+| [`Get-OADUCDnsZone`](commands/get-oaducdnszone.md) `[-Name] [-All]` `[-Directory] [-Server] [-Credential] [-UseSsl]` | the zones: forward and reverse, where they are, their type, their dynamic updates, the aging of their records; the root hints and the trust anchors with `-All` |
+| [`Get-OADUCDnsRecord`](commands/get-oaducdnsrecord.md) `-Zone [-Name] [-Type]` `[-Directory] [-Server] [-Credential] [-UseSsl]` | the records of a zone: their name, type, data as the DNS console shows it, TTL, time stamp (none: static) |
+
+```powershell
+Get-OADUCDnsZone | Format-Table Name, Kind, Partition, DynamicUpdate, AgingEnabled
+Get-OADUCDnsRecord -Zone corp.contoso.com -Type A, AAAA | Format-Table HostName, Data, TimeStamp
+```
+
 ## The configuration
 
 | Command | Does |
@@ -332,6 +348,8 @@ Register-OADUCAddOn -Name 'OADUC.Contoso' -Contract 1 -BeforeChange {
 | `OADUC.AddOn` | `Register-OADUCAddOn` | `Name`, `Edition`, `Version`, `Contract`, `State`, `Reason`, `Path` |
 | `OADUC.Update` | `Test-OADUCUpdate` | `Name`, `InstalledVersion`, `LatestVersion`, `UpdateAvailable`, `Published`, `UpdateCommand`, `AddOns`, `Package` |
 | `OADUC.EventSource` | `Register-OADUCEventSource` | `Source`, `Log`, `Created` |
+| `OADUCDnsZone` | `Get-OADUCDnsZone` | `Name`, `DistinguishedName`, `Partition` (`Domain`, `Forest`, `Legacy`), `Kind` (`Forward`, `Reverse`, `RootHints`, `TrustAnchors`), `ZoneType`, `DynamicUpdate`, `AgingEnabled`, `NoRefreshInterval`, `RefreshInterval`, `ScavengingServers` |
+| `OADUCDnsRecord` | `Get-OADUCDnsRecord` | `Zone`, `Name`, `HostName`, `Type`, `Data`, `TimeToLive`, `TimeStamp`, `Address`, `Target`, `Preference`, `Priority`, `Weight`, `Port`, `Text`, and for the SOA `SerialNumber`, `PrimaryServer`, `ResponsiblePerson`, `Refresh`, `Retry`, `Expire`, `MinimumTimeToLive` |
 | `OADUCDelegationRole` | `Get-OADUCDelegationRole` | `Name`, `Description`, `Tasks`, `Permissions` |
 | `OADUCRoleAssignment` | `Get-OADUCRoleAssignment`, `Grant-OADUCDelegation -Role -PassThru` | `Role`, `Principal`, `Sid`, `DistinguishedName`, `State` (`Granted`, `Partial`), `Missing` |
 | `PSCustomObject` | `Get-OADUCConfiguration` | `DefaultPath`, `Domain`, `DomainPath`, `DomainFileExists`, `Problem`, `Configuration` |

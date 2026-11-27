@@ -616,6 +616,30 @@ InModuleScope -ModuleName OADUC {
             }
         }
 
+        It 'Reads the DNS zones of the domain and the records of its zone, as its DNS server answers them' {
+            $Read = Get-OADUCDirectory -Server $env:OADUC_TEST_LDAP_SERVER
+            $Zones = @(Get-OADUCDnsZone -Directory $Read)
+            $Zone = @($Zones | Where-Object { $_.Name -eq $Read.DomainName })[0]
+            $Zone | Should -Not -BeNullOrEmpty -Because 'the zone of the domain is integrated in Active Directory'
+            $Zone.Partition | Should -Be 'Domain'
+            $Zone.Kind | Should -Be 'Forward'
+            @($Zones | Where-Object { $_.Name -eq "_msdcs.$($Read.DomainName)" }).Partition | Should -Be 'Forest'
+            $Records = @(Get-OADUCDnsRecord -Directory $Read -Zone $Zone)
+            $Soa = @($Records | Where-Object Type -EQ 'SOA')[0]
+            $Soa.Name | Should -Be '@'
+            $Soa.PrimaryServer | Should -Not -BeNullOrEmpty
+            $Ldap = @($Records | Where-Object { $_.Name -eq '_ldap._tcp' -and $_.Type -eq 'SRV' })
+            @($Ldap.Port) | Should -Contain 389
+            @($Ldap.Target | ForEach-Object { $_.ToLowerInvariant() }) | Should -Contain $env:OADUC_TEST_LDAP_SERVER.ToLowerInvariant() -Because 'the domain controller read is a domain controller of its domain'
+            # The serial of the SOA as the DNS server answers it (dig on Linux, Resolve-DnsName on Windows).
+            $Answer = if (Get-Command Resolve-DnsName -ErrorAction SilentlyContinue) {
+                @(Resolve-DnsName -Name $Zone.Name -Type SOA -Server $env:OADUC_TEST_LDAP_SERVER -DnsOnly | Where-Object Type -EQ 'SOA')[0].SerialNumber
+            } elseif (Get-Command dig -ErrorAction SilentlyContinue) {
+                @(("$(dig +short SOA $Zone.Name "@$($env:OADUC_TEST_LDAP_SERVER)")".Trim() -split '\s+'))[2]
+            }
+            if ($Answer) { [uint32]$Answer | Should -Be $Soa.SerialNumber -Because 'the DNS server serves the zone the directory keeps' }
+        }
+
         It 'Knows the GUIDs of the schema as the forest defines them' {
             # The table of a directory in memory, against the schema and the extended rights of the
             # domain controller: the same GUIDs for the same names (Samba AD names some extended
