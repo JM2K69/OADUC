@@ -90,6 +90,17 @@
         ExcludeAmbiguous = $true
     }
 
+    # The delegation of control of the containers (Delegate Control..., Grant-OADUCDelegation).
+    Delegation = @{
+        # The roles of the domain: what a helpdesk, a team or a service is given on the containers
+        # it manages, under a name. Each one a table: Name, Description, Tasks (the tasks of
+        # Get-OADUCDelegationTask), Permissions (entries of its own: @{ rights = 'ReadProperty',
+        # 'WriteProperty'; objectType = 'telephoneNumber'; appliesTo = 'Descendants';
+        # inheritedObjectType = 'user' }, as Add-OADUCObjectPermission takes them). The console of
+        # the users and computers and New-OADUCDelegationRole write them.
+        Roles = @()
+    }
+
     # The settings of the add-ons (Register-OADUCAddOn): a table per add-on, by its name without
     # OADUC. (Contoso for OADUC.Contoso). OADUC keeps them as they are, each add-on checks its own;
     # the Settings window does not show them, and keeps them when it saves.

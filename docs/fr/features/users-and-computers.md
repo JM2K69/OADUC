@@ -226,7 +226,8 @@ affiche la même chose.
 **Délégation de contrôle...** d'une unité d'organisation, d'un conteneur ou du domaine (dans
 l'arborescence, ou une ligne de la liste), comme l'Assistant Délégation de contrôle d'Utilisateurs
 et ordinateurs Active Directory sur une page : les utilisateurs ou groupes (**Ajouter...** les
-choisit dans la fenêtre Sélectionner), et les tâches à déléguer :
+choisit dans la fenêtre Sélectionner), les [rôles du domaine](delegation.md) à leur donner, et les
+tâches à déléguer :
 
 - celles de l'assistant de Windows : Créer, supprimer et gérer les comptes d'utilisateurs ;
   Réinitialiser les mots de passe utilisateur et forcer le changement de mot de passe à la
@@ -239,11 +240,14 @@ choisit dans la fenêtre Sélectionner), et les tâches à déléguer :
   Faire expirer les mots de passe LAPS des ordinateurs, Laisser les ordinateurs écrire leur propre
   mot de passe LAPS (pour SELF, comme `Set-LapsADComputerSelfPermission`).
 
-OK pose sur le conteneur les entrées de chaque tâche pour chaque compte, comme l'assistant de
-Windows les pose, chacune soumise aux add-ons et écrite dans le journal d'audit ; la page
-[Sécurité](#securite) les montre, et
+OK pose sur le conteneur les entrées de chaque rôle et de chaque tâche pour chaque compte, comme
+l'assistant de Windows les pose, chacune soumise aux add-ons et écrite dans le journal d'audit ; la
+page [Sécurité](#securite) les montre, et
 [`Get-OADUCDelegation`](../reference/commands/get-oaducdelegation.md) indique quelles tâches un
-conteneur délègue, et à qui (accordée, ou partielle quand certaines de ses entrées manquent).
+conteneur délègue, et à qui (accordée, ou partielle quand certaines de ses entrées manquent). Un
+rôle, ce sont des tâches et des autorisations propres sous un nom, défini une fois pour le domaine :
+un administrateur du domaine crée, modifie et supprime les rôles par un clic droit sur leur liste ;
+la console [Délégation et rôles](delegation.md) indique qui détient quel rôle et où.
 
 ![Délégation de contrôle](../assets/screenshots/21-users-computers-delegation.fr.png)
 
@@ -353,7 +357,7 @@ Chaque action de la console est une commande, pour les scripts :
 | Réinitialiser le mot de passe, Générer | [`Set-OADUCAccountPassword`](../reference/commands/set-oaducaccountpassword.md), [`New-OADUCPassword`](../reference/commands/new-oaducpassword.md), [`Get-OADUCResultantPasswordPolicy`](../reference/commands/get-oaducresultantpasswordpolicy.md) |
 | Déplacer, supprimer, renommer, la protection | [`Move-OADUCObject`](../reference/commands/move-oaducobject.md), [`Remove-OADUCObject`](../reference/commands/remove-oaducobject.md), [`Rename-OADUCObject`](../reference/commands/rename-oaducobject.md), [`Set-OADUCObject`](../reference/commands/set-oaducobject.md) |
 | Ajouter à un groupe, Membres, Membre de | [`Add-OADUCGroupMember`](../reference/commands/add-oaducgroupmember.md), [`Remove-OADUCGroupMember`](../reference/commands/remove-oaducgroupmember.md) |
-| Délégation de contrôle | [`Get-OADUCDelegationTask`](../reference/commands/get-oaducdelegationtask.md), [`Grant-OADUCDelegation`](../reference/commands/grant-oaducdelegation.md), [`Revoke-OADUCDelegation`](../reference/commands/revoke-oaducdelegation.md), [`Get-OADUCDelegation`](../reference/commands/get-oaducdelegation.md) |
+| Délégation de contrôle | [`Get-OADUCDelegationTask`](../reference/commands/get-oaducdelegationtask.md), [`Grant-OADUCDelegation`](../reference/commands/grant-oaducdelegation.md), [`Revoke-OADUCDelegation`](../reference/commands/revoke-oaducdelegation.md), [`Get-OADUCDelegation`](../reference/commands/get-oaducdelegation.md), [`Get-OADUCDelegationRole`](../reference/commands/get-oaducdelegationrole.md), [`Get-OADUCRoleAssignment`](../reference/commands/get-oaducroleassignment.md) |
 | Sécurité | [`Get-OADUCObjectSecurity`](../reference/commands/get-oaducobjectsecurity.md), [`Add-OADUCObjectPermission`](../reference/commands/add-oaducobjectpermission.md), [`Remove-OADUCObjectPermission`](../reference/commands/remove-oaducobjectpermission.md), [`Set-OADUCObjectOwner`](../reference/commands/set-oaducobjectowner.md), [`Disable-OADUCObjectInheritance`](../reference/commands/disable-oaducobjectinheritance.md), [`Enable-OADUCObjectInheritance`](../reference/commands/enable-oaducobjectinheritance.md) |
 | LAPS : Afficher le mot de passe, Expirer maintenant | [`Get-OADUCLapsPassword`](../reference/commands/get-oaduclapspassword.md), [`Set-OADUCLapsPasswordExpiration`](../reference/commands/set-oaduclapspasswordexpiration.md) |
 

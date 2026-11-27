@@ -19,6 +19,9 @@ function Grant-OADUCDelegation {
         The users or groups: their name, account name, DOMAIN\name, a well-known name or a SID.
     .PARAMETER Task
         The tasks, as Get-OADUCDelegationTask names them.
+    .PARAMETER Role
+        The roles of the configuration of the domain, by their name (Get-OADUCDelegationRole): their
+        tasks and their own permissions.
     .PARAMETER PassThru
         Gives the delegations of the container to these accounts once done (Get-OADUCDelegation).
     .PARAMETER Directory
@@ -34,6 +37,8 @@ function Grant-OADUCDelegation {
         Grant-OADUCDelegation -Identity 'OU=Users,OU=Lyon,OU=Sites,DC=corp,DC=contoso,DC=com' -Principal 'GG-Lyon-Helpdesk' -Task ResetUserPasswords, UnlockUsers
     .EXAMPLE
         Grant-OADUCDelegation -Identity 'OU=Workstations,OU=Lyon,OU=Sites,DC=corp,DC=contoso,DC=com' -Principal 'GG-Lyon-Helpdesk' -Task ReadLapsPasswords -WhatIf
+    .EXAMPLE
+        Grant-OADUCDelegation -Identity 'OU=Lyon,OU=Sites,DC=corp,DC=contoso,DC=com' -Principal 'GG-Lyon-Helpdesk' -Role 'Helpdesk'
     .OUTPUTS
         OADUCDelegation
     .LINK
@@ -44,7 +49,7 @@ function Grant-OADUCDelegation {
         Get-OADUCDelegationTask
     #>
     [CmdletBinding(SupportsShouldProcess, DefaultParameterSetName = 'Domain')]
-    [OutputType([OADUCDelegation])]
+    [OutputType([OADUCDelegation], [OADUCRoleAssignment])]
     param(
         [Parameter(Mandatory, Position = 0, ValueFromPipeline, ValueFromPipelineByPropertyName)]
         [Alias('DistinguishedName')]
@@ -52,10 +57,11 @@ function Grant-OADUCDelegation {
 
         [string[]]$Principal,
 
-        [Parameter(Mandatory)]
         [ValidateSet('ManageUsers', 'ResetUserPasswords', 'UnlockUsers', 'ReadUsers', 'ManageGroups', 'ModifyGroupMembership', 'ManageComputers', 'ManageGroupPolicyLinks',
             'RsopPlanning', 'RsopLogging', 'ManageInetOrgPersons', 'ResetInetOrgPersonPasswords', 'ReadInetOrgPersons', 'ReadLapsPasswords', 'ExpireLapsPasswords', 'LapsComputerSelf')]
-        [string[]]$Task,
+        [string[]]$Task = @(),
+
+        [string[]]$Role = @(),
 
         [switch]$PassThru,
 
@@ -78,8 +84,20 @@ function Grant-OADUCDelegation {
     }
     process {
         try {
+            if (-not $Task.Count -and -not $Role.Count) { throw 'Give the tasks (-Task) or the roles (-Role) to delegate.' }
             $item = Resolve-OADUCDelegationContainer -Directory $Directory -Identity $Identity
             $sids = [System.Collections.Generic.List[string]]::new()
+            foreach ($definition in @(foreach ($each in $Role) { Get-OADUCDelegationRoleByName -Name $each })) {
+                if (-not $Principal) { throw "The role $($definition.Name) is delegated to accounts: give -Principal." }
+                foreach ($account in $Principal) {
+                    $sid = Resolve-OADUCPrincipalSid -Directory $Directory -Principal $account
+                    $aces = Get-OADUCDelegationRoleAce -Directory $Directory -Role $definition -Sid $sid
+                    if ($PSCmdlet.ShouldProcess($item.DistinguishedName, "Delegate the role '$($definition.Name)' to $account")) {
+                        $null = $Directory.AddPermission($item, @($aces))
+                        $sids.Add($sid)
+                    }
+                }
+            }
             foreach ($name in $Task) {
                 $definition = $script:OADUCDelegationTask[$name]
                 $accounts = if ($definition.Self) { @('NT AUTHORITY\SELF') } elseif ($Principal) { $Principal } else { throw "The task $name is delegated to accounts: give -Principal." }
@@ -92,7 +110,10 @@ function Grant-OADUCDelegation {
                     }
                 }
             }
-            if ($PassThru -and $sids.Count) { @(Find-OADUCDelegation -Directory $Directory -DistinguishedName $item.DistinguishedName | Where-Object { $sids -contains $_.Sid -and $Task -contains $_.Task }) }
+            if ($PassThru -and $sids.Count) {
+                @(Find-OADUCDelegation -Directory $Directory -DistinguishedName $item.DistinguishedName | Where-Object { $sids -contains $_.Sid -and $Task -contains $_.Task })
+                if ($Role.Count) { @(Find-OADUCRoleAssignment -Directory $Directory -Container @($item) -Role @(foreach ($each in $Role) { Get-OADUCDelegationRoleByName -Name $each }) | Where-Object { $sids -contains $_.Sid }) }
+            }
         } catch {
             $PSCmdlet.WriteError([System.Management.Automation.ErrorRecord]::new([System.InvalidOperationException]::new($_.Exception.GetBaseException().Message, $_.Exception), 'OADUCGrantDelegation', 'WriteError', $Identity))
         }

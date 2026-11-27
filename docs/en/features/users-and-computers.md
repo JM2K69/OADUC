@@ -211,7 +211,8 @@ only, a directory read only shows it too; the groups of the account are read as 
 
 **Delegate Control...** of an organizational unit, a container or the domain (in the tree, or a
 row of the list), as the Delegation of Control Wizard of Active Directory Users and Computers on one
-page: the users or groups (**Add...** chooses them in the window Select), and the tasks to delegate:
+page: the users or groups (**Add...** chooses them in the window Select), the
+[roles of the domain](delegation.md) to give them, and the tasks to delegate:
 
 - those of the wizard of Windows: Create, delete, and manage user accounts; Reset user passwords
   and force password change at next logon; Read all user information; Create, delete and manage
@@ -222,10 +223,13 @@ page: the users or groups (**Add...** chooses them in the window Select), and th
   Expire the LAPS passwords of the computers, Let the computers write their own LAPS password (for
   SELF, as `Set-LapsADComputerSelfPermission`).
 
-OK sets on the container the entries of each task for each account, as the wizard of Windows sets
-them, each one through the add-ons and to the audit log; the [Security](#security) page shows them,
-and [`Get-OADUCDelegation`](../reference/commands/get-oaducdelegation.md) says which tasks a
-container delegates, and to whom (granted, or partial when some of their entries are missing).
+OK sets on the container the entries of each role and task for each account, as the wizard of
+Windows sets them, each one through the add-ons and to the audit log; the [Security](#security) page
+shows them, and [`Get-OADUCDelegation`](../reference/commands/get-oaducdelegation.md) says which
+tasks a container delegates, and to whom (granted, or partial when some of their entries are
+missing). A role is tasks and permissions of its own under a name, defined once for the domain: an
+administrator of the domain creates, changes and deletes the roles by a right-click on their list;
+the console [Delegation and Roles](delegation.md) says who holds which role where.
 
 ![Delegation of Control](../assets/screenshots/21-users-computers-delegation.png)
 
@@ -332,7 +336,7 @@ Each action of the console is a command, for scripts:
 | Reset Password, Generate | [`Set-OADUCAccountPassword`](../reference/commands/set-oaducaccountpassword.md), [`New-OADUCPassword`](../reference/commands/new-oaducpassword.md), [`Get-OADUCResultantPasswordPolicy`](../reference/commands/get-oaducresultantpasswordpolicy.md) |
 | Move, Delete, Rename, the protection | [`Move-OADUCObject`](../reference/commands/move-oaducobject.md), [`Remove-OADUCObject`](../reference/commands/remove-oaducobject.md), [`Rename-OADUCObject`](../reference/commands/rename-oaducobject.md), [`Set-OADUCObject`](../reference/commands/set-oaducobject.md) |
 | Add to a group, Members, Member Of | [`Add-OADUCGroupMember`](../reference/commands/add-oaducgroupmember.md), [`Remove-OADUCGroupMember`](../reference/commands/remove-oaducgroupmember.md) |
-| Delegate Control | [`Get-OADUCDelegationTask`](../reference/commands/get-oaducdelegationtask.md), [`Grant-OADUCDelegation`](../reference/commands/grant-oaducdelegation.md), [`Revoke-OADUCDelegation`](../reference/commands/revoke-oaducdelegation.md), [`Get-OADUCDelegation`](../reference/commands/get-oaducdelegation.md) |
+| Delegate Control | [`Get-OADUCDelegationTask`](../reference/commands/get-oaducdelegationtask.md), [`Grant-OADUCDelegation`](../reference/commands/grant-oaducdelegation.md), [`Revoke-OADUCDelegation`](../reference/commands/revoke-oaducdelegation.md), [`Get-OADUCDelegation`](../reference/commands/get-oaducdelegation.md), [`Get-OADUCDelegationRole`](../reference/commands/get-oaducdelegationrole.md), [`Get-OADUCRoleAssignment`](../reference/commands/get-oaducroleassignment.md) |
 | Security | [`Get-OADUCObjectSecurity`](../reference/commands/get-oaducobjectsecurity.md), [`Add-OADUCObjectPermission`](../reference/commands/add-oaducobjectpermission.md), [`Remove-OADUCObjectPermission`](../reference/commands/remove-oaducobjectpermission.md), [`Set-OADUCObjectOwner`](../reference/commands/set-oaducobjectowner.md), [`Disable-OADUCObjectInheritance`](../reference/commands/disable-oaducobjectinheritance.md), [`Enable-OADUCObjectInheritance`](../reference/commands/enable-oaducobjectinheritance.md) |
 | LAPS: Show password, Expire now | [`Get-OADUCLapsPassword`](../reference/commands/get-oaduclapspassword.md), [`Set-OADUCLapsPasswordExpiration`](../reference/commands/set-oaduclapspasswordexpiration.md) |
 

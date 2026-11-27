@@ -7,8 +7,8 @@ _The help of the command, as `Get-Help Revoke-OADUCDelegation -Full` gives it._
 ## Syntax
 
 ```powershell
-Revoke-OADUCDelegation [-Identity] <string> -Task <string[]> [-Principal <string[]>] [-Server <string>] [-Credential <pscredential>] [-UseSsl] [-WhatIf] [-Confirm] [<CommonParameters>]
-Revoke-OADUCDelegation [-Identity] <string> -Task <string[]> -Directory <OADUCDirectory> [-Principal <string[]>] [-WhatIf] [-Confirm] [<CommonParameters>]
+Revoke-OADUCDelegation [-Identity] <string> [-Principal <string[]>] [-Task <string[]>] [-Role <string[]>] [-Server <string>] [-Credential <pscredential>] [-UseSsl] [-WhatIf] [-Confirm] [<CommonParameters>]
+Revoke-OADUCDelegation [-Identity] <string> -Directory <OADUCDirectory> [-Principal <string[]>] [-Task <string[]>] [-Role <string[]>] [-WhatIf] [-Confirm] [<CommonParameters>]
 ```
 
 ## Description
@@ -41,7 +41,15 @@ The tasks, as Get-OADUCDelegationTask names them.
 
 | Type | Required | Position | Default value | Accepts pipeline input |
 |---|---|---|---|---|
-| `String[]` | Yes | Named | None | No |
+| `String[]` | No | Named | `@()` | No |
+
+### -Role
+
+The roles of the configuration of the domain, by their name (Get-OADUCDelegationRole): their tasks and their own permissions.
+
+| Type | Required | Position | Default value | Accepts pipeline input |
+|---|---|---|---|---|
+| `String[]` | No | Named | `@()` | No |
 
 ### -Directory
 

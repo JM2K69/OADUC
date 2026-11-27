@@ -83,6 +83,27 @@ moins la longueur minimale de sa stratégie de mot de passe, quels que soient ce
 | `Password.Symbols` | `$true` | un mot de passe contient des symboles (`!#%&*+-=?@_`), pas seulement des lettres et des chiffres |
 | `Password.ExcludeAmbiguous` | `$true` | les caractères qui se ressemblent sont exclus : `0` et `O`, `1`, `l` et `I` |
 
+## Delegation
+
+| Réglage | Par défaut | |
+|---|---|---|
+| `Delegation.Roles` | `@()` | les rôles du domaine : une table pour chacun, son `Name`, sa `Description`, ses `Tasks` (les noms de `Get-OADUCDelegationTask`) et ses `Permissions` (comme `Add-OADUCObjectPermission` les décrit, sans `principal` : le compte est celui auquel le rôle est attribué) |
+
+La console [Délégation et rôles](../features/delegation.md) et `New-`, `Set-` et
+`Remove-OADUCDelegationRole` les écrivent (un administrateur du domaine), les autres réglages tels
+qu'ils sont ; `Grant-OADUCDelegation -Role` les attribue. Un rôle a un nom qu'aucun autre rôle n'a,
+une tâche ou une autorisation au moins.
+
+```powershell
+Delegation = @{
+    Roles = @(
+        @{ Name = 'Support'; Description = 'Mots de passe et déverrouillage'; Tasks = @('ResetUserPasswords', 'UnlockUsers')
+           Permissions = @(@{ rights = 'ReadProperty', 'WriteProperty'; objectType = 'telephoneNumber'; appliesTo = 'Descendants'; inheritedObjectType = 'user' }) }
+        @{ Name = 'Techniciens postes'; Tasks = @('ManageComputers', 'ReadLapsPasswords', 'ExpireLapsPasswords') }
+    )
+}
+```
+
 ## AddOns
 
 Les réglages des [add-ons](../technical/add-ons.md) pour le domaine : une table par add-on, nommée

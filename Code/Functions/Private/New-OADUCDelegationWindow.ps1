@@ -2,9 +2,12 @@
     The window Delegation of Control of the console of the users and computers, as the Delegation of
     Control Wizard of Active Directory Users and Computers on one page: the users and groups the
     control of a container is delegated to (Add... in the window Select, Remove), and the tasks
-    (Get-OADUCDelegationTask), those of LAPS when the schema of the forest has LAPS. OK sets the
-    entries of each task for each account on the container (OADUCDirectory.AddPermission: the
-    add-ons, the audit log); a refusal is said in the window, which stays open.
+    (Get-OADUCDelegationTask), those of LAPS when the schema of the forest has LAPS, and the roles of
+    the domain (Get-OADUCDelegationRole) above them. OK sets the entries of each role and task for
+    each account on the container (OADUCDirectory.AddPermission: the add-ons, the audit log); a
+    refusal is said in the window, which stays open. An administrator of the domain defines the
+    roles there: New role... in the menu of the list of the roles, Edit role... and Delete role in
+    the menu of a role (New-OADUCDelegationRoleWindow).
 #>
 
 function Get-OADUCDelegationWindowXaml {
@@ -16,14 +19,14 @@ function Get-OADUCDelegationWindowXaml {
 <Window xmlns='https://github.com/avaloniaui'
         xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'
         Title='Delegation of Control Wizard'
-        Width='640' Height='680' MinWidth='520' MinHeight='520'
+        Width='640' Height='780' MinWidth='520' MinHeight='560'
         WindowStartupLocation='CenterOwner'
         Background='{DynamicResource BackgroundBrush}'
         Name='DelegationWindow'>
 
 $(Get-OADUCWindowResourceXaml)
 
-    <Grid RowDefinitions='Auto,Auto,Auto,Auto,Auto,*,Auto,Auto' Margin='20'>
+    <Grid RowDefinitions='Auto,Auto,Auto,Auto,Auto,Auto,Auto,*,Auto,Auto' Margin='20'>
         <TextBlock Grid.Row='0' Name='delegationMessageTextBlock' TextWrapping='Wrap' Margin='0,0,0,12' Foreground='{DynamicResource TextBrush}'/>
         <TextBlock Grid.Row='1' Text='Users or groups:' FontWeight='SemiBold' Margin='0,0,0,6'/>
         <Grid Grid.Row='2' ColumnDefinitions='*,Auto' Margin='0,0,0,12'>
@@ -33,15 +36,24 @@ $(Get-OADUCWindowResourceXaml)
                 <Button Name='delegationRemoveButton' Content='Remove' MinWidth='96' HorizontalContentAlignment='Center'/>
             </StackPanel>
         </Grid>
-        <TextBlock Grid.Row='3' Text='Delegate the following common tasks:' FontWeight='SemiBold' Margin='0,0,0,6'/>
-        <TextBlock Grid.Row='4' Name='delegationLapsTextBlock' TextWrapping='Wrap' FontSize='12' Margin='0,0,0,6' Foreground='{DynamicResource SecondaryTextBrush}' IsVisible='False'/>
-        <Border Grid.Row='5' BorderBrush='{DynamicResource BorderBrush}' BorderThickness='1' CornerRadius='4'>
+        <TextBlock Grid.Row='3' Text='Roles of the domain:' FontWeight='SemiBold' Margin='0,0,0,6'/>
+        <Border Grid.Row='4' Name='delegationRoleBorder' BorderBrush='{DynamicResource BorderBrush}' BorderThickness='1' CornerRadius='4' Margin='0,0,0,12' Background='Transparent'>
+            <ScrollViewer MaxHeight='140'>
+                <StackPanel Margin='10' Spacing='6'>
+                    <StackPanel Name='delegationRolePanel' Spacing='6'/>
+                    <TextBlock Name='delegationRoleTextBlock' TextWrapping='Wrap' FontSize='12' Foreground='{DynamicResource SecondaryTextBrush}'/>
+                </StackPanel>
+            </ScrollViewer>
+        </Border>
+        <TextBlock Grid.Row='5' Text='Delegate the following common tasks:' FontWeight='SemiBold' Margin='0,0,0,6'/>
+        <TextBlock Grid.Row='6' Name='delegationLapsTextBlock' TextWrapping='Wrap' FontSize='12' Margin='0,0,0,6' Foreground='{DynamicResource SecondaryTextBrush}' IsVisible='False'/>
+        <Border Grid.Row='7' BorderBrush='{DynamicResource BorderBrush}' BorderThickness='1' CornerRadius='4'>
             <ScrollViewer>
                 <StackPanel Name='delegationTaskPanel' Margin='10' Spacing='6'/>
             </ScrollViewer>
         </Border>
-        <TextBlock Grid.Row='6' Name='delegationErrorTextBlock' TextWrapping='Wrap' Foreground='#C42B1C' Margin='0,8,0,0' IsVisible='False'/>
-        <StackPanel Grid.Row='7' Orientation='Horizontal' HorizontalAlignment='Right' Spacing='8' Margin='0,12,0,0'>
+        <TextBlock Grid.Row='8' Name='delegationErrorTextBlock' TextWrapping='Wrap' Foreground='#C42B1C' Margin='0,8,0,0' IsVisible='False'/>
+        <StackPanel Grid.Row='9' Orientation='Horizontal' HorizontalAlignment='Right' Spacing='8' Margin='0,12,0,0'>
             <Button Name='delegationOkButton' Content='OK' MinWidth='96' HorizontalContentAlignment='Center' IsDefault='True'/>
             <Button Name='delegationCancelButton' Content='Cancel' MinWidth='96' HorizontalContentAlignment='Center' IsCancel='True'/>
         </StackPanel>
@@ -51,14 +63,16 @@ $(Get-OADUCWindowResourceXaml)
 }
 
 # The window Delegation of Control of $Container of $Directory, not shown: its owner shows it.
-# $OnDone runs once the control is delegated, with $Context.
+# $OnDone runs once the control is delegated, with $Context. $CheckedRole: the roles checked when it
+# opens.
 function New-OADUCDelegationWindow {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)] [OADUCDirectory]$Directory,
         [Parameter(Mandatory)] [OADUCContainer]$Container,
         [scriptblock]$OnDone,
-        [object]$Context
+        [object]$Context,
+        [string[]]$CheckedRole = @()
     )
 
     $xaml = Get-OADUCDelegationWindowXaml
@@ -68,10 +82,25 @@ function New-OADUCDelegationWindow {
     $ui = Get-OADUCAvaloniaNamedControl -Root $window -Xaml $xaml
     $folder = Get-OADUCContainerPath -DistinguishedName $Container.DistinguishedName -DomainName $Directory.DomainName
     $window.Title = Get-OADUCText 'Delegation of Control: {0}' $Container.Name
-    $ui.delegationMessageTextBlock.Text = Get-OADUCText 'Delegate the control of the objects in {0} to the users or groups below, for the tasks checked.' $folder
+    $ui.delegationMessageTextBlock.Text = Get-OADUCText 'Delegate the control of the objects in {0} to the users or groups below, for the roles and tasks checked.' $folder
     $state = @{ Window = $window; Ui = $ui; Directory = $Directory; Container = $Container; OnDone = $OnDone; Context = $Context; Done = $false
-        Principals = [System.Collections.Generic.List[hashtable]]::new(); Tasks = [ordered]@{}; SelectWindow = $null }
+        Principals = [System.Collections.Generic.List[hashtable]]::new(); Tasks = [ordered]@{}; Roles = [ordered]@{}; SelectWindow = $null; RoleWindow = $null; ActionWindow = $null
+        # An administrator of the domain defines the roles (its configuration)
+        CanDefineRoles = [bool]($Directory.IsDomainAdministrator -and -not $Directory.IsReadOnly) }
     $window.Tag = $state
+    # The menu of the list of the roles: New role..., for an administrator of the domain.
+    $menu = [Avalonia.Controls.ContextMenu]::new()
+    $newRole = [Avalonia.Controls.MenuItem]::new()
+    $newRole.Header = Get-OADUCText 'New role...'
+    $newRole.Tag = $state
+    $newRole.Add_Click({ param($control) Show-OADUCDelegationRoleEditor -State $control.Tag })
+    $null = $menu.Items.Add($newRole)
+    $menu.Tag = $state
+    $menu.add_Opening({ param($opening, $e) if (-not $opening.Tag.CanDefineRoles) { $e.Cancel = $true } })
+    $ui.delegationRoleBorder.ContextMenu = $menu
+    $state.NewRoleMenuItem = $newRole
+    Update-OADUCDelegationRole -State $state
+    foreach ($name in $CheckedRole) { foreach ($key in @($state.Roles.Keys)) { if ([string]::Equals($key, $name, [System.StringComparison]::OrdinalIgnoreCase)) { $state.Roles[$key].IsChecked = $true } } }
 
     # The tasks; those of LAPS when the schema has LAPS.
     $laps = try { @($Directory.GetLapsSchema()).Count -gt 0 } catch { $false }
@@ -92,6 +121,69 @@ function New-OADUCDelegationWindow {
     $ui.delegationOkButton.Add_Click({ param($control) Invoke-OADUCDelegationOk -State $control.Tag })
     $ui.delegationCancelButton.Add_Click({ param($control) $control.Tag.Window.Close() })
     $window
+}
+
+# The roles of the domain listed again, each a check box (those checked kept); for an administrator
+# of the domain, the menu of a role: Edit role..., Delete role.
+function Update-OADUCDelegationRole {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)] [hashtable]$State)
+
+    $ui = $State.Ui
+    $checked = @($State.Roles.Keys | Where-Object { $State.Roles[$_].IsChecked })
+    $State.Roles.Clear()
+    $ui.delegationRolePanel.Children.Clear()
+    foreach ($role in @(Get-OADUCDelegationRoleList)) {
+        $box = [Avalonia.Controls.CheckBox]::new()
+        $box.Content = if ($role.Description) { "$($role.Name) - $($role.Description)" } else { $role.Name }
+        $box.IsChecked = $checked -contains $role.Name
+        if ($State.CanDefineRoles) {
+            $menu = [Avalonia.Controls.ContextMenu]::new()
+            foreach ($pair in @(@('Edit role...', 'Edit'), @('Delete role', 'Delete'))) {
+                $item = [Avalonia.Controls.MenuItem]::new()
+                $item.Header = Get-OADUCText $pair[0]
+                $item.Tag = @{ State = $State; Role = $role.Name }
+                if ($pair[1] -eq 'Edit') { $item.Add_Click({ param($control) Show-OADUCDelegationRoleEditor -State $control.Tag.State -Role $control.Tag.Role }) }
+                else { $item.Add_Click({ param($control) Show-OADUCDelegationRoleDelete -State $control.Tag.State -Role $control.Tag.Role }) }
+                $null = $menu.Items.Add($item)
+            }
+            $box.ContextMenu = $menu
+        }
+        $State.Roles[$role.Name] = $box
+        $ui.delegationRolePanel.Children.Add($box)
+    }
+    $ui.delegationRoleTextBlock.Text = Get-OADUCText $(if (-not $State.Roles.Count -and $State.CanDefineRoles) { 'No role yet: a right-click here creates one.' }
+        elseif (-not $State.Roles.Count) { 'No role is defined for the domain.' }
+        elseif ($State.CanDefineRoles) { 'A right-click on a role changes it; here, creates one.' } else { 'The roles of the domain, its administrators define them.' })
+}
+
+# New role... or Edit role...: the window of a role, owned by the window of the delegation; the
+# roles listed again once it is saved.
+function Show-OADUCDelegationRoleEditor {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)] [hashtable]$State, [string]$Role)
+
+    $editor = New-OADUCDelegationRoleWindow -Directory $State.Directory -Role $(if ($Role) { Get-OADUCDelegationRoleByName -Name $Role }) -Context $State -OnSaved {
+        param($Context)
+        Update-OADUCDelegationRole -State $Context
+    }
+    $State.RoleWindow = $editor
+    $editor.Show($State.Window)
+}
+
+# Delete role: once confirmed, the role out of the configuration of the domain.
+function Show-OADUCDelegationRoleDelete {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)] [hashtable]$State, [Parameter(Mandatory)] [string]$Role)
+
+    $confirm = New-OADUCObjectActionWindow -Kind Confirm -Icon 'delete' -Title (Get-OADUCText 'Delete role') `
+        -Message (Get-OADUCText "Delete the role '{0}' of the domain? The containers it was given on keep their entries." $Role) -Context @{ State = $State; Role = $Role } -OnAccept {
+            param($Answer, $Context)
+            Save-OADUCDelegationRoleList -Directory $Context.State.Directory -Role @(Get-OADUCDelegationRoleList | Where-Object { $_.Name -ne $Context.Role })
+            Update-OADUCDelegationRole -State $Context.State
+        }
+    $State.ActionWindow = $confirm
+    $confirm.Show($State.Window)
 }
 
 # The accounts of the window, listed again.
@@ -141,8 +233,9 @@ function Invoke-OADUCDelegationOk {
     $ui = $State.Ui
     $ui.delegationErrorTextBlock.IsVisible = $false
     $tasks = @($State.Tasks.Keys | Where-Object { $State.Tasks[$_].IsChecked })
-    $forAccounts = @($tasks | Where-Object { -not $script:OADUCDelegationTask[$_].Self })
-    $problem = if (-not $tasks.Count) { Get-OADUCText 'Check at least one task.' }
+    $roles = @($State.Roles.Keys | Where-Object { $State.Roles[$_].IsChecked })
+    $forAccounts = @($tasks | Where-Object { -not $script:OADUCDelegationTask[$_].Self }) + $roles
+    $problem = if (-not $tasks.Count -and -not $roles.Count) { Get-OADUCText 'Check at least one role or task.' }
     elseif ($forAccounts.Count -and -not $State.Principals.Count) { Get-OADUCText 'Add the users or groups to delegate the control to.' }
     if ($problem) {
         $ui.delegationErrorTextBlock.Text = $problem
@@ -150,6 +243,10 @@ function Invoke-OADUCDelegationOk {
         return
     }
     try {
+        foreach ($name in $roles) {
+            $role = Get-OADUCDelegationRoleByName -Name $name
+            foreach ($account in $State.Principals) { $null = $State.Directory.AddPermission($State.Container, @(Get-OADUCDelegationRoleAce -Directory $State.Directory -Role $role -Sid $account.Sid)) }
+        }
         foreach ($task in $tasks) {
             $sids = if ($script:OADUCDelegationTask[$task].Self) { @('S-1-5-10') } else { @($State.Principals | ForEach-Object { $_.Sid }) }
             foreach ($sid in $sids) { $null = $State.Directory.AddPermission($State.Container, @(Get-OADUCDelegationAce -Directory $State.Directory -Task $task -Sid $sid)) }

@@ -7,8 +7,8 @@ _The help of the command, as `Get-Help Grant-OADUCDelegation -Full` gives it._
 ## Syntax
 
 ```powershell
-Grant-OADUCDelegation [-Identity] <string> -Task <string[]> [-Principal <string[]>] [-PassThru] [-Server <string>] [-Credential <pscredential>] [-UseSsl] [-WhatIf] [-Confirm] [<CommonParameters>]
-Grant-OADUCDelegation [-Identity] <string> -Task <string[]> -Directory <OADUCDirectory> [-Principal <string[]>] [-PassThru] [-WhatIf] [-Confirm] [<CommonParameters>]
+Grant-OADUCDelegation [-Identity] <string> [-Principal <string[]>] [-Task <string[]>] [-Role <string[]>] [-PassThru] [-Server <string>] [-Credential <pscredential>] [-UseSsl] [-WhatIf] [-Confirm] [<CommonParameters>]
+Grant-OADUCDelegation [-Identity] <string> -Directory <OADUCDirectory> [-Principal <string[]>] [-Task <string[]>] [-Role <string[]>] [-PassThru] [-WhatIf] [-Confirm] [<CommonParameters>]
 ```
 
 ## Description
@@ -41,7 +41,15 @@ The tasks, as Get-OADUCDelegationTask names them.
 
 | Type | Required | Position | Default value | Accepts pipeline input |
 |---|---|---|---|---|
-| `String[]` | Yes | Named | None | No |
+| `String[]` | No | Named | `@()` | No |
+
+### -Role
+
+The roles of the configuration of the domain, by their name (Get-OADUCDelegationRole): their tasks and their own permissions.
+
+| Type | Required | Position | Default value | Accepts pipeline input |
+|---|---|---|---|---|
+| `String[]` | No | Named | `@()` | No |
 
 ### -PassThru
 
@@ -107,6 +115,12 @@ Grant-OADUCDelegation -Identity 'OU=Users,OU=Lyon,OU=Sites,DC=corp,DC=contoso,DC
 
 ```powershell
 Grant-OADUCDelegation -Identity 'OU=Workstations,OU=Lyon,OU=Sites,DC=corp,DC=contoso,DC=com' -Principal 'GG-Lyon-Helpdesk' -Task ReadLapsPasswords -WhatIf
+```
+
+### Example 3
+
+```powershell
+Grant-OADUCDelegation -Identity 'OU=Lyon,OU=Sites,DC=corp,DC=contoso,DC=com' -Principal 'GG-Lyon-Helpdesk' -Role 'Helpdesk'
 ```
 
 ## Outputs

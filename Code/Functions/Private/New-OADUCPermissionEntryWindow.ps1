@@ -38,7 +38,7 @@ $(Get-OADUCWindowResourceXaml)
 
     <StackPanel Margin='20' Spacing='10'>
         <Grid ColumnDefinitions='Auto,*,Auto' RowDefinitions='Auto,Auto,Auto' >
-            <TextBlock Grid.Row='0' Grid.Column='0' Text='Principal:' VerticalAlignment='Center' Margin='0,0,12,8'/>
+            <TextBlock Grid.Row='0' Grid.Column='0' Name='entryPrincipalLabel' Text='Principal:' VerticalAlignment='Center' Margin='0,0,12,8'/>
             <TextBox Grid.Row='0' Grid.Column='1' Name='entryPrincipalTextBox' Margin='0,0,0,8' Watermark='An account, DOMAIN\name, or a well-known name'/>
             <Button Grid.Row='0' Grid.Column='2' Name='entrySelectButton' Content='Select...' Margin='8,0,0,8'/>
             <TextBlock Grid.Row='1' Grid.Column='0' Text='Type:' VerticalAlignment='Center' Margin='0,0,12,8'/>
@@ -69,7 +69,8 @@ $(Get-OADUCWindowResourceXaml)
 
 # The window of an entry of the permissions of $Name, not shown: its owner shows it. $Ace: the entry
 # edited, its values filled in; $OnAccept runs with the entry made (an OADUCAce) and $Context once
-# OK is clicked; what it throws is said.
+# OK is clicked; what it throws is said. -WithoutPrincipal: a permission of a role, for the account
+# the role will be given to (its entry made for Everyone).
 function New-OADUCPermissionEntryWindow {
     [CmdletBinding()]
     param(
@@ -77,7 +78,8 @@ function New-OADUCPermissionEntryWindow {
         [Parameter(Mandatory)] [string]$Name,
         [AllowNull()] [OADUCAce]$Ace,
         [Parameter(Mandatory)] [scriptblock]$OnAccept,
-        [object]$Context
+        [object]$Context,
+        [switch]$WithoutPrincipal
     )
 
     $xaml = Get-OADUCPermissionEntryWindowXaml
@@ -87,8 +89,10 @@ function New-OADUCPermissionEntryWindow {
     $ui = Get-OADUCAvaloniaNamedControl -Root $window -Xaml $xaml
     $window.Title = Get-OADUCText 'Permission Entry for {0}' $Name
     $names = $Directory.GetSchemaGuids()
-    $state = @{ Window = $window; Ui = $ui; Directory = $Directory; Names = $names; OnAccept = $OnAccept; Context = $Context; Done = $false; Rights = @{}; Applies = $null; SelectWindow = $null }
+    $state = @{ Window = $window; Ui = $ui; Directory = $Directory; Names = $names; OnAccept = $OnAccept; Context = $Context; Done = $false; Rights = @{}; Applies = $null; SelectWindow = $null
+        WithoutPrincipal = [bool]$WithoutPrincipal }
     $window.Tag = $state
+    foreach ($control in 'entryPrincipalLabel', 'entryPrincipalTextBox', 'entrySelectButton') { $ui[$control].IsVisible = -not $WithoutPrincipal }
 
     $ui.entryTypeComboBox.ItemsSource = @((Get-OADUCText 'Allow'), (Get-OADUCText 'Deny'))
     $ui.entryTypeComboBox.SelectedIndex = 0
@@ -111,7 +115,7 @@ function New-OADUCPermissionEntryWindow {
 
     # The entry edited: its values.
     if ($Ace) {
-        $ui.entryPrincipalTextBox.Text = $Directory.ResolveSidNames(@($Ace.Sid))[$Ace.Sid]
+        if (-not $WithoutPrincipal) { $ui.entryPrincipalTextBox.Text = $Directory.ResolveSidNames(@($Ace.Sid))[$Ace.Sid] }
         $ui.entryTypeComboBox.SelectedIndex = if ($Ace.IsDeny()) { 1 } else { 0 }
         $flags = $Ace.Flags -band 0x0E
         $appliesTo = @($script:OADUCAppliesTo.Keys | Where-Object { $script:OADUCAppliesTo[$_] -eq $flags })[0]
@@ -222,7 +226,7 @@ function Invoke-OADUCPermissionEntryOk {
         'ValidatedWrite' { @('Self') }
         default { @($State.Rights.Keys | Where-Object { $State.Rights[$_].IsChecked }) }
     }
-    $problem = if (-not "$($ui.entryPrincipalTextBox.Text)".Trim()) { Get-OADUCText 'Type the account the permission is for, or select it.' }
+    $problem = if (-not $State.WithoutPrincipal -and -not "$($ui.entryPrincipalTextBox.Text)".Trim()) { Get-OADUCText 'Type the account the permission is for, or select it.' }
     elseif (-not @($rights).Count) { Get-OADUCText 'Check at least one permission.' }
     elseif ($kind -and -not "$($ui.entryObjectBox.Text)".Trim()) { Get-OADUCText 'Type the name of the class, property, extended right or validated write.' }
     if ($problem) {
@@ -232,7 +236,7 @@ function Invoke-OADUCPermissionEntryOk {
     }
     try {
         $ace = ConvertTo-OADUCAce -Directory $State.Directory -Permission @{
-            principal = "$($ui.entryPrincipalTextBox.Text)".Trim(); type = $(if ($ui.entryTypeComboBox.SelectedIndex -eq 1) { 'Deny' } else { 'Allow' }); rights = $rights
+            principal = $(if ($State.WithoutPrincipal) { 'S-1-1-0' } else { "$($ui.entryPrincipalTextBox.Text)".Trim() }); type = $(if ($ui.entryTypeComboBox.SelectedIndex -eq 1) { 'Deny' } else { 'Allow' }); rights = $rights
             objectType = $(if ($kind) { "$($ui.entryObjectBox.Text)".Trim() } else { '' }); appliesTo = $choice.AppliesTo; inheritedObjectType = $choice.Class
         }
         & $State.OnAccept $ace $State.Context

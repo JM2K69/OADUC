@@ -81,6 +81,27 @@ password policy, whatever these settings say.
 | `Password.Symbols` | `$true` | a password holds symbols (`!#%&*+-=?@_`), not only letters and digits |
 | `Password.ExcludeAmbiguous` | `$true` | the characters that look alike are left out: `0` and `O`, `1`, `l` and `I` |
 
+## Delegation
+
+| Setting | Default | |
+|---|---|---|
+| `Delegation.Roles` | `@()` | the roles of the domain: a table for each one, its `Name`, its `Description`, its `Tasks` (the names of `Get-OADUCDelegationTask`) and its `Permissions` (as `Add-OADUCObjectPermission` describes them, without `principal`: the account is the one the role is granted to) |
+
+The console [Delegation and Roles](../features/delegation.md) and `New-`, `Set-` and
+`Remove-OADUCDelegationRole` write them (an administrator of the domain), the other settings as they
+are; `Grant-OADUCDelegation -Role` grants them. A role has a name no other role has, a task or a
+permission at least.
+
+```powershell
+Delegation = @{
+    Roles = @(
+        @{ Name = 'Helpdesk'; Description = 'Passwords and unlocking'; Tasks = @('ResetUserPasswords', 'UnlockUsers')
+           Permissions = @(@{ rights = 'ReadProperty', 'WriteProperty'; objectType = 'telephoneNumber'; appliesTo = 'Descendants'; inheritedObjectType = 'user' }) }
+        @{ Name = 'Workstation technicians'; Tasks = @('ManageComputers', 'ReadLapsPasswords', 'ExpireLapsPasswords') }
+    )
+}
+```
+
 ## AddOns
 
 The settings of the [add-ons](../technical/add-ons.md) for the domain: a table per add-on, named

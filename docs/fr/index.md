@@ -6,11 +6,12 @@ en PowerShell 7 avec une interface [Avalonia](https://avaloniaui.net/). Elle fon
 **Windows et Linux**, et travaille aussi bien avec les domaines **Samba AD** qu'avec ceux
 d'**Active Directory**.
 
-!!! warning "Une version alpha : les fondations et la première console"
+!!! warning "Une version alpha : les fondations et les premières consoles"
     OADUC 0.1.0-alpha a ses fondations (lot 0) : l'accès au domaine, sa configuration, les
-    journaux, le journal d'audit, les add-ons, les mises à jour et le lanceur ; et les consoles des
-    utilisateurs et des ordinateurs et des paramètres de mot de passe (lot 1). LAPS arrive avec le lot suivant : voir [la feuille
-    de route](#feuille-de-route).
+    journaux, le journal d'audit, les add-ons, les mises à jour et le lanceur ; les consoles des
+    utilisateurs et des ordinateurs et des paramètres de mot de passe (lot 1) ; LAPS (lot 2) ; les
+    autorisations, la délégation de contrôle et ses rôles (lot 3). Le DNS arrive avec le lot
+    suivant : voir [la feuille de route](#feuille-de-route).
 
 ![Le lanceur](assets/screenshots/01-launcher.fr.png)
 
@@ -100,9 +101,9 @@ d'audit sur le même partage ([à côté de HGPM](features/audit-log.md#a-cote-d
 |---|---|---|
 | 0 | Les fondations : la plateforme, LDAP, SYSVOL, la configuration du domaine, les journaux, les langues, le journal d'audit, les add-ons, les mises à jour, le lanceur | cette version |
 | 1 | La console des utilisateurs et des ordinateurs, comme Utilisateurs et ordinateurs Active Directory (dsa.msc) : l'arborescence des unités d'organisation et des conteneurs, les objets, la recherche, leurs propriétés et leurs actions | cette version |
-| 2 | LAPS | la suivante |
-| 3 | La délégation par rôles (RBAC) : l'éditeur d'ACL et la délégation de HGPM | |
-| 4 | Le DNS, en LDAP | |
+| 2 | LAPS : les mots de passe de Windows LAPS (chiffrés aussi) et de l'ancien LAPS, dans les propriétés d'un ordinateur | cette version |
+| 3 | La délégation par rôles (RBAC) : la page Sécurité et son éditeur, la délégation de contrôle, ce qu'un compte gère, les rôles du domaine et la console Délégation et rôles | cette version |
+| 4 | Le DNS, en LDAP | la suivante |
 | 5 | Le DHCP : Windows Server, Kea (REST), ISC dhcpd | |
 
 Chaque console arrive comme une tuile du lanceur, et comme une commande.

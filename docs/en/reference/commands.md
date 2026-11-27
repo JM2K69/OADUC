@@ -217,13 +217,36 @@ the wizard of Windows sets; the tasks of LAPS those of the attributes of LAPS th
 | Command | Does |
 |---|---|
 | [`Get-OADUCDelegationTask`](commands/get-oaducdelegationtask.md) | the tasks: their name for the commands, their text, whether they are of LAPS or for SELF |
-| [`Grant-OADUCDelegation`](commands/grant-oaducdelegation.md) `-Identity -Principal -Task [-PassThru]` `[-Directory] [-Server] [-Credential] [-UseSsl]` `[-WhatIf] [-Confirm]` | the control of containers delegated to accounts for tasks |
-| [`Revoke-OADUCDelegation`](commands/revoke-oaducdelegation.md) `-Identity -Principal -Task` `[-Directory] [-Server] [-Credential] [-UseSsl]` `[-WhatIf] [-Confirm]` | the entries of tasks taken back from accounts |
+| [`Grant-OADUCDelegation`](commands/grant-oaducdelegation.md) `-Identity -Principal [-Task] [-Role] [-PassThru]` `[-Directory] [-Server] [-Credential] [-UseSsl]` `[-WhatIf] [-Confirm]` | the control of containers delegated to accounts for tasks or roles |
+| [`Revoke-OADUCDelegation`](commands/revoke-oaducdelegation.md) `-Identity -Principal [-Task] [-Role]` `[-Directory] [-Server] [-Credential] [-UseSsl]` `[-WhatIf] [-Confirm]` | the entries of tasks or roles taken back from accounts |
 | [`Get-OADUCDelegation`](commands/get-oaducdelegation.md) `-Identity [-Principal]` `[-Directory] [-Server] [-Credential] [-UseSsl]` | the tasks a container delegates, and to whom: granted, or partial |
+| [`Show-OADUCDelegation`](commands/show-oaducdelegation.md) `[-Server] [-Credential] [-UseSsl] [-Directory] [-View] [-Language]` | opens the console of the delegation: the roles of the domain (New role, Edit role, Delete role, Delegate this role) and who holds what (Grant the missing entries again, Take back, Delegate Control) |
 
 ```powershell
 Grant-OADUCDelegation -Directory $Directory -Identity 'OU=Users,OU=Lyon,OU=Sites,DC=corp,DC=contoso,DC=com' -Principal 'GG-Paris-Helpdesk' -Task ResetUserPasswords, UnlockUsers
 Get-OADUCDelegation -Directory $Directory -Identity 'OU=Users,OU=Lyon,OU=Sites,DC=corp,DC=contoso,DC=com'
+```
+
+### The roles
+
+A role is tasks of the wizard and permissions of its own under a name, defined once for the domain
+in its configuration (`Delegation.Roles`, the same for every console), then granted to accounts on
+containers. Which roles the containers give is read back from their entries: a role whose entries
+are all there is granted; one with some of them only is partial, the drift from the role (changed
+since it was granted, or an entry removed by hand).
+
+| Command | Does |
+|---|---|
+| [`Get-OADUCDelegationRole`](commands/get-oaducdelegationrole.md) `[-Name]` `[-Directory] [-Server] [-Credential] [-UseSsl]` | the roles of the domain: their name, description, tasks and own permissions |
+| [`New-OADUCDelegationRole`](commands/new-oaducdelegationrole.md) `-Name [-Description] [-Task] [-Permission] [-PassThru]` `[-Directory] [-Server] [-Credential] [-UseSsl]` `[-WhatIf] [-Confirm]` | a role defined in the configuration of the domain |
+| [`Set-OADUCDelegationRole`](commands/set-oaducdelegationrole.md) `-Name [-NewName] [-Description] [-Task] [-Permission] [-PassThru]` `[-Directory] [-Server] [-Credential] [-UseSsl]` `[-WhatIf] [-Confirm]` | a role changed or renamed |
+| [`Remove-OADUCDelegationRole`](commands/remove-oaducdelegationrole.md) `-Name` `[-Directory] [-Server] [-Credential] [-UseSsl]` `[-WhatIf] [-Confirm]` | a role deleted from the configuration; the containers keep its entries |
+| [`Get-OADUCRoleAssignment`](commands/get-oaducroleassignment.md) `[-Role] [-Principal] [-SearchBase]` `[-Directory] [-Server] [-Credential] [-UseSsl]` | who holds which role, on which container: granted, or partial and how many entries are missing |
+
+```powershell
+New-OADUCDelegationRole -Name 'Helpdesk' -Description 'Passwords and unlocking' -Task ResetUserPasswords, UnlockUsers
+Grant-OADUCDelegation -Identity 'OU=Users,OU=Lyon,OU=Sites,DC=corp,DC=contoso,DC=com' -Principal 'GG-Lyon-Helpdesk' -Role 'Helpdesk'
+Get-OADUCRoleAssignment | Where-Object State -EQ 'Partial'
 ```
 
 ## The configuration
@@ -309,4 +332,6 @@ Register-OADUCAddOn -Name 'OADUC.Contoso' -Contract 1 -BeforeChange {
 | `OADUC.AddOn` | `Register-OADUCAddOn` | `Name`, `Edition`, `Version`, `Contract`, `State`, `Reason`, `Path` |
 | `OADUC.Update` | `Test-OADUCUpdate` | `Name`, `InstalledVersion`, `LatestVersion`, `UpdateAvailable`, `Published`, `UpdateCommand`, `AddOns`, `Package` |
 | `OADUC.EventSource` | `Register-OADUCEventSource` | `Source`, `Log`, `Created` |
+| `OADUCDelegationRole` | `Get-OADUCDelegationRole` | `Name`, `Description`, `Tasks`, `Permissions` |
+| `OADUCRoleAssignment` | `Get-OADUCRoleAssignment`, `Grant-OADUCDelegation -Role -PassThru` | `Role`, `Principal`, `Sid`, `DistinguishedName`, `State` (`Granted`, `Partial`), `Missing` |
 | `PSCustomObject` | `Get-OADUCConfiguration` | `DefaultPath`, `Domain`, `DomainPath`, `DomainFileExists`, `Problem`, `Configuration` |

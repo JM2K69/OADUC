@@ -100,6 +100,30 @@ class AvaloniaSecurityRow {
     [object]$Permission
 }
 
+# A role of the domain in the console of the delegation (Start-OADUCDelegationConsole): its name,
+# what it gives, its description
+class AvaloniaRoleRow {
+    [string]$Name
+    [string]$Summary
+    [string]$Description
+    # The OADUCDelegationRole
+    [object]$Role
+}
+
+# A role or a task a container gives to an account, in the console of the delegation: where, to
+# whom, what, whether all its entries are there
+class AvaloniaAccessRow {
+    [string]$Container
+    [string]$Account
+    [string]$Granted
+    [string]$Kind
+    [string]$State
+    # 0.45 when the account does not manage the container
+    [double]$Opacity = 1
+    # The entry of the report (Read-OADUCDelegationReport)
+    [object]$Entry
+}
+
 # One setting of a password policy, in the language of the interface (Show-OADUCPasswordSettings):
 # what, and its value
 class AvaloniaSettingRow {

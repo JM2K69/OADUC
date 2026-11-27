@@ -223,13 +223,37 @@ attributs de LAPS que le schéma a.
 | Commande | Fait |
 |---|---|
 | [`Get-OADUCDelegationTask`](commands/get-oaducdelegationtask.md) | les tâches : leur nom pour les commandes, leur texte, si elles sont de LAPS ou pour SELF |
-| [`Grant-OADUCDelegation`](commands/grant-oaducdelegation.md) `-Identity -Principal -Task [-PassThru]` `[-Directory] [-Server] [-Credential] [-UseSsl]` `[-WhatIf] [-Confirm]` | le contrôle de conteneurs délégué à des comptes pour des tâches |
-| [`Revoke-OADUCDelegation`](commands/revoke-oaducdelegation.md) `-Identity -Principal -Task` `[-Directory] [-Server] [-Credential] [-UseSsl]` `[-WhatIf] [-Confirm]` | les entrées de tâches reprises à des comptes |
+| [`Grant-OADUCDelegation`](commands/grant-oaducdelegation.md) `-Identity -Principal [-Task] [-Role] [-PassThru]` `[-Directory] [-Server] [-Credential] [-UseSsl]` `[-WhatIf] [-Confirm]` | le contrôle de conteneurs délégué à des comptes pour des tâches ou des rôles |
+| [`Revoke-OADUCDelegation`](commands/revoke-oaducdelegation.md) `-Identity -Principal [-Task] [-Role]` `[-Directory] [-Server] [-Credential] [-UseSsl]` `[-WhatIf] [-Confirm]` | les entrées de tâches ou de rôles reprises à des comptes |
 | [`Get-OADUCDelegation`](commands/get-oaducdelegation.md) `-Identity [-Principal]` `[-Directory] [-Server] [-Credential] [-UseSsl]` | les tâches qu'un conteneur délègue, et à qui : accordées, ou partielles |
+| [`Show-OADUCDelegation`](commands/show-oaducdelegation.md) `[-Server] [-Credential] [-UseSsl] [-Directory] [-View] [-Language]` | ouvre la console de la délégation : les rôles du domaine (Nouveau rôle, Modifier le rôle, Supprimer le rôle, Déléguer ce rôle) et qui détient quoi (Attribuer de nouveau les entrées manquantes, Retirer, Délégation de contrôle) |
 
 ```powershell
 Grant-OADUCDelegation -Directory $Directory -Identity 'OU=Users,OU=Lyon,OU=Sites,DC=corp,DC=contoso,DC=com' -Principal 'GG-Paris-Helpdesk' -Task ResetUserPasswords, UnlockUsers
 Get-OADUCDelegation -Directory $Directory -Identity 'OU=Users,OU=Lyon,OU=Sites,DC=corp,DC=contoso,DC=com'
+```
+
+### Les rôles
+
+Un rôle, ce sont des tâches de l'assistant et des autorisations propres sous un nom, défini une fois
+pour le domaine dans sa configuration (`Delegation.Roles`, la même pour chaque console), puis
+attribué à des comptes sur des conteneurs. Les rôles que donnent les conteneurs sont relus dans
+leurs entrées : un rôle dont toutes les entrées sont là est attribué ; un rôle dont une partie
+seulement est là est partiel, c'est la dérive par rapport au rôle (modifié depuis qu'il a été
+attribué, ou une entrée supprimée à la main).
+
+| Commande | Fait |
+|---|---|
+| [`Get-OADUCDelegationRole`](commands/get-oaducdelegationrole.md) `[-Name]` `[-Directory] [-Server] [-Credential] [-UseSsl]` | les rôles du domaine : leur nom, leur description, leurs tâches et leurs autorisations propres |
+| [`New-OADUCDelegationRole`](commands/new-oaducdelegationrole.md) `-Name [-Description] [-Task] [-Permission] [-PassThru]` `[-Directory] [-Server] [-Credential] [-UseSsl]` `[-WhatIf] [-Confirm]` | un rôle défini dans la configuration du domaine |
+| [`Set-OADUCDelegationRole`](commands/set-oaducdelegationrole.md) `-Name [-NewName] [-Description] [-Task] [-Permission] [-PassThru]` `[-Directory] [-Server] [-Credential] [-UseSsl]` `[-WhatIf] [-Confirm]` | un rôle modifié ou renommé |
+| [`Remove-OADUCDelegationRole`](commands/remove-oaducdelegationrole.md) `-Name` `[-Directory] [-Server] [-Credential] [-UseSsl]` `[-WhatIf] [-Confirm]` | un rôle supprimé de la configuration ; les conteneurs gardent ses entrées |
+| [`Get-OADUCRoleAssignment`](commands/get-oaducroleassignment.md) `[-Role] [-Principal] [-SearchBase]` `[-Directory] [-Server] [-Credential] [-UseSsl]` | qui détient quel rôle, sur quel conteneur : attribué, ou partiel et combien d'entrées manquent |
+
+```powershell
+New-OADUCDelegationRole -Name 'Support' -Description 'Mots de passe et déverrouillage' -Task ResetUserPasswords, UnlockUsers
+Grant-OADUCDelegation -Identity 'OU=Users,OU=Lyon,OU=Sites,DC=corp,DC=contoso,DC=com' -Principal 'GG-Lyon-Helpdesk' -Role 'Support'
+Get-OADUCRoleAssignment | Where-Object State -EQ 'Partial'
 ```
 
 ## La configuration
@@ -316,4 +340,6 @@ Register-OADUCAddOn -Name 'OADUC.Contoso' -Contract 1 -BeforeChange {
 | `OADUC.AddOn` | `Register-OADUCAddOn` | `Name`, `Edition`, `Version`, `Contract`, `State`, `Reason`, `Path` |
 | `OADUC.Update` | `Test-OADUCUpdate` | `Name`, `InstalledVersion`, `LatestVersion`, `UpdateAvailable`, `Published`, `UpdateCommand`, `AddOns`, `Package` |
 | `OADUC.EventSource` | `Register-OADUCEventSource` | `Source`, `Log`, `Created` |
+| `OADUCDelegationRole` | `Get-OADUCDelegationRole` | `Name`, `Description`, `Tasks`, `Permissions` |
+| `OADUCRoleAssignment` | `Get-OADUCRoleAssignment`, `Grant-OADUCDelegation -Role -PassThru` | `Role`, `Principal`, `Sid`, `DistinguishedName`, `State` (`Granted`, `Partial`), `Missing` |
 | `PSCustomObject` | `Get-OADUCConfiguration` | `DefaultPath`, `Domain`, `DomainPath`, `DomainFileExists`, `Problem`, `Configuration` |

@@ -53,17 +53,18 @@ InModuleScope -ModuleName OADUC {
 
     Describe 'Launcher window' -Skip:$AvaloniaMissing {
         It 'Shows a tile for each console, and a click opens it in a process of its own, in the language of the launcher' {
-            @(Get-OADUCLauncherTool).Command | Should -Be @('Show-OADUCUsersAndComputers', 'Show-OADUCPasswordSettings', 'Show-OADUCAuditLog') -Because 'the console of the users and computers first'
+            @(Get-OADUCLauncherTool).Command | Should -Be @('Show-OADUCUsersAndComputers', 'Show-OADUCPasswordSettings', 'Show-OADUCDelegation', 'Show-OADUCAuditLog') -Because 'the console of the users and computers first'
             $script:LauncherProcess = [pscustomobject]@{ HasExited = $false; ExitCode = 0 }
             Mock Start-OADUCToolProcess { [pscustomobject]@{ Process = $script:LauncherProcess; ProblemPath = $null } }
             Start-OADUCLauncherWindow -Tools (Get-TestLauncherTool) -OnShown {
                 param($Ui)
                 $Ui.Window.Icon | Should -Not -BeNullOrEmpty -Because 'the logo is the icon of the window'
                 $Ui.logoImage.Source.PixelSize.Width | Should -Be 256
-                @($Ui.Tiles.Tag.Command) | Should -Be @('Show-OADUCUsersAndComputers', 'Show-OADUCPasswordSettings', 'Show-OADUCAuditLog', 'Show-OADUCTestConsole')
+                @($Ui.Tiles.Tag.Command) | Should -Be @('Show-OADUCUsersAndComputers', 'Show-OADUCPasswordSettings', 'Show-OADUCDelegation', 'Show-OADUCAuditLog', 'Show-OADUCTestConsole')
                 $Ui.Tiles[0].Content.Children[1].Text | Should -Be 'Users and Computers'
                 $Ui.Tiles[1].Content.Children[1].Text | Should -Be 'Password Settings'
-                $Ui.Tiles[2].Content.Children[1].Text | Should -Be 'Audit Log'
+                $Ui.Tiles[2].Content.Children[1].Text | Should -Be 'Delegation and Roles'
+                $Ui.Tiles[3].Content.Children[1].Text | Should -Be 'Audit Log'
                 Invoke-Click $Ui.Tiles[0]
                 $Ui.Tiles[0].IsEnabled | Should -BeFalse -Because 'its console runs'
                 $Ui.Tiles[1].IsEnabled | Should -BeTrue -Because 'the other consoles open beside it'
@@ -254,7 +255,8 @@ InModuleScope -ModuleName OADUC {
                     param($Ui)
                     $Ui.Tiles[0].Content.Children[1].Text | Should -Be 'Utilisateurs et ordinateurs'
                     $Ui.Tiles[1].Content.Children[1].Text | Should -Be "Param`u{E8}tres de mot de passe"
-                    $Ui.Tiles[2].Content.Children[1].Text | Should -Be "Journal d'audit"
+                    $Ui.Tiles[2].Content.Children[1].Text | Should -Be "D`u{E9}l`u{E9}gation et r`u{F4}les"
+                    $Ui.Tiles[3].Content.Children[1].Text | Should -Be "Journal d'audit"
                     $Ui.themeToggleText.Text | Should -BeIn 'Mode sombre', 'Mode clair'
                 }
             } finally { $null = Set-OADUCLanguage -Language 'en-US' }
@@ -1209,10 +1211,10 @@ InModuleScope -ModuleName OADUC {
                 $Window.Owner | Should -Be $Ui.Window
                 $Window.Title | Should -Be 'Delegation of Control: Users'
                 $State = $Window.Tag
-                $State.Ui.delegationMessageTextBlock.Text | Should -Be 'Delegate the control of the objects in corp.contoso.com/Sites/Lyon/Users to the users or groups below, for the tasks checked.'
+                $State.Ui.delegationMessageTextBlock.Text | Should -Be 'Delegate the control of the objects in corp.contoso.com/Sites/Lyon/Users to the users or groups below, for the roles and tasks checked.'
                 @($State.Tasks.Keys) | Should -Contain 'ReadLapsPasswords' -Because 'the schema of the sample has LAPS'
                 Invoke-Click $State.Ui.delegationOkButton
-                $State.Ui.delegationErrorTextBlock.Text | Should -Be 'Check at least one task.'
+                $State.Ui.delegationErrorTextBlock.Text | Should -Be 'Check at least one role or task.'
                 $State.Tasks['ResetUserPasswords'].IsChecked = $true
                 $State.Tasks['UnlockUsers'].IsChecked = $true
                 Invoke-Click $State.Ui.delegationOkButton
@@ -1249,6 +1251,127 @@ InModuleScope -ModuleName OADUC {
                 $Ui.objectGrid.SelectedItem = @($Ui.objectGrid.ItemsSource | Where-Object Name -EQ 'Users')[0]
                 $null = & $Ui.UpdateObjectMenu
                 $Ui.objectDelegateMenuItem.IsVisible | Should -BeFalse -Because 'nothing is changed in a directory read only'
+            }
+        }
+
+        It 'Defines the roles of the domain in the window Delegation of Control, and delegates them' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            $Domain = 'DC=corp,DC=contoso,DC=com'
+            Start-OADUCUsersWindow -Directory $Directory -OnShown {
+                param($Ui)
+                & $Ui.OpenContainer "OU=Lyon,OU=Sites,$Domain"
+                Wait-ObjectList $Ui
+                $Ui.objectGrid.SelectedItem = @($Ui.objectGrid.ItemsSource | Where-Object Name -EQ 'Users')[0]
+                $null = & $Ui.UpdateObjectMenu
+                Invoke-Click $Ui.objectDelegateMenuItem
+                $State = $Ui.Console.DelegationWindow.Tag
+                $State.Roles.Count | Should -Be 0
+                $State.Ui.delegationRoleTextBlock.Text | Should -Be 'No role yet: a right-click here creates one.'
+
+                # New role...: a task and a permission of its own.
+                Invoke-Click $State.NewRoleMenuItem
+                $Editor = $State.RoleWindow.Tag
+                $State.RoleWindow.Owner | Should -Be $State.Window
+                $State.RoleWindow.Title | Should -Be 'New role'
+                Invoke-Click $Editor.Ui.roleOkButton
+                $Editor.Ui.roleErrorTextBlock.Text | Should -Be 'Type the name of the role.'
+                $Editor.Ui.roleNameTextBox.Text = 'Helpdesk'
+                Invoke-Click $Editor.Ui.roleOkButton
+                $Editor.Ui.roleErrorTextBlock.Text | Should -Be 'Check at least one task or add a permission.'
+                $Editor.Tasks['UnlockUsers'].IsChecked = $true
+                Invoke-Click $Editor.AddMenuItem
+                $Entry = $Editor.EntryWindow.Tag
+                $Entry.Ui.entryPrincipalTextBox.IsVisible | Should -BeFalse -Because 'a role is given to the account it is granted to'
+                $Entry.Ui.entryKindComboBox.SelectedIndex = 3
+                $Entry.Ui.entryObjectBox.Text = 'Reset Password'
+                $Entry.Ui.entryAppliesComboBox.SelectedItem = 'Descendant User objects'
+                Invoke-Click $Entry.Ui.entryOkButton
+                $Entry.Done | Should -BeTrue
+                $Rows = @($Editor.Grid.ItemsSource)
+                $Rows.Count | Should -Be 1
+                $Rows[0].Type | Should -Be 'Allow'
+                $Rows[0].Access | Should -Be 'Reset Password'
+                $Rows[0].AppliesTo | Should -Be 'Descendant User objects'
+                $Editor.Ui.roleDescriptionTextBox.Text = 'Passwords and unlocking'
+                Invoke-Click $Editor.Ui.roleOkButton
+                $Editor.Done | Should -BeTrue
+                $Role = Get-OADUCDelegationRole -Directory $Directory -Name 'Helpdesk'
+                $Role.Tasks | Should -Be @('UnlockUsers')
+                $Role.Permissions[0].objectType | Should -Be 'Reset Password'
+                $Role.Permissions[0].inheritedObjectType | Should -Be 'user'
+                $Role.Permissions[0].Contains('principal') | Should -BeFalse
+                @($State.Roles.Keys) | Should -Be @('Helpdesk')
+                $State.Roles['Helpdesk'].Content | Should -Be 'Helpdesk - Passwords and unlocking'
+                $State.Ui.delegationRoleTextBlock.Text | Should -Be 'A right-click on a role changes it; here, creates one.'
+
+                # Edit role...: filled in; its permission edited; a name of another role refused.
+                $Menu = @($State.Roles['Helpdesk'].ContextMenu.Items)
+                @($Menu.Header) | Should -Be @('Edit role...', 'Delete role')
+                Invoke-Click $Menu[0]
+                $Editor = $State.RoleWindow.Tag
+                $State.RoleWindow.Title | Should -Be 'Role: Helpdesk'
+                $Editor.Ui.roleDescriptionTextBox.Text | Should -Be 'Passwords and unlocking'
+                $Editor.Tasks['UnlockUsers'].IsChecked | Should -BeTrue
+                $Editor.Grid.SelectedItems.Add(@($Editor.Grid.ItemsSource)[0])
+                Invoke-Click $Editor.EditMenuItem
+                $Entry = $Editor.EntryWindow.Tag
+                $Entry.Ui.entryObjectBox.Text | Should -Be 'Reset Password'
+                $Entry.Ui.entryAppliesComboBox.SelectedItem | Should -Be 'Descendant User objects'
+                $Entry.Ui.entryAppliesComboBox.SelectedItem = 'Descendant InetOrgPerson objects'
+                Invoke-Click $Entry.Ui.entryOkButton
+                @($Editor.Grid.ItemsSource).Count | Should -Be 1 -Because 'the permission replaced'
+                @($Editor.Grid.ItemsSource)[0].AppliesTo | Should -Be 'Descendant InetOrgPerson objects'
+                $Editor.Tasks['ResetUserPasswords'].IsChecked = $true
+                Invoke-Click $Editor.Ui.roleOkButton
+                (Get-OADUCDelegationRole -Directory $Directory -Name 'Helpdesk').Tasks | Should -Be @('ResetUserPasswords', 'UnlockUsers')
+                Invoke-Click $State.NewRoleMenuItem
+                $Second = $State.RoleWindow.Tag
+                $Second.Ui.roleNameTextBox.Text = 'helpdesk'
+                $Second.Tasks['ReadUsers'].IsChecked = $true
+                Invoke-Click $Second.Ui.roleOkButton
+                $Second.Ui.roleErrorTextBlock.Text | Should -Be "The role 'helpdesk' is already defined."
+                $Second.Ui.roleNameTextBox.Text = 'Readers'
+                Invoke-Click $Second.Ui.roleOkButton
+                @($State.Roles.Keys) | Should -Be @('Helpdesk', 'Readers')
+
+                # Granted from the window, with a task.
+                $State.Roles['Helpdesk'].IsChecked = $true
+                $State.Tasks['ReadUsers'].IsChecked = $true
+                $State.Principals.Add(@{ Name = 'CORP\GG-Paris-Helpdesk'; Sid = (Resolve-OADUCPrincipalSid -Directory $Directory -Principal 'GG-Paris-Helpdesk') })
+                Invoke-Click $State.Ui.delegationOkButton
+                $State.Done | Should -BeTrue
+                $Assigned = @(Get-OADUCRoleAssignment -Directory $Directory -SearchBase "OU=Users,OU=Lyon,OU=Sites,$Domain")
+                @($Assigned | ForEach-Object { "$($_.Role) $($_.State)" }) | Should -Be @('Helpdesk Granted', 'Readers Granted') -Because 'the task ReadUsers is the role Readers'
+                $Assigned[0].Principal | Should -Be 'CORP\GG-Paris-Helpdesk'
+
+                # Delete role, once confirmed: the entries stay.
+                Wait-ObjectList $Ui
+                $Ui.objectGrid.SelectedItem = @($Ui.objectGrid.ItemsSource | Where-Object Name -EQ 'Users')[0]
+                $null = & $Ui.UpdateObjectMenu
+                Invoke-Click $Ui.objectDelegateMenuItem
+                $State = $Ui.Console.DelegationWindow.Tag
+                Invoke-Click @($State.Roles['Readers'].ContextMenu.Items)[1]
+                $State.ActionWindow.Tag.Ui.actionMessageTextBlock.Text | Should -Be "Delete the role 'Readers' of the domain? The containers it was given on keep their entries."
+                Invoke-Click $State.ActionWindow.Tag.Ui.actionOkButton
+                @($State.Roles.Keys) | Should -Be @('Helpdesk')
+                @(Get-OADUCDelegationRole -Directory $Directory).Name | Should -Be @('Helpdesk')
+                @(Get-OADUCDelegation -Directory $Directory -Identity "OU=Users,OU=Lyon,OU=Sites,$Domain").Task | Should -Contain 'ReadUsers'
+            }
+
+            # Not for an account that is not an administrator of the domain: the roles only checked.
+            $Directory.IsDomainAdministrator = $false
+            Start-OADUCUsersWindow -Directory $Directory -OnShown {
+                param($Ui)
+                & $Ui.OpenContainer "OU=Lyon,OU=Sites,$Domain"
+                Wait-ObjectList $Ui
+                $Ui.objectGrid.SelectedItem = @($Ui.objectGrid.ItemsSource | Where-Object Name -EQ 'Users')[0]
+                $null = & $Ui.UpdateObjectMenu
+                Invoke-Click $Ui.objectDelegateMenuItem
+                $State = $Ui.Console.DelegationWindow.Tag
+                $State.CanDefineRoles | Should -BeFalse
+                @($State.Roles.Keys) | Should -Be @('Helpdesk')
+                $State.Roles['Helpdesk'].ContextMenu | Should -BeNullOrEmpty
+                $State.Ui.delegationRoleTextBlock.Text | Should -Be 'The roles of the domain, its administrators define them.'
             }
         }
 
@@ -1714,6 +1837,164 @@ InModuleScope -ModuleName OADUC {
                     $Ui.policyNewMenuItem.Header | Should -Be "Nouveaux param`u{E8}tres de mot de passe..."
                     $Ui.policiesList.SelectedItem = Get-PolicyRow $Ui 'PSO - Tier 0 Admins'
                     @($Ui.policySettingsList.ItemsSource | Where-Object Key -EQ 'Longueur minimale du mot de passe')[0].Value | Should -Be "20 caract`u{E8}res"
+                }
+            } finally { $null = Set-OADUCLanguage -Language 'en-US' }
+        }
+    }
+
+    Describe 'Delegation and Roles window' -Skip:$AvaloniaMissing {
+        BeforeAll {
+            $Domain = 'DC=corp,DC=contoso,DC=com'
+            $LyonUsers = "OU=Users,OU=Lyon,OU=Sites,$Domain"
+        }
+
+        It 'Lists the roles of the domain, the details of the one selected and who holds it, and its menu' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            New-OADUCDelegationRole -Directory $Directory -Name 'Helpdesk' -Description 'Passwords and unlocking' -Task ResetUserPasswords, UnlockUsers `
+                -Permission @{ rights = 'ReadProperty', 'WriteProperty'; objectType = 'mail'; appliesTo = 'Descendants'; inheritedObjectType = 'user' }
+            New-OADUCDelegationRole -Directory $Directory -Name 'Readers' -Task ReadUsers
+            Grant-OADUCDelegation -Directory $Directory -Identity $LyonUsers -Principal 'GG-Paris-Helpdesk' -Role 'Helpdesk'
+            Start-OADUCDelegationConsole -Directory $Directory -OnShown {
+                param($Ui)
+                $Ui.Window.Title | Should -Be 'Delegation and Roles'
+                $Ui.rolesView.IsVisible | Should -BeTrue
+                $Ui.assignmentsView.IsVisible | Should -BeFalse
+                $Ui.rolesHeaderTextBlock.Text | Should -Be '2 roles, in the configuration of the domain: the same for every console'
+                $Rows = @($Ui.rolesList.ItemsSource)
+                @($Rows.Name) | Should -Be @('Helpdesk', 'Readers')
+                $Rows[0].Summary | Should -Be '2 tasks, 1 permission of its own - granted 2 times, 1 partial' -Because 'the users of Paris have its tasks, not its permission'
+                $Rows[1].Summary | Should -Be '1 task - not granted'
+                $Ui.roleEmptyTextBlock.IsVisible | Should -BeTrue
+                $Ui.rolesList.SelectedItem = $Rows[0]
+                $Ui.roleTitleTextBlock.Text | Should -Be 'Helpdesk'
+                $Ui.roleDescriptionTextBlock.Text | Should -Be 'Passwords and unlocking'
+                @($Ui.roleTasksList.ItemsSource) | Should -Be @('Reset user passwords and force password change at next logon', 'Unlock user accounts')
+                @($Ui.rolePermissionsList.ItemsSource).Access | Should -Be 'Read and write mail'
+                @($Ui.rolePermissionsList.ItemsSource).AppliesTo | Should -Be 'Descendant User objects'
+                $Ui.roleHoldersHeaderTextBlock.Text | Should -Be 'Held by (2)'
+                @($Ui.roleHoldersList.ItemsSource.Account | Select-Object -Unique) | Should -Be @('CORP\GG-Paris-Helpdesk')
+                @($Ui.roleHoldersList.ItemsSource.Container) | Should -Be @('corp.contoso.com/Sites/Lyon/Users', 'corp.contoso.com/Sites/Paris/Users')
+                @($Ui.roleHoldersList.ItemsSource.State) | Should -Be @('Granted', 'Partial: 1 entry missing')
+                @($Ui.roleHoldersList.ItemsSource.Opacity) | Should -Be @(1, 1)
+                & $Ui.UpdateRoleMenu | Should -BeTrue
+                $Ui.roleNewMenuItem.IsVisible | Should -BeTrue
+                $Ui.roleEditMenuItem.IsVisible | Should -BeTrue
+                $Ui.roleDeleteMenuItem.IsVisible | Should -BeTrue
+                $Ui.roleDelegateMenuItem.IsVisible | Should -BeTrue
+                $Ui.rolesList.SelectedItem = $null
+                & $Ui.UpdateRoleMenu | Should -BeTrue -Because 'New role, anywhere in the list'
+                $Ui.roleEditMenuItem.IsVisible | Should -BeFalse
+                $Ui.roleNewSeparator.IsVisible | Should -BeFalse
+                $Ui.demoBanner.IsVisible | Should -BeFalse
+                $Ui.errorBanner.IsVisible | Should -BeFalse
+
+                # New role: in the window of a role owned by the console; listed once saved.
+                Invoke-Click $Ui.roleNewMenuItem
+                $Editor = $Ui.Rbac.RoleWindow
+                $Editor.Owner | Should -Be $Ui.Window
+                $Editor.Tag.Ui.roleNameTextBox.Text = 'Group managers'
+                $Editor.Tag.Tasks['ModifyGroupMembership'].IsChecked = $true
+                Invoke-Click $Editor.Tag.Ui.roleOkButton
+                @($Ui.rolesList.ItemsSource.Name) | Should -Be @('Helpdesk', 'Readers', 'Group managers')
+                $Ui.statusTextBlock.Text | Should -Be 'The roles of the domain are saved.'
+
+                # Delegate this role: the container chosen, then the window Delegation of Control, the role checked.
+                $Ui.rolesList.SelectedItem = @($Ui.rolesList.ItemsSource | Where-Object Name -EQ 'Readers')[0]
+                Invoke-Click $Ui.roleDelegateMenuItem
+                $Choose = $Ui.Rbac.ActionWindow.Tag
+                $Choose.Ui.actionMessageTextBlock.Text | Should -Be 'The organizational unit or the container to delegate the control of:'
+                $Choose.Ui.actionTreeView.SelectedItem = @(@(@($Choose.Ui.actionTreeView.ItemsSource)[0].Children | Where-Object Header -EQ 'Sites')[0].Children | Where-Object Header -EQ 'Lyon')[0]
+                Invoke-Click $Choose.Ui.actionOkButton
+                $Delegation = $Ui.Rbac.DelegationWindow.Tag
+                $Delegation.Container.Name | Should -Be 'Lyon'
+                $Delegation.Roles['Readers'].IsChecked | Should -BeTrue
+                $Delegation.Roles['Helpdesk'].IsChecked | Should -BeFalse
+                $Delegation.Principals.Add(@{ Name = 'CORP\GG-Paris-Helpdesk'; Sid = (Resolve-OADUCPrincipalSid -Directory $Directory -Principal 'GG-Paris-Helpdesk') })
+                Invoke-Click $Delegation.Ui.delegationOkButton
+                $Delegation.Done | Should -BeTrue
+                $Ui.statusTextBlock.Text | Should -Be 'The control of Lyon is delegated.'
+                @($Ui.rolesList.ItemsSource | Where-Object Name -EQ 'Readers')[0].Summary | Should -Be '1 task - granted once'
+            }
+        }
+
+        It 'Says who holds what, the drift of a role, and grants its missing entries again or takes it back' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            New-OADUCDelegationRole -Directory $Directory -Name 'Helpdesk' -Task ResetUserPasswords, UnlockUsers
+            Grant-OADUCDelegation -Directory $Directory -Identity $LyonUsers -Principal 'GG-Paris-Helpdesk' -Role 'Helpdesk'
+            Grant-OADUCDelegation -Directory $Directory -Identity $LyonUsers -Principal 'GG-Paris-Helpdesk' -Task ModifyGroupMembership
+            Set-OADUCDelegationRole -Directory $Directory -Name 'Helpdesk' -Task ResetUserPasswords, UnlockUsers, ReadUsers
+            Start-OADUCDelegationConsole -Directory $Directory -StartView Assignments -OnShown {
+                param($Ui)
+                $Ui.assignmentsView.IsVisible | Should -BeTrue
+                $Rows = @($Ui.assignmentGrid.ItemsSource)
+                @($Rows | ForEach-Object { "$($_.Container) | $($_.Granted) | $($_.Kind) | $($_.State)" }) | Should -Be @(
+                    'corp.contoso.com/Sites/Lyon/Users | Helpdesk | Role | Partial: 1 entry missing'
+                    'corp.contoso.com/Sites/Lyon/Users | Reset user passwords and force password change at next logon | Task | Granted'
+                    'corp.contoso.com/Sites/Lyon/Users | Unlock user accounts | Task | Granted'
+                    'corp.contoso.com/Sites/Lyon/Users | Modify the membership of a group | Task | Granted'
+                    'corp.contoso.com/Sites/Paris/Users | Helpdesk | Role | Partial: 1 entry missing'
+                    'corp.contoso.com/Sites/Paris/Users | Reset user passwords and force password change at next logon | Task | Granted'
+                    'corp.contoso.com/Sites/Paris/Users | Unlock user accounts | Task | Granted'
+                    'corp.contoso.com/Sites/Paris/Workstations | Create, delete, and manage computer accounts | Task | Partial: 1 entry missing'
+                ) -Because 'the containers in the order of the tree, the roles of each one first, then its tasks; a task of a role partial is said too'
+                $Ui.assignmentsHeaderTextBlock.Text | Should -Be '8 roles and tasks given on 3 containers - 3 partial: entries are missing'
+                $Ui.assignmentFilterTextBox.Text = 'Workstations'
+                @($Ui.assignmentGrid.ItemsSource).Count | Should -Be 1
+                $Ui.assignmentFilterTextBox.Text = 'nothing like it'
+                $Ui.assignmentsEmptyTextBlock.Text | Should -Be 'Nothing matches the filter.'
+                $Ui.assignmentFilterTextBox.Text = ''
+
+                # Grant the missing entries again: the role granted, its tasks said by it.
+                $Ui.assignmentGrid.SelectedItem = @($Ui.assignmentGrid.ItemsSource)[0]
+                & $Ui.UpdateAssignmentMenu | Should -BeTrue
+                $Ui.assignmentRepairMenuItem.IsVisible | Should -BeTrue
+                $Ui.assignmentRevokeMenuItem.IsVisible | Should -BeTrue
+                Invoke-Click $Ui.assignmentRepairMenuItem
+                $Ui.statusTextBlock.Text | Should -Be 'Helpdesk is granted again to CORP\GG-Paris-Helpdesk on Users.'
+                @(@($Ui.assignmentGrid.ItemsSource) | Where-Object Container -EQ 'corp.contoso.com/Sites/Lyon/Users' | ForEach-Object { "$($_.Granted) $($_.State)" }) | Should -Be @(
+                    'Helpdesk Granted', 'Modify the membership of a group Granted')
+
+                # Take back, once confirmed.
+                $Ui.assignmentGrid.SelectedItem = @($Ui.assignmentGrid.ItemsSource | Where-Object Granted -EQ 'Modify the membership of a group')[0]
+                $null = & $Ui.UpdateAssignmentMenu
+                $Ui.assignmentRepairMenuItem.IsVisible | Should -BeFalse -Because 'all its entries are there'
+                Invoke-Click $Ui.assignmentRevokeMenuItem
+                $Ui.Rbac.ActionWindow.Tag.Ui.actionMessageTextBlock.Text | Should -Be 'Take back Modify the membership of a group from CORP\GG-Paris-Helpdesk on corp.contoso.com/Sites/Lyon/Users? Its entries are removed from the container.'
+                Invoke-Click $Ui.Rbac.ActionWindow.Tag.Ui.actionOkButton
+                @($Ui.assignmentGrid.ItemsSource | Where-Object Granted -EQ 'Modify the membership of a group').Count | Should -Be 0
+                @(Get-OADUCDelegation -Directory $Directory -Identity $LyonUsers).Task | Should -Not -Contain 'ModifyGroupMembership'
+
+                # Delegate Control on the container of the row.
+                $Ui.assignmentGrid.SelectedItem = @($Ui.assignmentGrid.ItemsSource)[0]
+                Invoke-Click $Ui.assignmentDelegateMenuItem
+                $Ui.Rbac.DelegationWindow.Tag.Container.DistinguishedName | Should -Be $LyonUsers
+            }
+
+            # Nothing changed in a directory read only, and an account greys what it does not manage.
+            $Directory.IsReadOnly = $true
+            Start-OADUCDelegationConsole -Directory $Directory -StartView Assignments -OnShown {
+                param($Ui)
+                $Ui.assignmentGrid.SelectedItem = @($Ui.assignmentGrid.ItemsSource)[0]
+                & $Ui.UpdateAssignmentMenu | Should -BeFalse
+                & $Ui.ShowView 'Roles'
+                $Ui.rolesList.SelectedItem = @($Ui.rolesList.ItemsSource)[0]
+                $null = & $Ui.UpdateRoleMenu
+                $Ui.roleNewMenuItem.IsVisible | Should -BeFalse
+                $Ui.roleDelegateMenuItem.IsVisible | Should -BeFalse
+            }
+        }
+
+        It 'Opens on the sample as a demonstration, and speaks French' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            $Directory.IsDemonstration = $true
+            try {
+                Start-OADUCDelegationConsole -Directory $Directory -Language 'fr-FR' -OnShown {
+                    param($Ui)
+                    $Ui.demoBanner.IsVisible | Should -BeTrue
+                    $Ui.Window.Title | Should -Be "D`u{E9}l`u{E9}gation et r`u{F4}les"
+                    $Ui.rolesEmptyTextBlock.IsVisible | Should -BeTrue
+                    $Ui.roleNewMenuItem.Header | Should -Be "Nouveau r`u{F4}le..."
+                    @($Ui.assignmentGrid.Columns.Header) | Should -Be @('Conteneur', 'Compte', "R`u{F4}le ou t`u{E2}che", 'Type', "`u{C9}tat")
                 }
             } finally { $null = Set-OADUCLanguage -Language 'en-US' }
         }

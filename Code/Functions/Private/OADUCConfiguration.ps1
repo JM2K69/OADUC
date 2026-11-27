@@ -202,6 +202,7 @@ function Test-OADUCConfiguration {
     foreach ($name in 'Symbols', 'ExcludeAmbiguous') {
         if ($Configuration.Password[$name] -isnot [bool]) { "Password.$name must be `$true or `$false." }
     }
+    foreach ($problem in @(Test-OADUCDelegationRoleData -Role @($Configuration.Delegation.Roles))) { $problem }
     $minimum = "$($Configuration.Console.MinimumVersion)".Trim()
     if ($minimum -and $minimum -notmatch '^\d+\.\d+(\.\d+)?$') { "Console.MinimumVersion must be a version of OADUC (0.2.0), not '$minimum'." }
     # A table per add-on, by its name; what is in it is the add-on's.

@@ -5,10 +5,12 @@ a domain, in the spirit of Active Directory Users and Computers, written in Powe
 [Avalonia](https://avaloniaui.net/) interface. It runs on **Windows and Linux**, and works with
 **Samba AD** and **Windows Active Directory** domains alike.
 
-!!! warning "An alpha version: the foundation and the first console"
+!!! warning "An alpha version: the foundation and the first consoles"
     OADUC 0.1.0-alpha has its foundation (lot 0): the access to the domain, its configuration,
-    the logs, the audit log, the add-ons, the updates and the launcher; and the consoles of the
-    users and computers and of the password settings (lot 1). LAPS comes with the next lot: see [the roadmap](#roadmap).
+    the logs, the audit log, the add-ons, the updates and the launcher; the consoles of the users
+    and computers and of the password settings (lot 1); LAPS (lot 2); the permissions, the
+    delegation of control and its roles (lot 3). DNS comes with the next lot: see
+    [the roadmap](#roadmap).
 
 ![The launcher](assets/screenshots/01-launcher.png)
 
@@ -96,9 +98,9 @@ the same share ([beside HGPM](features/audit-log.md#beside-hgpm)).
 |---|---|---|
 | 0 | The foundation: the platform, LDAP, SYSVOL, the configuration of the domain, the logs, the languages, the audit log, the add-ons, the updates, the launcher | this version |
 | 1 | The console of the users and computers, as Active Directory Users and Computers (dsa.msc): the tree of the organizational units and containers, the objects, the search, their properties and actions | this version |
-| 2 | LAPS | next |
-| 3 | The delegation by roles (RBAC): the ACL editor and the delegation of HGPM | |
-| 4 | DNS, over LDAP | |
+| 2 | LAPS: the passwords of Windows LAPS (encrypted ones too) and of legacy LAPS, in the properties of a computer | this version |
+| 3 | The delegation by roles (RBAC): the Security page and its editor, the delegation of control, what an account manages, the roles of the domain and the console Delegation and Roles | this version |
+| 4 | DNS, over LDAP | next |
 | 5 | DHCP: Windows Server, Kea (REST), ISC dhcpd | |
 
 Each console comes as a tile of the launcher, and as a command.

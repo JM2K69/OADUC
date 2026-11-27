@@ -78,3 +78,32 @@ class OADUCDelegation {
 
     [string] ToString() { return "$($this.Principal): $($this.Task) ($($this.State))" }
 }
+
+# A role of the delegation of control, as the configuration of the domain defines it
+# (Delegation.Roles): tasks of Get-OADUCDelegationTask and permissions of its own, under a name.
+class OADUCDelegationRole {
+    [string]$Name
+    [string]$Description
+    # The names of its tasks: ResetUserPasswords, ReadLapsPasswords...
+    [string[]]$Tasks = @()
+    # Its own entries, as Add-OADUCObjectPermission takes them: @{ rights; objectType; appliesTo;
+    # inheritedObjectType; type }, for the account it is given to
+    [object[]]$Permissions = @()
+
+    [string] ToString() { return $this.Name }
+}
+
+# A role a container gives an account (Get-OADUCRoleAssignment): Granted when all its entries are
+# set on the container, Partial when some of them are (the drift from the role).
+class OADUCRoleAssignment {
+    [string]$Role
+    [string]$Principal
+    [string]$Sid
+    [string]$DistinguishedName
+    # Granted, Partial
+    [string]$State
+    # The number of its entries the container does not have
+    [int]$Missing
+
+    [string] ToString() { return "$($this.Principal): $($this.Role) ($($this.State))" }
+}

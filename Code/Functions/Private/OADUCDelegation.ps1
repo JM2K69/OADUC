@@ -124,10 +124,12 @@ function Find-OADUCDelegation {
     [OutputType([OADUCDelegation])]
     param(
         [Parameter(Mandatory)] [OADUCDirectory]$Directory,
-        [Parameter(Mandatory)] [string]$DistinguishedName
+        [Parameter(Mandatory)] [string]$DistinguishedName,
+        # Its security descriptor, already read (Get-OADUCDescriptorMap)
+        [object]$Descriptor
     )
 
-    $descriptor = $Directory.ReadSecurityDescriptor($DistinguishedName)
+    $descriptor = if ($Descriptor) { $Descriptor } else { $Directory.ReadSecurityDescriptor($DistinguishedName) }
     $own = @($descriptor.Dacl | Where-Object { $_.IsKnown() -and -not ($_.Flags -band [OADUCAce]::Inherited) })
     $sids = @($own | Where-Object { -not $_.IsDeny() } | ForEach-Object Sid | Select-Object -Unique)
     $names = $Directory.ResolveSidNames([string[]]$sids)

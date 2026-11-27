@@ -17,6 +17,9 @@ function Revoke-OADUCDelegation {
         The users or groups: their name, account name, DOMAIN\name, a well-known name or a SID.
     .PARAMETER Task
         The tasks, as Get-OADUCDelegationTask names them.
+    .PARAMETER Role
+        The roles of the configuration of the domain, by their name (Get-OADUCDelegationRole): their
+        tasks and their own permissions.
     .PARAMETER Directory
         The domain (Get-OADUCDirectory, Import-OADUCDirectory), already read.
     .PARAMETER Server
@@ -43,10 +46,11 @@ function Revoke-OADUCDelegation {
 
         [string[]]$Principal,
 
-        [Parameter(Mandatory)]
         [ValidateSet('ManageUsers', 'ResetUserPasswords', 'UnlockUsers', 'ReadUsers', 'ManageGroups', 'ModifyGroupMembership', 'ManageComputers', 'ManageGroupPolicyLinks',
             'RsopPlanning', 'RsopLogging', 'ManageInetOrgPersons', 'ResetInetOrgPersonPasswords', 'ReadInetOrgPersons', 'ReadLapsPasswords', 'ExpireLapsPasswords', 'LapsComputerSelf')]
-        [string[]]$Task,
+        [string[]]$Task = @(),
+
+        [string[]]$Role = @(),
 
         [Parameter(Mandatory, ParameterSetName = 'Directory')]
         [OADUCDirectory]$Directory,
@@ -67,7 +71,18 @@ function Revoke-OADUCDelegation {
     }
     process {
         try {
+            if (-not $Task.Count -and -not $Role.Count) { throw 'Give the tasks (-Task) or the roles (-Role) to take back.' }
             $item = Resolve-OADUCDelegationContainer -Directory $Directory -Identity $Identity
+            foreach ($definition in @(foreach ($each in $Role) { Get-OADUCDelegationRoleByName -Name $each })) {
+                if (-not $Principal) { throw "The role $($definition.Name) is delegated to accounts: give -Principal." }
+                foreach ($account in $Principal) {
+                    $sid = Resolve-OADUCPrincipalSid -Directory $Directory -Principal $account
+                    $aces = Get-OADUCDelegationRoleAce -Directory $Directory -Role $definition -Sid $sid
+                    if ($PSCmdlet.ShouldProcess($item.DistinguishedName, "Take back the role '$($definition.Name)' from $account")) {
+                        $null = $Directory.RemovePermission($item, @($aces))
+                    }
+                }
+            }
             foreach ($name in $Task) {
                 $definition = $script:OADUCDelegationTask[$name]
                 $accounts = if ($definition.Self) { @('NT AUTHORITY\SELF') } elseif ($Principal) { $Principal } else { throw "The task $name is delegated to accounts: give -Principal." }

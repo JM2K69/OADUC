@@ -496,6 +496,120 @@ InModuleScope -ModuleName OADUC {
         }
     }
 
+    Describe 'Roles of the delegation' {
+        BeforeAll {
+            $LyonUsers = "OU=Users,OU=Lyon,OU=Sites,$Domain"
+            $PhoneBook = @{ rights = 'ReadProperty', 'WriteProperty'; objectType = 'mail'; appliesTo = 'Descendants'; inheritedObjectType = 'user' }
+        }
+
+        It 'Keeps the roles in the configuration of the domain: defined, changed, renamed, deleted' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            @(Get-OADUCDelegationRole -Directory $Directory).Count | Should -Be 0
+            $Role = New-OADUCDelegationRole -Directory $Directory -Name 'Helpdesk' -Description 'Passwords' -Task ResetUserPasswords, UnlockUsers -PassThru
+            $Role.Name | Should -Be 'Helpdesk'
+            $Role.Tasks | Should -Be @('ResetUserPasswords', 'UnlockUsers')
+            New-OADUCDelegationRole -Directory $Directory -Name 'Phone book' -Permission $PhoneBook
+            @(Get-OADUCDelegationRole -Directory $Directory).Name | Should -Be @('Helpdesk', 'Phone book')
+            @(Get-OADUCDelegationRole -Directory $Directory -Name 'Phone*').Name | Should -Be @('Phone book')
+            $Saved = ConvertFrom-OADUCConfigurationByte -Bytes $Directory.ReadConfigurationFile()
+            @($Saved.Delegation.Roles).Count | Should -Be 2 -Because 'written to the configuration of the domain'
+            $Saved.Delegation.Roles[1].Permissions[0].objectType | Should -Be 'mail'
+
+            Set-OADUCDelegationRole -Directory $Directory -Name 'helpdesk' -NewName 'Service desk' -Task ReadUsers
+            $Changed = Get-OADUCDelegationRole -Directory $Directory -Name 'Service desk'
+            $Changed.Tasks | Should -Be @('ReadUsers')
+            $Changed.Description | Should -Be 'Passwords' -Because 'what is not given stays'
+            Remove-OADUCDelegationRole -Directory $Directory -Name 'Phone book' -WhatIf
+            @(Get-OADUCDelegationRole -Directory $Directory).Count | Should -Be 2
+            Remove-OADUCDelegationRole -Directory $Directory -Name 'Phone book'
+            @(Get-OADUCDelegationRole -Directory $Directory).Name | Should -Be @('Service desk')
+        }
+
+        It 'Says why a role is refused' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            New-OADUCDelegationRole -Directory $Directory -Name 'Helpdesk' -Task UnlockUsers
+            { New-OADUCDelegationRole -Directory $Directory -Name 'HELPDESK' -Task ReadUsers } | Should -Throw '*already defined*'
+            { New-OADUCDelegationRole -Directory $Directory -Name 'Empty' } | Should -Throw '*no task nor permission*'
+            { New-OADUCDelegationRole -Directory $Directory -Name 'Named' -Permission @{ principal = 'GG-Paris-Helpdesk'; rights = 'ReadProperty' } } | Should -Throw '*names an account*'
+            { New-OADUCDelegationRole -Directory $Directory -Name 'Flying' -Permission @{ rights = 'Fly' } } | Should -Throw "*the right 'Fly'*"
+            { New-OADUCDelegationRole -Directory $Directory -Name 'Where' -Permission @{ rights = 'ReadProperty'; appliesTo = 'Everywhere' } } | Should -Throw "*applies to 'Everywhere'*"
+            New-OADUCDelegationRole -Directory $Directory -Name 'Readers' -Task ReadUsers
+            Set-OADUCDelegationRole -Directory $Directory -Name 'Readers' -NewName 'helpdesk' -ErrorVariable Taken -ErrorAction SilentlyContinue
+            "$Taken" | Should -BeLike '*already defined*'
+            Set-OADUCDelegationRole -Directory $Directory -Name 'Nobody' -Task ReadUsers -ErrorVariable Unknown -ErrorAction SilentlyContinue
+            $Unknown[0].Exception.Message | Should -Be "No role 'Nobody' in the configuration of the domain: Helpdesk, Readers."
+            @(Test-OADUCDelegationRoleData -Role @('text', @{ Tasks = 'ReadUsers' }, @{ Name = 'A'; Tasks = 'ReadUsers' }, @{ Name = 'a'; Tasks = 'Dance' })) | Should -Be @(
+                'Delegation.Roles holds a table for each role (@{ Name = ...; Tasks = @(...) }).'
+                'A role of Delegation.Roles has no Name.'
+                "The role 'a' of Delegation.Roles is there twice."
+                "The role 'a' has the task 'Dance': $($script:OADUCDelegationTask.Keys -join ', ')."
+            )
+            $Configuration = Import-PowerShellDataFile -LiteralPath (Get-OADUCDefaultConfigurationPath)
+            $Configuration.Delegation.Roles = @(@{ Name = 'Empty' })
+            @(Test-OADUCConfiguration -Configuration $Configuration) | Should -Contain "The role 'Empty' has no task nor permission."
+        }
+
+        It 'Grants a role to an account on a container, finds it granted or partial, and takes it back' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            New-OADUCDelegationRole -Directory $Directory -Name 'Helpdesk' -Task ResetUserPasswords, UnlockUsers
+            New-OADUCDelegationRole -Directory $Directory -Name 'Phone book' -Permission $PhoneBook
+            $Granted = @(Grant-OADUCDelegation -Directory $Directory -Identity $LyonUsers -Principal 'GG-Paris-Helpdesk' -Role 'Helpdesk', 'phone book' -PassThru)
+            @($Granted | Where-Object { $_ -is [OADUCRoleAssignment] } | ForEach-Object { "$($_.Role) $($_.State)" }) | Should -Be @('Helpdesk Granted', 'Phone book Granted')
+            @(Get-OADUCObjectPermission -Directory $Directory -Identity $LyonUsers -Explicit).Access | Should -Contain 'Read and write mail'
+
+            # The sample delegates the tasks of Helpdesk on the users of Paris: the role is found there too.
+            $All = @(Get-OADUCRoleAssignment -Directory $Directory)
+            @($All | ForEach-Object { "$($_.Role) $($_.State) $($_.DistinguishedName)" }) | Should -Be @(
+                "Helpdesk Granted $LyonUsers"
+                "Phone book Granted $LyonUsers"
+                "Helpdesk Granted OU=Users,OU=Paris,OU=Sites,$Domain"
+            )
+            $All[0].Principal | Should -Be 'CORP\GG-Paris-Helpdesk'
+            @(Get-OADUCRoleAssignment -Directory $Directory -Role 'Phone*').Count | Should -Be 1
+            @(Get-OADUCRoleAssignment -Directory $Directory -SearchBase "OU=Lyon,OU=Sites,$Domain").Count | Should -Be 2
+            @(Get-OADUCRoleAssignment -Directory $Directory -Principal 'Nobody').Count | Should -Be 0
+
+            # The role changed: where it was granted, its new entries are missing (the drift).
+            Set-OADUCDelegationRole -Directory $Directory -Name 'Helpdesk' -Task ResetUserPasswords, UnlockUsers, ReadUsers
+            $Drift = @(Get-OADUCRoleAssignment -Directory $Directory -Role 'Helpdesk')
+            @($Drift.State | Select-Object -Unique) | Should -Be @('Partial')
+            @($Drift.Missing | Select-Object -Unique) | Should -Be @(1)
+            Grant-OADUCDelegation -Directory $Directory -Identity $LyonUsers -Principal 'GG-Paris-Helpdesk' -Role 'Helpdesk'
+            (Get-OADUCRoleAssignment -Directory $Directory -Role 'Helpdesk' -SearchBase $LyonUsers).State | Should -Be 'Granted' -Because 'granted again, the missing entries are added'
+
+            Revoke-OADUCDelegation -Directory $Directory -Identity $LyonUsers -Principal 'GG-Paris-Helpdesk' -Role 'Phone book'
+            @(Get-OADUCRoleAssignment -Directory $Directory -Role 'Phone book').Count | Should -Be 0
+            @(Get-OADUCObjectPermission -Directory $Directory -Identity $LyonUsers -Explicit).Access | Should -Not -Contain 'Read and write mail'
+        }
+
+        It 'Says why a role is not granted' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            New-OADUCDelegationRole -Directory $Directory -Name 'Helpdesk' -Task UnlockUsers
+            Grant-OADUCDelegation -Directory $Directory -Identity $LyonUsers -Role 'Helpdesk' -ErrorVariable NoAccount -ErrorAction SilentlyContinue
+            "$NoAccount" | Should -BeLike '*give -Principal*'
+            Grant-OADUCDelegation -Directory $Directory -Identity $LyonUsers -Principal 'GG-Paris-Helpdesk' -ErrorVariable Nothing -ErrorAction SilentlyContinue
+            $Nothing[0].Exception.Message | Should -Be 'Give the tasks (-Task) or the roles (-Role) to delegate.'
+            Grant-OADUCDelegation -Directory $Directory -Identity $LyonUsers -Principal 'GG-Paris-Helpdesk' -Role 'Nobody' -ErrorVariable Unknown -ErrorAction SilentlyContinue
+            "$Unknown" | Should -BeLike "No role 'Nobody'*"
+            Grant-OADUCDelegation -Directory $Directory -Identity $LyonUsers -Principal 'GG-Paris-Helpdesk' -Role 'Helpdesk' -WhatIf
+            @(Get-OADUCRoleAssignment -Directory $Directory -SearchBase $LyonUsers).Count | Should -Be 0
+        }
+
+        It 'Turns an entry of the window of an entry into a permission of a role, for any account' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            $Ace = ConvertTo-OADUCAce -Directory $Directory -Permission @{ principal = 'S-1-1-0'; type = 'Deny'; rights = 'ReadProperty', 'WriteProperty'; objectType = 'mail'; appliesTo = 'Descendants'; inheritedObjectType = 'user' }
+            $Permission = ConvertFrom-OADUCAce -Directory $Directory -Ace $Ace
+            $Permission.type | Should -Be 'Deny'
+            @($Permission.rights) | Should -Be @('ReadProperty', 'WriteProperty')
+            $Permission.objectType | Should -Be 'mail'
+            $Permission.appliesTo | Should -Be 'Descendants'
+            $Permission.inheritedObjectType | Should -Be 'user'
+            $Permission.Contains('principal') | Should -BeFalse
+            (ConvertFrom-OADUCAce -Directory $Directory -Ace (ConvertTo-OADUCAce -Directory $Directory -Permission @{ principal = 'S-1-1-0'; rights = 'GenericAll' })).rights | Should -Be 'GenericAll'
+            (ConvertFrom-OADUCAce -Directory $Directory -Ace (ConvertTo-OADUCAce -Directory $Directory -Permission @{ principal = 'S-1-1-0'; rights = 'ControlAccess'; objectType = 'Reset Password'; appliesTo = 'Descendants'; inheritedObjectType = 'user' })).objectType | Should -Be 'Reset Password'
+        }
+    }
+
     Describe 'What the account manages' {
         BeforeAll {
             $Helpdesk = "$DomainSid-1313"

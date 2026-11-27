@@ -315,6 +315,12 @@ function Get-OADUCLauncherTool {
         Icon        = 'key'
     }
     @{
+        Command     = 'Show-OADUCDelegation'
+        Title       = Get-OADUCText 'Delegation and Roles'
+        Description = Get-OADUCText 'The roles of the domain, who holds them and where, the tasks delegated and their drift'
+        Icon        = 'shield'
+    }
+    @{
         Command     = 'Show-OADUCAuditLog'
         Title       = Get-OADUCText 'Audit Log'
         Description = Get-OADUCText 'What the consoles and the commands changed in the domain: who, when, from where, on which object'

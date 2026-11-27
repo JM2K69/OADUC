@@ -513,6 +513,65 @@ InModuleScope -ModuleName OADUC {
             }
         }
 
+        It 'Grants a role in the test OU, finds it granted then partial, says who holds what, and takes it back' {
+            # The role is defined for this session only (the configuration of the domain in SYSVOL
+            # is not written); a unit of its own in OU=OADUC Tests, deleted after.
+            $Read = Get-OADUCDirectory -Server $env:OADUC_TEST_LDAP_SERVER
+            $Tests = "OU=OADUC Tests,$($Read.Domain.DistinguishedName)"
+            $Connection = New-OADUCDirectoryConnection -Directory $Read
+            try {
+                if (-not (Invoke-OADUCLdapSearch -Connection $Connection -SearchBase $Tests -Scope Base -Attribute 'ou' -AllowMissing)) {
+                    [void]$Connection.SendRequest([System.DirectoryServices.Protocols.AddRequest]::new($Tests, 'organizationalUnit'))
+                }
+            } finally {
+                $Connection.Dispose()
+            }
+            $Unit = "OU=oaduc-test-roles,$Tests"
+            Use-OADUCDomainConfiguration -Directory $Read
+            $Before = $script:OADUCConfigurationState.Override
+            try {
+                $Override = @{}
+                foreach ($Key in $Before.Keys) { $Override[$Key] = $Before[$Key] }
+                $Override.Delegation = @{ Roles = @(@{ Name = 'OADUC Test Helpdesk'; Tasks = @('ResetUserPasswords', 'UnlockUsers')
+                            Permissions = @(@{ rights = 'ReadProperty', 'WriteProperty'; objectType = 'mail'; appliesTo = 'Descendants'; inheritedObjectType = 'user' }) }) }
+                $script:OADUCConfigurationState.Override = $Override
+                $null = New-OADUCOrganizationalUnit -Directory $Read -Path $Tests -Name 'oaduc-test-roles' -ProtectedFromAccidentalDeletion $false
+                $null = New-OADUCGroup -Directory $Read -Path $Unit -Name 'oaduc-test-holder'
+                $Granted = @(Grant-OADUCDelegation -Directory $Read -Identity $Unit -Principal 'oaduc-test-holder' -Role 'OADUC Test Helpdesk' -PassThru | Where-Object { $_ -is [OADUCRoleAssignment] })
+                $Granted.State | Should -Be 'Granted'
+                $Found = @(Get-OADUCRoleAssignment -Directory $Read -SearchBase $Unit)
+                $Found.Role | Should -Be 'OADUC Test Helpdesk' -Because 'read again from the domain controller'
+                $Found.State | Should -Be 'Granted'
+                $Found.Principal | Should -Match '\\oaduc-test-holder$'
+                @(Get-OADUCObjectPermission -Directory $Read -Identity $Unit -Principal 'oaduc-test-holder' -Explicit).Access | Should -Contain 'Read and write mail'
+
+                # An entry of the role taken back by hand: partial, the drift; its tasks then said too.
+                Revoke-OADUCDelegation -Directory $Read -Identity $Unit -Principal 'oaduc-test-holder' -Task UnlockUsers
+                $Drift = @(Get-OADUCRoleAssignment -Directory $Read -SearchBase $Unit)
+                $Drift.State | Should -Be 'Partial'
+                $Drift.Missing | Should -Be 1
+                $Report = @(Read-OADUCDelegationReport -Directory $Read -SearchBase $Unit)
+                @($Report | ForEach-Object { "$($_.Kind) $($_.Name) $($_.State)" }) | Should -Be @('Role OADUC Test Helpdesk Partial', 'Task ResetUserPasswords Granted')
+                Grant-OADUCDelegation -Directory $Read -Identity $Unit -Principal 'oaduc-test-holder' -Role 'OADUC Test Helpdesk'
+                (Get-OADUCRoleAssignment -Directory $Read -SearchBase $Unit).State | Should -Be 'Granted' -Because 'the missing entry granted again'
+                Revoke-OADUCDelegation -Directory $Read -Identity $Unit -Principal 'oaduc-test-holder' -Role 'OADUC Test Helpdesk'
+                @(Get-OADUCRoleAssignment -Directory $Read -SearchBase $Unit).Count | Should -Be 0
+                @(Get-OADUCObjectPermission -Directory $Read -Identity $Unit -Principal 'oaduc-test-holder' -Explicit).Count | Should -Be 0
+            } finally {
+                $script:OADUCConfigurationState.Override = $Before
+                $Connection = New-OADUCDirectoryConnection -Directory $Read
+                try {
+                    if (Invoke-OADUCLdapSearch -Connection $Connection -SearchBase $Unit -Scope Base -Attribute 'ou' -AllowMissing) {
+                        $Request = [System.DirectoryServices.Protocols.DeleteRequest]::new($Unit)
+                        [void]$Request.Controls.Add([System.DirectoryServices.Protocols.TreeDeleteControl]::new())
+                        [void]$Connection.SendRequest($Request)
+                    }
+                } finally {
+                    $Connection.Dispose()
+                }
+            }
+        }
+
         It 'Reads what a delegated account manages in the test OU: the unit of its users, the users there, not the rest' {
             # Seen as a group of the test OU would see it (its SID): the DACLs read in one search
             # per container. A unit of its own in OU=OADUC Tests, deleted after.

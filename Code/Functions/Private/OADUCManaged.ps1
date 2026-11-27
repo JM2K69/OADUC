@@ -176,29 +176,21 @@ function Read-OADUCLdapChildDescriptor {
 }
 
 # Whether the account of the directory, as ManagerSids gives it, manages each item: the DACLs of
-# the items of a container read in one search, the others one by one. An item whose DACL cannot be
+# the items of a container read in one search (Get-OADUCDescriptorMap). An item whose DACL cannot be
 # read is not greyed: the domain controller decides.
 function Read-OADUCLdapManagedState {
     [CmdletBinding()]
     param([Parameter(Mandatory)] [OADUCLdapDirectory]$Directory, [Parameter(Mandatory)] [AllowEmptyCollection()] [object[]]$Item)
 
     $classes = @{}
-    $connection = New-OADUCDirectoryConnection -Directory $Directory
-    try {
-        foreach ($group in @($Item | Group-Object { [OADUCDirectory]::GetParentDistinguishedName($_.DistinguishedName) })) {
-            $descriptors = if ($group.Count -gt 1 -and $group.Name) { try { Read-OADUCLdapChildDescriptor -Connection $connection -SearchBase $group.Name } catch { @{} } } else { @{} }
-            foreach ($each in $group.Group) {
-                $descriptor = $descriptors[$each.DistinguishedName]
-                if (-not $descriptor) { $descriptor = try { Get-OADUCDomainSecurityDescriptor -Connection $connection -DistinguishedName $each.DistinguishedName } catch { $null } }
-                $each.IsManaged = if ($descriptor) {
-                    Test-OADUCManagedDescriptor -Descriptor $descriptor -Sid $Directory.ManagerSids -Class (Get-OADUCItemClassGuid -Directory $Directory -Item $each -Known $classes) `
-                        -Container ($each -is [OADUCContainer]) -Self:(Test-OADUCAccountItem -Directory $Directory -Item $each)
-                } else { $true }
-                $each.ManagedKnown = $true
-            }
-        }
-    } finally {
-        $connection.Dispose()
+    $descriptors = Get-OADUCDescriptorMap -Directory $Directory -Item $Item
+    foreach ($each in $Item) {
+        $descriptor = $descriptors[$each.DistinguishedName]
+        $each.IsManaged = if ($descriptor) {
+            Test-OADUCManagedDescriptor -Descriptor $descriptor -Sid $Directory.ManagerSids -Class (Get-OADUCItemClassGuid -Directory $Directory -Item $each -Known $classes) `
+                -Container ($each -is [OADUCContainer]) -Self:(Test-OADUCAccountItem -Directory $Directory -Item $each)
+        } else { $true }
+        $each.ManagedKnown = $true
     }
 }
 
