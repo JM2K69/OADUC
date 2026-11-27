@@ -483,6 +483,8 @@ InModuleScope -ModuleName OADUC {
             $Directory.SchemaGuids = $null
             Grant-OADUCDelegation -Directory $Directory -Identity $LyonUsers -Principal 'GG-Paris-Helpdesk' -Task ReadLapsPasswords -ErrorVariable Refused -ErrorAction SilentlyContinue
             "$Refused" | Should -BeLike '*has no LAPS*'
+            Revoke-OADUCDelegation -Directory $Directory -Identity $LyonUsers -Principal 'GG-Paris-Helpdesk' -Task ReadLapsPasswords, UnlockUsers -ErrorVariable Nothing -ErrorAction SilentlyContinue
+            $Nothing.Count | Should -Be 0 -Because 'a forest without LAPS has nothing of LAPS to take back'
         }
 
         It 'Says why the control is not delegated' {

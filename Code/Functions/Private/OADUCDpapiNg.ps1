@@ -456,14 +456,15 @@ function Unprotect-OADUCDpapiNgBlob {
 }
 
 # The encrypted Windows LAPS password (msLAPS-EncryptedPassword and its history): the time it was
-# set (the 16-byte header: FILETIME low, high, the length of the blob, flags) and its DPAPI-NG blob.
+# set (the 16-byte header: the upper then the lower 32 bits of a FILETIME, the length of the blob,
+# flags; as Get-LapsADPassword of Windows reads it) and its DPAPI-NG blob.
 function ConvertFrom-OADUCLapsEncryptedBlob {
     [CmdletBinding()]
     [OutputType([hashtable])]
     param([Parameter(Mandatory)] [byte[]]$Bytes)
 
     if ($Bytes.Length -lt 16) { throw 'The encrypted LAPS password is cut short.' }
-    $time = ([long][BitConverter]::ToUInt32($Bytes, 4) -shl 32) -bor [long][BitConverter]::ToUInt32($Bytes, 0)
+    $time = ([long][BitConverter]::ToUInt32($Bytes, 0) -shl 32) -bor [long][BitConverter]::ToUInt32($Bytes, 4)
     $length = [BitConverter]::ToInt32($Bytes, 8)
     if ($length -le 0 -or 16 + $length -gt $Bytes.Length) { throw 'The encrypted LAPS password has a wrong length.' }
     @{ Updated = $(if ($time -gt 0) { [datetime]::FromFileTimeUtc($time) }); Blob = [byte[]]$Bytes[16..(16 + $length - 1)] }
@@ -654,6 +655,6 @@ function New-OADUCLapsEncryptedBlob {
     $json = ConvertTo-Json -Compress -InputObject ([ordered]@{ n = $Account; t = $Updated.ToUniversalTime().ToFileTimeUtc().ToString('x'); p = $Text })
     $blob = Protect-OADUCDpapiNgSecret -Content ([System.Text.Encoding]::Unicode.GetBytes("$json`0")) @Protection
     $time = $Updated.ToUniversalTime().ToFileTimeUtc()
-    # The FILETIME as two 32-bit little-endian halves, the low one first: its 8 little-endian bytes.
-    , [byte[]]([BitConverter]::GetBytes([long]$time) + [BitConverter]::GetBytes([int]$blob.Length) + [BitConverter]::GetBytes([int]0) + $blob)
+    # The FILETIME as two 32-bit little-endian halves, the upper one first.
+    , [byte[]]([BitConverter]::GetBytes([uint32]($time -shr 32)) + [BitConverter]::GetBytes([uint32]($time -band 0xFFFFFFFFL)) + [BitConverter]::GetBytes([int]$blob.Length) + [BitConverter]::GetBytes([int]0) + $blob)
 }

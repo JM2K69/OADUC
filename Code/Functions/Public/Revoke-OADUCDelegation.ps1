@@ -85,6 +85,8 @@ function Revoke-OADUCDelegation {
             }
             foreach ($name in $Task) {
                 $definition = $script:OADUCDelegationTask[$name]
+                # A task of LAPS in a forest without LAPS: its entries cannot be there.
+                if ($definition.Laps -and -not @($Directory.GetLapsSchema()).Count) { Write-Verbose "The schema of the forest has no LAPS: nothing of $name to take back."; continue }
                 $accounts = if ($definition.Self) { @('NT AUTHORITY\SELF') } elseif ($Principal) { $Principal } else { throw "The task $name is delegated to accounts: give -Principal." }
                 foreach ($account in $accounts) {
                     $sid = Resolve-OADUCPrincipalSid -Directory $Directory -Principal $account

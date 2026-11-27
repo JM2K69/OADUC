@@ -117,6 +117,54 @@ function Get-OADUCDelegationAce {
     @($aces)
 }
 
+# The SID the entries of a task or a role are made for once (the NULL SID), then given to each
+# account: making them is the costly part (the names of the schema), the same for every account.
+$script:OADUCTemplateSid = 'S-1-0-0'
+
+# The entries of each task (Get-OADUCDelegationAce) made once for the directory, for the NULL SID;
+# a task the forest cannot give (LAPS without its schema) has none.
+function Get-OADUCDelegationTemplate {
+    [CmdletBinding()]
+    [OutputType([System.Collections.Specialized.OrderedDictionary])]
+    param([Parameter(Mandatory)] [OADUCDirectory]$Directory)
+
+    $templates = [ordered]@{}
+    foreach ($task in $script:OADUCDelegationTask.Keys) {
+        $templates[$task] = [OADUCAce[]]@(try { Get-OADUCDelegationAce -Directory $Directory -Task $task -Sid $script:OADUCTemplateSid } catch { Write-Verbose "The task $task gives nothing: $($_.Exception.Message)" })
+    }
+    $templates
+}
+
+# Entries made for the NULL SID, for an account: the others (SELF) as they are.
+function Copy-OADUCAceForSid {
+    [CmdletBinding()]
+    [OutputType([OADUCAce])]
+    param([Parameter(Mandatory)] [AllowEmptyCollection()] [OADUCAce[]]$Ace, [Parameter(Mandatory)] [string]$Sid)
+
+    foreach ($each in $Ace) {
+        if ($each.Sid -ne $script:OADUCTemplateSid) { $each; continue }
+        $copy = [OADUCAce]::new($each.Type, $each.Flags, $each.Mask, $Sid, $each.ObjectType)
+        $copy.InheritedObjectType = $each.InheritedObjectType
+        $copy
+    }
+}
+
+# The names of SIDs, those not known yet read once and kept in $Cache (a report of many
+# containers); without it, read.
+function Resolve-OADUCSidNameCache {
+    [CmdletBinding()]
+    [OutputType([hashtable])]
+    param([Parameter(Mandatory)] [OADUCDirectory]$Directory, [Parameter(Mandatory)] [AllowEmptyCollection()] [string[]]$Sid, [hashtable]$Cache)
+
+    if ($null -eq $Cache) { return $Directory.ResolveSidNames($Sid) }
+    $missing = [string[]]@($Sid | Where-Object { $_ -and -not $Cache.ContainsKey($_) } | Select-Object -Unique)
+    if ($missing.Count) {
+        $found = $Directory.ResolveSidNames($missing)
+        foreach ($each in $missing) { $Cache[$each] = $found[$each] }
+    }
+    $Cache
+}
+
 # The tasks a container delegates, read from its own entries: for each account they are set for,
 # each task whose entries are all there (Granted) or some of them (Partial).
 function Find-OADUCDelegation {
@@ -126,26 +174,34 @@ function Find-OADUCDelegation {
         [Parameter(Mandatory)] [OADUCDirectory]$Directory,
         [Parameter(Mandatory)] [string]$DistinguishedName,
         # Its security descriptor, already read (Get-OADUCDescriptorMap)
-        [object]$Descriptor
+        [object]$Descriptor,
+        # The entries of the tasks, made once (Get-OADUCDelegationTemplate)
+        [System.Collections.IDictionary]$TaskTemplate,
+        # The names of the SIDs already read
+        [hashtable]$NameCache
     )
 
     $descriptor = if ($Descriptor) { $Descriptor } else { $Directory.ReadSecurityDescriptor($DistinguishedName) }
+    $templates = if ($TaskTemplate) { $TaskTemplate } else { Get-OADUCDelegationTemplate -Directory $Directory }
     $own = @($descriptor.Dacl | Where-Object { $_.IsKnown() -and -not ($_.Flags -band [OADUCAce]::Inherited) })
     $sids = @($own | Where-Object { -not $_.IsDeny() } | ForEach-Object Sid | Select-Object -Unique)
-    $names = $Directory.ResolveSidNames([string[]]$sids)
-    foreach ($sid in $sids) {
-        foreach ($task in $script:OADUCDelegationTask.Keys) {
-            $definition = $script:OADUCDelegationTask[$task]
-            # A task of the computers themselves is for SELF only.
-            if ([bool]$definition.Self -ne ($sid -eq 'S-1-5-10')) { continue }
-            $needed = try { @(Get-OADUCDelegationAce -Directory $Directory -Task $task -Sid $sid) } catch { @() }
-            if (-not $needed.Count) { continue }
-            $present = @($needed | Where-Object { $wanted = $_; @($own | Where-Object { Test-OADUCSameAce -Left $_ -Right $wanted }).Count })
-            if (-not $present.Count) { continue }
-            [OADUCDelegation]@{
-                DistinguishedName = $DistinguishedName; Principal = $(if ($names[$sid]) { $names[$sid] } else { $sid }); Sid = $sid; Task = $task
-                Text = Get-OADUCText $definition.Text; State = $(if ($present.Count -eq $needed.Count) { 'Granted' } else { 'Partial' }); Missing = $needed.Count - $present.Count
+    $found = @(foreach ($sid in $sids) {
+            $mine = @($own | Where-Object Sid -EQ $sid)
+            foreach ($task in $templates.Keys) {
+                # A task of the computers themselves is for SELF only.
+                if ([bool]$script:OADUCDelegationTask[$task].Self -ne ($sid -eq 'S-1-5-10')) { continue }
+                $needed = @(Copy-OADUCAceForSid -Ace $templates[$task] -Sid $sid)
+                if (-not $needed.Count) { continue }
+                $present = @($needed | Where-Object { $wanted = $_; @($mine | Where-Object { Test-OADUCSameAce -Left $_ -Right $wanted }).Count })
+                if ($present.Count) { @{ Sid = $sid; Task = $task; Present = $present.Count; Needed = $needed.Count } }
             }
+        })
+    if (-not $found.Count) { return }
+    $names = Resolve-OADUCSidNameCache -Directory $Directory -Sid ([string[]]@($found | ForEach-Object { $_.Sid })) -Cache $NameCache
+    foreach ($each in $found) {
+        [OADUCDelegation]@{
+            DistinguishedName = $DistinguishedName; Principal = $(if ($names[$each.Sid]) { $names[$each.Sid] } else { $each.Sid }); Sid = $each.Sid; Task = $each.Task
+            Text = Get-OADUCText $script:OADUCDelegationTask[$each.Task].Text; State = $(if ($each.Present -eq $each.Needed) { 'Granted' } else { 'Partial' }); Missing = $each.Needed - $each.Present
         }
     }
 }

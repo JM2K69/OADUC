@@ -28,7 +28,10 @@ function Read-OADUCDelegationReport {
     $Directory.ReadManagedState([object[]]$containers)
     $descriptors = Get-OADUCDescriptorMap -Directory $Directory -Item $containers
     $roles = @(Get-OADUCDelegationRoleList)
-    $assignments = @(if ($roles.Count) { Find-OADUCRoleAssignment -Directory $Directory -Container $containers -Role $roles -DescriptorMap $descriptors })
+    # The names of the accounts and the entries of the tasks, read and made once for the report.
+    $nameCache = @{}
+    $taskTemplate = Get-OADUCDelegationTemplate -Directory $Directory
+    $assignments = @(if ($roles.Count) { Find-OADUCRoleAssignment -Directory $Directory -Container $containers -Role $roles -DescriptorMap $descriptors -NameCache $nameCache })
     foreach ($container in $containers) {
         $descriptor = $descriptors[$container.DistinguishedName]
         if (-not $descriptor) { continue }
@@ -39,7 +42,7 @@ function Read-OADUCDelegationReport {
                 Missing = $assignment.Missing; DistinguishedName = $container.DistinguishedName; Container = $container; IsManaged = $container.IsManaged
             }
         }
-        foreach ($delegation in @(Find-OADUCDelegation -Directory $Directory -DistinguishedName $container.DistinguishedName -Descriptor $descriptor)) {
+        foreach ($delegation in @(Find-OADUCDelegation -Directory $Directory -DistinguishedName $container.DistinguishedName -Descriptor $descriptor -TaskTemplate $taskTemplate -NameCache $nameCache)) {
             # A task of a role granted to the account there: the role says it.
             $covered = @($here | Where-Object {
                     $assignment = $_

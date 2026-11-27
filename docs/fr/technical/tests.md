@@ -95,6 +95,16 @@ export XAUTHORITY=$(ls /run/user/$(id -u)/.mutter-Xwaylandauth.* | head -1)
 pwsh -File CI/Invoke-Tests.ps1
 ```
 
+### Les labos
+
+Les lots sont vérifiés sur deux labos, un domaine Samba AD et un domaine Windows Server, avec un
+administrateur du domaine et avec un compte du Tier 1 :
+
+| Labo | Comptes | Autorisations, délégation, rôles | LAPS |
+|---|---|---|---|
+| Samba AD 4.22 (`dc.hardenbox.labo`), depuis Linux | Administrator et TIERS1 (Tier 1), leurs tickets Kerberos | `OADUC.Ldap.tests.ps1` dans `OU=OADUC Tests` ; pour TIERS1, la console Délégation et rôles grise les délégations du Tier 2 | le schéma de Windows LAPS ajouté ; un mot de passe en clair lu et expiré ; un mot de passe chiffré refusé avec la raison (Samba ne sert pas de clé de groupe) |
+| Windows Server (`ADDS.powershell.labo`), depuis un membre | Administrator, dans sa session | un script de vérifications dans `OU=OADUC Tests` : une entrée, le propriétaire, l'héritage, les tâches, ce qu'un groupe gère, un rôle attribué, partiel, attribué de nouveau, retiré, qui détient quoi | le schéma de Windows LAPS et la clé racine KDS de la forêt : des mots de passe chiffrés par Windows (`NCryptProtectSecret`, comme le fait un client LAPS) et leur historique déchiffrés par OADUC comme le fait `Get-LapsADPassword`, la date de leur en-tête, un mot de passe en clair |
+
 ### Ce qu'un job doit lancer
 
 `CI/Invoke-Tests.ps1 -RequireRun` nomme les blocs (`Describe`, `Context`, jokers) pour lesquels un

@@ -172,28 +172,38 @@ function Find-OADUCRoleAssignment {
         [Parameter(Mandatory)] [AllowEmptyCollection()] [object[]]$Container,
         [Parameter(Mandatory)] [AllowEmptyCollection()] [OADUCDelegationRole[]]$Role,
         # Their security descriptors by DN, already read (Get-OADUCDescriptorMap)
-        [hashtable]$DescriptorMap
+        [hashtable]$DescriptorMap,
+        # The names of the SIDs already read
+        [hashtable]$NameCache
     )
 
     if (-not $Role.Count -or -not $Container.Count) { return }
     $descriptors = if ($DescriptorMap) { $DescriptorMap } else { Get-OADUCDescriptorMap -Directory $Directory -Item $Container }
+    # The entries of each role made once (for the NULL SID), then given to each account.
+    $templates = [ordered]@{}
+    foreach ($definition in $Role) {
+        $templates[$definition.Name] = [OADUCAce[]]@(try { Get-OADUCDelegationRoleAce -Directory $Directory -Role $definition -Sid $script:OADUCTemplateSid } catch { Write-Verbose "The role $($definition.Name) gives nothing: $($_.Exception.Message)" })
+    }
     foreach ($each in $Container) {
         $descriptor = $descriptors[$each.DistinguishedName]
         if (-not $descriptor) { continue }
         $own = @($descriptor.Dacl | Where-Object { $_ -and $_.IsKnown() -and -not ($_.Flags -band [OADUCAce]::Inherited) })
         $sids = @($own | Where-Object { -not $_.IsDeny() -and $_.Sid -ne 'S-1-5-10' } | ForEach-Object Sid | Select-Object -Unique)
-        if (-not $sids.Count) { continue }
-        $names = $Directory.ResolveSidNames([string[]]$sids)
-        foreach ($sid in $sids) {
-            foreach ($definition in $Role) {
-                $needed = try { @(Get-OADUCDelegationRoleAce -Directory $Directory -Role $definition -Sid $sid) } catch { @() }
-                if (-not $needed.Count) { continue }
-                $present = @($needed | Where-Object { $wanted = $_; @($own | Where-Object { Test-OADUCSameAce -Left $_ -Right $wanted }).Count })
-                if (-not $present.Count) { continue }
-                [OADUCRoleAssignment]@{
-                    Role = $definition.Name; Principal = $(if ($names[$sid]) { $names[$sid] } else { $sid }); Sid = $sid; DistinguishedName = $each.DistinguishedName
-                    State = $(if ($present.Count -eq $needed.Count) { 'Granted' } else { 'Partial' }); Missing = $needed.Count - $present.Count
+        $found = @(foreach ($sid in $sids) {
+                $mine = @($own | Where-Object Sid -EQ $sid)
+                foreach ($definition in $Role) {
+                    $needed = @(Copy-OADUCAceForSid -Ace $templates[$definition.Name] -Sid $sid)
+                    if (-not $needed.Count) { continue }
+                    $present = @($needed | Where-Object { $wanted = $_; @(@($mine) + @($own | Where-Object Sid -EQ 'S-1-5-10') | Where-Object { Test-OADUCSameAce -Left $_ -Right $wanted }).Count })
+                    if ($present.Count) { @{ Sid = $sid; Role = $definition.Name; Present = $present.Count; Needed = $needed.Count } }
                 }
+            })
+        if (-not $found.Count) { continue }
+        $names = Resolve-OADUCSidNameCache -Directory $Directory -Sid ([string[]]@($found | ForEach-Object { $_.Sid })) -Cache $NameCache
+        foreach ($assignment in $found) {
+            [OADUCRoleAssignment]@{
+                Role = $assignment.Role; Principal = $(if ($names[$assignment.Sid]) { $names[$assignment.Sid] } else { $assignment.Sid }); Sid = $assignment.Sid; DistinguishedName = $each.DistinguishedName
+                State = $(if ($assignment.Present -eq $assignment.Needed) { 'Granted' } else { 'Partial' }); Missing = $assignment.Needed - $assignment.Present
             }
         }
     }
