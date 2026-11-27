@@ -227,9 +227,10 @@ function Start-OADUCDelegationConsole {
         $action.Show($rbacWindow)
     }
 
-    # The window Delegation of Control of a container, owned by the console; its roles checked.
+    # The window Delegation of Control of a container, or of a zone of the DNS, owned by the console;
+    # its roles checked.
     function Open-RbacDelegation {
-        param([OADUCContainer]$Container, [string[]]$Role = @())
+        param([object]$Container, [string[]]$Role = @())
         Show-RbacStatus -Text ''
         $window = New-OADUCDelegationWindow -Directory $rbac.Directory -Container $Container -CheckedRole $Role -Context $Container -OnDone {
             param($Context)

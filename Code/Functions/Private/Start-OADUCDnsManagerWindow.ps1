@@ -4,7 +4,7 @@
     lookup zones, the folders of a zone (read when the zone is selected); the list: the zones of a
     group, the folders and records of a zone or of a folder (a double-click on a zone or a folder
     opens it). A right-click gives what can be done where it is clicked: New Zone, the new records,
-    Delete, Properties (New-OADUCDnsRecordWindow, New-OADUCDnsZoneWindow). Refresh (F5) reads the
+    Delegate Control, Delete, Properties (New-OADUCDnsRecordWindow, New-OADUCDnsZoneWindow). Refresh (F5) reads the
     domain again.
 
     The functions and handlers live in the scope of this function, its state in the hashtable $dns
@@ -284,6 +284,8 @@ function Start-OADUCDnsManagerWindow {
         if ($reverse) { $dnsUi["$($Prefix)NewMailMenuItem"].IsVisible = $false }
         $deletable = if ($Prefix -eq 'tree') { $target.Kind -eq 'Zone' } else { $zoneRow -or ($records.Count -and $records.Count -eq $rows.Count -and @($records | Where-Object { $_.Item.Type -ne 'SOA' }).Count) }
         $dnsUi["$($Prefix)DeleteMenuItem"].IsVisible = $writable -and [bool]$deletable
+        # Delegate Control: on a zone, and on the domain for the zones of its partition (CN=MicrosoftDNS).
+        $dnsUi["$($Prefix)DelegateMenuItem"].IsVisible = $writable -and $(if ($Prefix -eq 'tree') { $target.Kind -in 'Zone', 'Root' } else { $zoneRow -or ($target.Kind -eq 'Root' -and -not $rows.Count) })
         $dnsUi["$($Prefix)PropertiesMenuItem"].IsVisible = if ($Prefix -eq 'tree') { $target.Kind -eq 'Zone' } else { $zoneRow -or ($records.Count -eq 1 -and $rows.Count -eq 1) }
         Update-OADUCMenuSeparator -Menu $dnsUi["$($Prefix)ContextMenu"]
     }
@@ -389,6 +391,26 @@ function Start-OADUCDnsManagerWindow {
         $action.Show($dnsWindow)
     }
 
+    # Delegate Control of a zone, or of the zones of the partition of the domain (CN=MicrosoftDNS of
+    # DomainDnsZones): the window of the delegation, with the tasks of the DNS.
+    function Open-DnsDelegation {
+        param([string]$DistinguishedName)
+        Show-DnsStatus -Text ''
+        try {
+            $item = Resolve-OADUCDelegationContainer -Directory $dns.Directory -Identity $DistinguishedName
+        } catch {
+            Show-DnsStatus -Text $_.Exception.GetBaseException().Message -Problem
+            return
+        }
+        $window = New-OADUCDelegationWindow -Directory $dns.Directory -Container $item -Context $item -OnDone {
+            param($Context)
+            Show-DnsStatus -Text (Get-OADUCText 'The control of {0} is delegated.' $Context.Name)
+        }
+        $dns.ActionWindow = $window
+        $window.add_Closed({ param($closed) if ([object]::ReferenceEquals($dns.ActionWindow, $closed)) { $dns.ActionWindow = $null } })
+        $window.Show($dnsWindow)
+    }
+
     # A click on an item of a menu: what it does where the menu was opened.
     function Invoke-DnsMenu {
         param([string]$Prefix, [string]$Action)
@@ -401,6 +423,10 @@ function Start-OADUCDnsManagerWindow {
             'NewAlias' { Open-DnsRecordWindow -Zone $target.Zone -Folder $target.Folder -Type 'CNAME' }
             'NewMail' { Open-DnsRecordWindow -Zone $target.Zone -Folder $target.Folder -Type 'MX' }
             'NewOther' { Open-DnsRecordWindow -Zone $target.Zone -Folder $target.Folder }
+            'Delegate' {
+                $zone = if ($zoneRow) { $zoneRow } elseif ($Prefix -eq 'tree' -and $target.Kind -eq 'Zone') { $target.Zone }
+                Open-DnsDelegation -DistinguishedName $(if ($zone) { $zone.DistinguishedName } else { "CN=MicrosoftDNS,DC=DomainDnsZones,$($dns.Directory.Domain.DistinguishedName)" })
+            }
             'Delete' {
                 if ($Prefix -eq 'tree') { if ($target.Kind -eq 'Zone') { Show-DnsZoneDelete -Zone $target.Zone } }
                 elseif ($zoneRow) { Show-DnsZoneDelete -Zone $zoneRow }
@@ -431,7 +457,7 @@ function Start-OADUCDnsManagerWindow {
     foreach ($prefix in 'tree', 'record') {
         $dnsUi["$($prefix)ContextMenu"].Tag = $prefix
         $dnsUi["$($prefix)ContextMenu"].add_Opening({ param($menu, $e) if (-not (Update-DnsMenu -Prefix $menu.Tag)) { $e.Cancel = $true } })
-        foreach ($action in 'NewZone', 'NewHost', 'NewAlias', 'NewMail', 'NewOther', 'Delete', 'Properties') {
+        foreach ($action in 'NewZone', 'NewHost', 'NewAlias', 'NewMail', 'NewOther', 'Delegate', 'Delete', 'Properties') {
             $item = $dnsUi["$prefix$($action)MenuItem"]
             $item.Tag = @{ Prefix = $prefix; Action = $action }
             $item.Add_Click({ param($control) Invoke-DnsMenu -Prefix $control.Tag.Prefix -Action $control.Tag.Action })

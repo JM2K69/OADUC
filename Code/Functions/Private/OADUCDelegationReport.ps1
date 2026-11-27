@@ -4,7 +4,8 @@
     (granted, or partial: the drift from the role), and the tasks of the Delegation of Control Wizard
     it gives that are not part of a role granted to the same account there. The security descriptors
     of the containers are read once (Get-OADUCDescriptorMap); a container whose descriptor cannot be
-    read is left out.
+    read is left out. The DNS too, for the whole domain: the tasks of the DNS its zones and the
+    containers of its zones (CN=MicrosoftDNS of DomainDnsZones and ForestDnsZones) give.
 #>
 
 # The roles and tasks the containers of $Directory give (those below $SearchBase), each one an
@@ -24,13 +25,25 @@ function Read-OADUCDelegationReport {
             $_.Kind -ne [OADUCContainerKind]::Builtin -and ([string]::Equals($_.DistinguishedName, $base, [System.StringComparison]::OrdinalIgnoreCase) -or
                 $_.DistinguishedName.EndsWith(",$base", [System.StringComparison]::OrdinalIgnoreCase))
         })
-    if (-not $containers.Count) { return }
+    $nameCache = @{}
+    $taskTemplate = Get-OADUCDelegationTemplate -Directory $Directory
+    if ($containers.Count) { Read-OADUCContainerDelegation -Directory $Directory -Container $containers -NameCache $nameCache -TaskTemplate $taskTemplate }
+    if ([string]::Equals($base, $Directory.Domain.DistinguishedName, [System.StringComparison]::OrdinalIgnoreCase)) {
+        Read-OADUCDnsDelegation -Directory $Directory -NameCache $nameCache -TaskTemplate $taskTemplate
+    }
+}
+
+# The roles and tasks of the containers of the domain, as Read-OADUCDelegationReport gives them.
+function Read-OADUCContainerDelegation {
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param([Parameter(Mandatory)] [OADUCDirectory]$Directory, [Parameter(Mandatory)] [object[]]$Container, [hashtable]$NameCache, [System.Collections.IDictionary]$TaskTemplate)
+
+    # The loop below names its container as the parameter: the list kept apart.
+    $containers = $Container
     $Directory.ReadManagedState([object[]]$containers)
     $descriptors = Get-OADUCDescriptorMap -Directory $Directory -Item $containers
     $roles = @(Get-OADUCDelegationRoleList)
-    # The names of the accounts and the entries of the tasks, read and made once for the report.
-    $nameCache = @{}
-    $taskTemplate = Get-OADUCDelegationTemplate -Directory $Directory
     $assignments = @(if ($roles.Count) { Find-OADUCRoleAssignment -Directory $Directory -Container $containers -Role $roles -DescriptorMap $descriptors -NameCache $nameCache })
     foreach ($container in $containers) {
         $descriptor = $descriptors[$container.DistinguishedName]
@@ -57,6 +70,34 @@ function Read-OADUCDelegationReport {
     }
 }
 
+# The tasks of the DNS its zones (forward and reverse) and the containers of its zones
+# (CN=MicrosoftDNS of DomainDnsZones and ForestDnsZones) give, as Read-OADUCDelegationReport gives
+# them; what cannot be read left out.
+function Read-OADUCDnsDelegation {
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param([Parameter(Mandatory)] [OADUCDirectory]$Directory, [hashtable]$NameCache, [System.Collections.IDictionary]$TaskTemplate)
+
+    $zones = @(try { $Directory.GetDnsZones() | Where-Object Kind -In 'Forward', 'Reverse' } catch { Write-Verbose "The DNS zones are not read: $($_.Exception.Message)" })
+    $names = @(foreach ($partition in 'DomainDnsZones', 'ForestDnsZones') { "CN=MicrosoftDNS,DC=$partition,$($Directory.Domain.DistinguishedName)" }) + @($zones | ForEach-Object DistinguishedName)
+    foreach ($name in $names) {
+        try {
+            $item = $Directory.FindObject($name)
+            $descriptor = $Directory.ReadSecurityDescriptor($name)
+        } catch {
+            Write-Verbose "The delegations of $name are not read: $($_.Exception.Message)"
+            continue
+        }
+        # What the account manages there: all of it for an administrator of the domain.
+        $managed = if ($Directory.ManagerSids) { Test-OADUCManagedDescriptor -Descriptor $descriptor -Sid $Directory.ManagerSids -Container $true } else { $true }
+        foreach ($delegation in @(Find-OADUCDelegation -Directory $Directory -DistinguishedName $name -Descriptor $descriptor -TaskTemplate $TaskTemplate -NameCache $NameCache)) {
+            [pscustomobject]@{
+                Kind = 'Task'; Name = $delegation.Task; Text = $delegation.Text; Principal = $delegation.Principal; Sid = $delegation.Sid; State = $delegation.State
+                Missing = $delegation.Missing; DistinguishedName = $name; Container = $item; IsManaged = $managed
+            }
+        }
+    }
+}
 # A role in short, in the language of the interface: its tasks and its own permissions.
 function Get-OADUCRoleSummary {
     [CmdletBinding()]

@@ -24,7 +24,8 @@ function Test-OADUCDelegationRoleData {
         $permissions = @($each['Permissions'] | Where-Object { $_ })
         if (-not $tasks.Count -and -not $permissions.Count) { "The role '$name' has no task nor permission." }
         foreach ($task in $tasks) {
-            if (-not $script:OADUCDelegationTask.Contains("$task")) { "The role '$name' has the task '$task': $($script:OADUCDelegationTask.Keys -join ', ')." }
+            $known = @($script:OADUCDelegationTask.Keys | Where-Object { (Get-OADUCDelegationTaskTarget -Task $_) -eq 'Directory' })
+            if ($known -notcontains "$task") { "The role '$name' has the task '$task': $($known -join ', ')." }
         }
         foreach ($permission in $permissions) {
             if ($permission -isnot [System.Collections.IDictionary]) { "The role '$name' holds a table for each of its permissions."; continue }

@@ -21,7 +21,7 @@ Each entry removed is asked first to the add-ons, then written to the audit log 
 
 ### -Identity
 
-The containers: an organizational unit, a container or the domain, by its distinguished name or name; the objects of Get-OADUCObject, piped.
+The containers: an organizational unit, a container or the domain, by its distinguished name or name; the objects of Get-OADUCObject, piped; or a zone of the DNS, or CN=MicrosoftDNS of a partition, by its distinguished name.
 
 | Type | Obligatoire | Position | Valeur par défaut | Accepte le pipeline |
 |---|---|---|---|---|

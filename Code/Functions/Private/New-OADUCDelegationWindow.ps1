@@ -7,7 +7,8 @@
     each account on the container (OADUCDirectory.AddPermission: the add-ons, the audit log); a
     refusal is said in the window, which stays open. An administrator of the domain defines the
     roles there: New role... in the menu of the list of the roles, Edit role... and Delete role in
-    the menu of a role (New-OADUCDelegationRoleWindow).
+    the menu of a role (New-OADUCDelegationRoleWindow). On a zone of the DNS, or CN=MicrosoftDNS of a
+    partition, the tasks of the DNS only, without the roles (those of the containers of the domain).
 #>
 
 function Get-OADUCDelegationWindowXaml {
@@ -36,7 +37,7 @@ $(Get-OADUCWindowResourceXaml)
                 <Button Name='delegationRemoveButton' Content='Remove' MinWidth='96' HorizontalContentAlignment='Center'/>
             </StackPanel>
         </Grid>
-        <TextBlock Grid.Row='3' Text='Roles of the domain:' FontWeight='SemiBold' Margin='0,0,0,6'/>
+        <TextBlock Grid.Row='3' Name='delegationRoleLabel' Text='Roles of the domain:' FontWeight='SemiBold' Margin='0,0,0,6'/>
         <Border Grid.Row='4' Name='delegationRoleBorder' BorderBrush='{DynamicResource BorderBrush}' BorderThickness='1' CornerRadius='4' Margin='0,0,0,12' Background='Transparent'>
             <ScrollViewer MaxHeight='140'>
                 <StackPanel Margin='10' Spacing='6'>
@@ -62,14 +63,15 @@ $(Get-OADUCWindowResourceXaml)
 "@
 }
 
-# The window Delegation of Control of $Container of $Directory, not shown: its owner shows it.
+# The window Delegation of Control of $Container of $Directory (a container of the domain, a zone of
+# the DNS, CN=MicrosoftDNS), not shown: its owner shows it.
 # $OnDone runs once the control is delegated, with $Context. $CheckedRole: the roles checked when it
 # opens.
 function New-OADUCDelegationWindow {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)] [OADUCDirectory]$Directory,
-        [Parameter(Mandatory)] [OADUCContainer]$Container,
+        [Parameter(Mandatory)] [object]$Container,
         [scriptblock]$OnDone,
         [object]$Context,
         [string[]]$CheckedRole = @()
@@ -99,19 +101,28 @@ function New-OADUCDelegationWindow {
     $menu.add_Opening({ param($opening, $e) if (-not $opening.Tag.CanDefineRoles) { $e.Cancel = $true } })
     $ui.delegationRoleBorder.ContextMenu = $menu
     $state.NewRoleMenuItem = $newRole
+    # Where the tasks act: the roles are delegated on the containers of the domain only.
+    $target = Get-OADUCDelegationTarget -DistinguishedName $Container.DistinguishedName
+    $state.Target = $target
+    if ($target -ne 'Directory') {
+        $ui.delegationRoleLabel.IsVisible = $false
+        $ui.delegationRoleBorder.IsVisible = $false
+        $state.CanDefineRoles = $false
+        $ui.delegationMessageTextBlock.Text = Get-OADUCText 'Delegate the control of {0} to the users or groups below, for the tasks of the DNS checked.' $folder
+    }
     Update-OADUCDelegationRole -State $state
     foreach ($name in $CheckedRole) { foreach ($key in @($state.Roles.Keys)) { if ([string]::Equals($key, $name, [System.StringComparison]::OrdinalIgnoreCase)) { $state.Roles[$key].IsChecked = $true } } }
 
     # The tasks; those of LAPS when the schema has LAPS.
     $laps = try { @($Directory.GetLapsSchema()).Count -gt 0 } catch { $false }
-    foreach ($task in Get-OADUCDelegationTaskList) {
+    foreach ($task in @(Get-OADUCDelegationTaskList | Where-Object Target -EQ $target)) {
         if ($task.IsLaps -and -not $laps) { continue }
         $box = [Avalonia.Controls.CheckBox]::new()
         $box.Content = $task.Text
         $state.Tasks[$task.Name] = $box
         $ui.delegationTaskPanel.Children.Add($box)
     }
-    if (-not $laps) {
+    if (-not $laps -and $target -eq 'Directory') {
         $ui.delegationLapsTextBlock.Text = Get-OADUCText 'The schema of the forest has no LAPS: its tasks are not offered.'
         $ui.delegationLapsTextBlock.IsVisible = $true
     }
@@ -133,6 +144,8 @@ function Update-OADUCDelegationRole {
     $checked = @($State.Roles.Keys | Where-Object { $State.Roles[$_].IsChecked })
     $State.Roles.Clear()
     $ui.delegationRolePanel.Children.Clear()
+    # On a zone of the DNS or CN=MicrosoftDNS: no role.
+    if ($State.Target -and $State.Target -ne 'Directory') { return }
     foreach ($role in @(Get-OADUCDelegationRoleList)) {
         $box = [Avalonia.Controls.CheckBox]::new()
         $box.Content = if ($role.Description) { "$($role.Name) - $($role.Description)" } else { $role.Name }

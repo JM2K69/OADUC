@@ -61,12 +61,14 @@ Les rôles s'attribuent aussi depuis la fenêtre **Délégation de contrôle** d
 des tâches, et un administrateur du domaine les crée, les modifie et les supprime là par un clic
 droit.
 
-## Qui détient quoi
+## Qui détient quoi { #qui-detient-quoi }
 
 Chaque rôle et chaque tâche que donnent les conteneurs du domaine : le conteneur, le compte, le rôle
 ou la tâche, et son état : **Attribué**, ou **Partiel** et combien de ses entrées manquent. Une tâche
 d'un rôle attribué au même compte sur le même conteneur est dite par le rôle. Le texte tapé au-dessus
-de la liste la filtre par compte, conteneur, rôle ou tâche.
+de la liste la filtre par compte, conteneur, rôle ou tâche. Les tâches du DNS que donnent les zones et
+les conteneurs des zones y sont aussi, leur dossier un chemin du DNS
+(`corp.contoso.com/DomainDnsZones/MicrosoftDNS/corp.contoso.com` ; [DNS](dns.md#delegation)).
 
 ![Qui détient quoi](../assets/screenshots/25-delegation-assignments.fr.png)
 

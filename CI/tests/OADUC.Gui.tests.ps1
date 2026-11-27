@@ -2212,6 +2212,45 @@ InModuleScope -ModuleName OADUC {
             }
         }
 
+        It 'Delegates the control of a zone, and of the zones of the domain, with the tasks of the DNS only; the console of the delegation says it' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            Start-OADUCDnsManagerWindow -Directory $Directory -OnShown {
+                param($Ui)
+                $null = & $Ui.UpdateMenu -Prefix 'tree'
+                $Ui.treeDelegateMenuItem.IsVisible | Should -BeTrue -Because 'the zones of the partition of the domain'
+                Invoke-Click $Ui.treeDelegateMenuItem
+                @($Ui.Dns.ActionWindow.Tag.Tasks.Keys) | Should -Be @('ManageDnsZones')
+                $Ui.Dns.ActionWindow.Close()
+                $null = & $Ui.SelectZone -Name 'corp.contoso.com'
+                $null = & $Ui.UpdateMenu -Prefix 'tree'
+                $Ui.treeDelegateMenuItem.IsVisible | Should -BeTrue
+                Invoke-Click $Ui.treeDelegateMenuItem
+                $Window = $Ui.Dns.ActionWindow
+                $Window.Title | Should -Be 'Delegation of Control: corp.contoso.com'
+                $State = $Window.Tag
+                $State.Ui.delegationMessageTextBlock.Text | Should -Be 'Delegate the control of corp.contoso.com/DomainDnsZones/MicrosoftDNS/corp.contoso.com to the users or groups below, for the tasks of the DNS checked.'
+                @($State.Tasks.Keys) | Should -Be @('ManageDnsRecords', 'ManageDnsZone') -Because 'a zone has the tasks of the DNS only'
+                @($State.Ui.delegationRoleBorder.IsVisible, $State.Ui.delegationLapsTextBlock.IsVisible) | Should -Be @($false, $false) -Because 'no role on a zone'
+                $State.Tasks['ManageDnsRecords'].IsChecked = $true
+                Invoke-Click $State.Ui.delegationAddButton
+                $Select = $State.SelectWindow.Tag
+                $Select.Ui.selectSearchTextBox.Text = 'GG-Paris'
+                Invoke-OADUCSelectObjectFind -State $Select
+                $Select.Ui.selectGrid.SelectedItems.Add(@($Select.Ui.selectGrid.ItemsSource)[0])
+                Invoke-Click $Select.Ui.selectOkButton
+                Invoke-Click $State.Ui.delegationOkButton
+                $Window.IsVisible | Should -BeFalse
+                $Ui.errorBannerTextBlock.Text | Should -Be 'The control of corp.contoso.com is delegated.'
+            }
+            @(Get-OADUCDelegation -Directory $Directory -Identity 'DC=corp.contoso.com,CN=MicrosoftDNS,DC=DomainDnsZones,DC=corp,DC=contoso,DC=com' | ForEach-Object { "$($_.Principal) $($_.Task) $($_.State)" }) | Should -Be @('CORP\GG-Paris-Helpdesk ManageDnsRecords Granted')
+            Start-OADUCDelegationConsole -Directory $Directory -OnShown {
+                param($Ui)
+                & $Ui.ShowView 'Assignments'
+                @($Ui.assignmentGrid.ItemsSource | Where-Object Container -Like '*MicrosoftDNS*' | ForEach-Object { "$($_.Container) | $($_.Account) | $($_.Kind) | $($_.State)" }) | Should -Be @(
+                    'corp.contoso.com/DomainDnsZones/MicrosoftDNS/corp.contoso.com | CORP\GG-Paris-Helpdesk | Task | Granted')
+            }
+        }
+
         It 'Opens on a zone, speaks French, and says when the domain has no zone' {
             $Directory = Import-OADUCDirectory -Path $SamplePath
             try {

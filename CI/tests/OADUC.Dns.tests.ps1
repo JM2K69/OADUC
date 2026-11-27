@@ -388,6 +388,52 @@ InModuleScope -ModuleName OADUC {
         }
     }
 
+    Describe 'Delegation of the DNS in memory' {
+        BeforeAll {
+            $Zone = 'DC=corp.contoso.com,CN=MicrosoftDNS,DC=DomainDnsZones,DC=corp,DC=contoso,DC=com'
+            $Zones = 'CN=MicrosoftDNS,DC=DomainDnsZones,DC=corp,DC=contoso,DC=com'
+        }
+
+        It 'Delegates the records of a zone and the zones of a partition, reads them back, takes them back' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            $Granted = @(Get-OADUCDnsZone -Directory $Directory -Name 'corp.contoso.com' | Grant-OADUCDelegation -Directory $Directory -Principal 'GG-Paris-Helpdesk' -Task ManageDnsRecords -PassThru)
+            @($Granted | ForEach-Object { "$($_.Principal) $($_.Task) $($_.State)" }) | Should -Be @('CORP\GG-Paris-Helpdesk ManageDnsRecords Granted')
+            @(Get-OADUCObjectPermission -Directory $Directory -Identity $Zone -Explicit -Principal 'GG-Paris-Helpdesk' | ForEach-Object { "$($_.Access) | $($_.AppliesTo)" }) | Should -Be @(
+                'Create dnsNode objects, Delete dnsNode objects | This object and all descendant objects', 'Full control | Descendant dnsNode objects')
+            $null = Grant-OADUCDelegation -Directory $Directory -Identity $Zones -Principal 'GG-Paris-Helpdesk' -Task ManageDnsZones
+            @(Get-OADUCDelegation -Directory $Directory -Identity $Zones).Task | Should -Be @('ManageDnsZones')
+            @(Get-OADUCDelegation -Directory $Directory -Identity $Zone).Task | Should -Be @('ManageDnsRecords') -Because 'the tasks of the domain are not looked for on a zone'
+            Revoke-OADUCDelegation -Directory $Directory -Identity $Zone -Principal 'GG-Paris-Helpdesk' -Task ManageDnsRecords
+            @(Get-OADUCDelegation -Directory $Directory -Identity $Zone) | Should -BeNullOrEmpty
+        }
+
+        It 'Refuses <Case>' -ForEach @(
+            @{ Case = 'a task of the domain on a zone'; Identity = 'DC=corp.contoso.com,CN=MicrosoftDNS,DC=DomainDnsZones,DC=corp,DC=contoso,DC=com'; Task = 'ManageUsers'; Message = '*is delegated on an organizational unit, a container or the domain, not on corp.contoso.com*' }
+            @{ Case = 'a task of a zone on an organizational unit'; Identity = 'OU=Paris,OU=Sites,DC=corp,DC=contoso,DC=com'; Task = 'ManageDnsRecords'; Message = '*is delegated on a DNS zone, not on Paris*' }
+            @{ Case = 'the zones of a partition on a zone'; Identity = 'DC=corp.contoso.com,CN=MicrosoftDNS,DC=DomainDnsZones,DC=corp,DC=contoso,DC=com'; Task = 'ManageDnsZones'; Message = '*(CN=MicrosoftDNS), not on corp.contoso.com*' }
+        ) {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            Grant-OADUCDelegation -Directory $Directory -Identity $Identity -Principal 'GG-Paris-Helpdesk' -Task $Task -ErrorVariable Refused -ErrorAction SilentlyContinue
+            $Refused[0].Exception.Message | Should -BeLike $Message
+        }
+
+        It 'Refuses a role on a zone, and a task of the DNS in a role' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            Grant-OADUCDelegation -Directory $Directory -Identity $Zone -Principal 'GG-Paris-Helpdesk' -Role 'Anything' -ErrorVariable Refused -ErrorAction SilentlyContinue
+            $Refused[0].Exception.Message | Should -BeLike '*roles of the domain are delegated on its containers*'
+            @(Test-OADUCDelegationRoleData -Role @(@{ Name = 'DNS'; Tasks = @('ManageDnsRecords') })) | Should -BeLike "*has the task 'ManageDnsRecords'*"
+        }
+
+        It 'Says who holds what on the zones of the DNS in the report of the console' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            $null = Grant-OADUCDelegation -Directory $Directory -Identity $Zone -Principal 'GG-Paris-Helpdesk' -Task ManageDnsZone
+            $Report = @(Read-OADUCDelegationReport -Directory $Directory | Where-Object DistinguishedName -Like '*MicrosoftDNS*')
+            @($Report | ForEach-Object { "$($_.Name) $($_.Principal) $($_.State) $($_.Container.ObjectClass)" }) | Should -Be @('ManageDnsZone CORP\GG-Paris-Helpdesk Granted dnsZone')
+            (ConvertTo-OADUCAccessRow -Directory $Directory -Entry $Report[0]).Container | Should -Be 'corp.contoso.com/DomainDnsZones/MicrosoftDNS/corp.contoso.com'
+            @(Read-OADUCDelegationReport -Directory $Directory -SearchBase 'OU=Paris,OU=Sites,DC=corp,DC=contoso,DC=com' | Where-Object DistinguishedName -Like '*MicrosoftDNS*') | Should -BeNullOrEmpty -Because 'the DNS is read for the whole domain'
+        }
+    }
+
     Describe 'DNS over LDAP' {
         BeforeAll {
             $Domain = 'DC=hardenbox,DC=labo'

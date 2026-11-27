@@ -70,7 +70,8 @@ function New-OADUCDelegationRoleWindow {
         Tasks = [ordered]@{}; Permissions = [System.Collections.Generic.List[hashtable]]::new(); EntryWindow = $null; ActionWindow = $null }
     $window.Tag = $state
 
-    foreach ($task in Get-OADUCDelegationTaskList) {
+    # A role is delegated on the containers of the domain: the tasks of the DNS are not in it.
+    foreach ($task in @(Get-OADUCDelegationTaskList | Where-Object Target -EQ 'Directory')) {
         $box = [Avalonia.Controls.CheckBox]::new()
         $box.Content = $task.Text
         $box.IsChecked = $Role -and @($Role.Tasks) -contains $task.Name

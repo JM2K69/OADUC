@@ -12,7 +12,8 @@ function Revoke-OADUCDelegation {
         (RemovePermission). -WhatIf says what would be taken back.
     .PARAMETER Identity
         The containers: an organizational unit, a container or the domain, by its distinguished
-        name or name; the objects of Get-OADUCObject, piped.
+        name or name; the objects of Get-OADUCObject, piped; or a zone of the DNS, or
+        CN=MicrosoftDNS of a partition, by its distinguished name.
     .PARAMETER Principal
         The users or groups: their name, account name, DOMAIN\name, a well-known name or a SID.
     .PARAMETER Task
@@ -47,7 +48,8 @@ function Revoke-OADUCDelegation {
         [string[]]$Principal,
 
         [ValidateSet('ManageUsers', 'ResetUserPasswords', 'UnlockUsers', 'ReadUsers', 'ManageGroups', 'ModifyGroupMembership', 'ManageComputers', 'ManageGroupPolicyLinks',
-            'RsopPlanning', 'RsopLogging', 'ManageInetOrgPersons', 'ResetInetOrgPersonPasswords', 'ReadInetOrgPersons', 'ReadLapsPasswords', 'ExpireLapsPasswords', 'LapsComputerSelf')]
+            'RsopPlanning', 'RsopLogging', 'ManageInetOrgPersons', 'ResetInetOrgPersonPasswords', 'ReadInetOrgPersons', 'ReadLapsPasswords', 'ExpireLapsPasswords', 'LapsComputerSelf',
+            'ManageDnsRecords', 'ManageDnsZone', 'ManageDnsZones')]
         [string[]]$Task = @(),
 
         [string[]]$Role = @(),
@@ -73,6 +75,8 @@ function Revoke-OADUCDelegation {
         try {
             if (-not $Task.Count -and -not $Role.Count) { throw 'Give the tasks (-Task) or the roles (-Role) to take back.' }
             $item = Resolve-OADUCDelegationContainer -Directory $Directory -Identity $Identity
+            if ($Role.Count -and (Get-OADUCDelegationTarget -DistinguishedName $item.DistinguishedName) -ne 'Directory') { throw "The roles of the domain are delegated on its containers, not on $($item.Name): give its tasks (-Task)." }
+            foreach ($name in $Task) { Assert-OADUCDelegationTaskTarget -Task $name -Item $item }
             foreach ($definition in @(foreach ($each in $Role) { Get-OADUCDelegationRoleByName -Name $each })) {
                 if (-not $Principal) { throw "The role $($definition.Name) is delegated to accounts: give -Principal." }
                 foreach ($account in $Principal) {

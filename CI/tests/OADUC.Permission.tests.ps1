@@ -439,6 +439,8 @@ InModuleScope -ModuleName OADUC {
             ($Tasks | Where-Object Name -EQ 'ResetUserPasswords').Text | Should -Be 'Reset user passwords and force password change at next logon'
             @($Tasks | Where-Object IsLaps).Name | Should -Be @('ReadLapsPasswords', 'ExpireLapsPasswords', 'LapsComputerSelf')
             @($Tasks | Where-Object ForSelf).Name | Should -Be @('LapsComputerSelf')
+            @($Tasks | Where-Object Target -NE 'Directory' | ForEach-Object { "$($_.Name) $($_.Target)" }) | Should -Be @('ManageDnsRecords DnsZone', 'ManageDnsZone DnsZone', 'ManageDnsZones DnsServer') -Because 'the tasks of the DNS'
+            @(Get-OADUCDelegationTask -Target DnsZone).Name | Should -Be @('ManageDnsRecords', 'ManageDnsZone')
         }
 
         It 'Finds the tasks a container delegates, granted or partial' {
@@ -561,7 +563,7 @@ InModuleScope -ModuleName OADUC {
                 'Delegation.Roles holds a table for each role (@{ Name = ...; Tasks = @(...) }).'
                 'A role of Delegation.Roles has no Name.'
                 "The role 'a' of Delegation.Roles is there twice."
-                "The role 'a' has the task 'Dance': $($script:OADUCDelegationTask.Keys -join ', ')."
+                "The role 'a' has the task 'Dance': $(@($script:OADUCDelegationTask.Keys | Where-Object { $_ -notlike 'ManageDns*' }) -join ', ')." # a role has no task of the DNS
             )
             $Configuration = Import-PowerShellDataFile -LiteralPath (Get-OADUCDefaultConfigurationPath)
             $Configuration.Delegation.Roles = @(@{ Name = 'Empty' })

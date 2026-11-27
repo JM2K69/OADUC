@@ -13,7 +13,7 @@ Grant-OADUCDelegation [-Identity] <string> -Directory <OADUCDirectory> [-Princip
 
 ## Description
 
-As the Delegation of Control Wizard of Active Directory Users and Computers: for each task (Get-OADUCDelegationTask), the entries it needs are set on the container for each account, as the wizard of Windows sets them (Reset user passwords: Reset Password and pwdLastSet on the descendant users...); those the container has already are left. The tasks of LAPS set the entries of the attributes of LAPS the schema of the forest has; Let the computers write their own LAPS password is for SELF, without -Principal.
+As the Delegation of Control Wizard of Active Directory Users and Computers: for each task (Get-OADUCDelegationTask), the entries it needs are set on the container for each account, as the wizard of Windows sets them (Reset user passwords: Reset Password and pwdLastSet on the descendant users...); those the container has already are left. The tasks of LAPS set the entries of the attributes of LAPS the schema of the forest has; Let the computers write their own LAPS password is for SELF, without -Principal. The tasks of the DNS are delegated on a zone (ManageDnsRecords, ManageDnsZone) or on the container of the zones of a partition, CN=MicrosoftDNS (ManageDnsZones); the roles of the domain on its containers only.
 
 Each entry is asked first to the add-ons, then written to the audit log (AddPermission). -WhatIf says what would be delegated.
 
@@ -21,7 +21,7 @@ Each entry is asked first to the add-ons, then written to the audit log (AddPerm
 
 ### -Identity
 
-The containers: an organizational unit, a container or the domain, by its distinguished name or name; the objects of Get-OADUCObject, piped.
+The containers: an organizational unit, a container or the domain, by its distinguished name or name; the objects of Get-OADUCObject, piped; or a zone of the DNS, or CN=MicrosoftDNS of a partition, by its distinguished name (Get-OADUCDnsZone, piped).
 
 | Type | Required | Position | Default value | Accepts pipeline input |
 |---|---|---|---|---|
@@ -121,6 +121,12 @@ Grant-OADUCDelegation -Identity 'OU=Workstations,OU=Lyon,OU=Sites,DC=corp,DC=con
 
 ```powershell
 Grant-OADUCDelegation -Identity 'OU=Lyon,OU=Sites,DC=corp,DC=contoso,DC=com' -Principal 'GG-Lyon-Helpdesk' -Role 'Helpdesk'
+```
+
+### Example 4
+
+```powershell
+Get-OADUCDnsZone -Name corp.contoso.com | Grant-OADUCDelegation -Principal 'GG-DNS-Operators' -Task ManageDnsRecords
 ```
 
 ## Outputs

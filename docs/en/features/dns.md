@@ -128,6 +128,34 @@ Get-OADUCObjectPermission -Identity $zone | Format-Table Principal, Access, Appl
 Add-OADUCObjectPermission -Identity $zone -Principal 'GG-DNS-Operators' -Rights GenericAll -AppliesTo Descendants -InheritedObjectType dnsNode
 ```
 
+## Delegation
+
+**Delegate Control...** in the menu of a zone, and of the domain (the zones replicated in the domain:
+`CN=MicrosoftDNS` of `DomainDnsZones`), opens the window of the delegation of the console of the users
+and computers with the tasks of the DNS only, without the roles of the domain (those of its
+containers):
+
+| Task | Where | Entries |
+|---|---|---|
+| Create, delete, and manage the records of the DNS zone (`ManageDnsRecords`) | a zone | Create and Delete `dnsNode` objects on the zone, Full control of its `dnsNode` objects |
+| Manage the DNS zone: its properties and its records (`ManageDnsZone`) | a zone | Read, Write, Create and Delete child objects, Delete, on the zone and below it (not its permissions) |
+| Create, delete, and manage DNS zones (`ManageDnsZones`) | `CN=MicrosoftDNS` of a partition | Create and Delete `dnsZone` objects, Full control of its zones and of their nodes |
+
+![Delegate Control of a zone](../assets/screenshots/37-dns-delegation.png)
+
+A task of the DNS is delegated where it acts: the commands refuse it on an organizational unit, and a
+task of the domain on a zone. The console **Delegation and Roles** shows who holds what on the zones
+too ([Who holds what](delegation.md#who-holds-what)). Checked on the Samba lab with an account of
+Tier 1: refused a record of the test zone before the delegation; with the records of the zone
+delegated, it adds, changes and deletes one (the DNS server answers it), and is still refused the
+properties of the zone. On the Windows lab, Windows reads on the zone the entries the task set.
+
+```powershell
+Get-OADUCDnsZone -Name corp.contoso.com | Grant-OADUCDelegation -Principal 'GG-DNS-Operators' -Task ManageDnsRecords
+Grant-OADUCDelegation -Identity 'CN=MicrosoftDNS,DC=DomainDnsZones,DC=corp,DC=contoso,DC=com' -Principal 'GG-DNS-Admins' -Task ManageDnsZones
+Get-OADUCDelegationTask -Target DnsZone
+```
+
 Each change is asked first to the add-ons, then written to the audit log: `AddDnsRecord`,
 `SetDnsRecord`, `RemoveDnsRecord`, `NewDnsZone`, `SetDnsZone`, `RemoveDnsZone` (event IDs
 1161-1166).

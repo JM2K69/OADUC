@@ -10,10 +10,19 @@ function Get-OADUCDelegationTask {
         those of inetOrgPerson), with Unlock user accounts and Create, delete, and manage computer
         accounts, and the tasks of LAPS: Read the LAPS passwords of the computers, Expire the LAPS
         passwords of the computers, Let the computers write their own LAPS password (for SELF, as
-        Set-LapsADComputerSelfPermission). Their Name is what Grant-OADUCDelegation and
-        Revoke-OADUCDelegation take; their Text is in the language of the interface.
+        Set-LapsADComputerSelfPermission). And the tasks of the DNS, each delegated where it acts
+        (Target): on a zone (DnsZone), Create, delete, and manage the records of the DNS zone and
+        Manage the DNS zone: its properties and its records; on the container of the zones of a
+        partition, CN=MicrosoftDNS (DnsServer), Create, delete, and manage DNS zones. Their Name is
+        what Grant-OADUCDelegation and Revoke-OADUCDelegation take; their Text is in the language of
+        the interface.
+    .PARAMETER Target
+        The tasks delegated there only: Directory (an organizational unit, a container, the domain),
+        DnsZone, DnsServer.
     .EXAMPLE
-        Get-OADUCDelegationTask | Format-Table Name, Text, IsLaps
+        Get-OADUCDelegationTask | Format-Table Name, Text, IsLaps, Target
+    .EXAMPLE
+        Get-OADUCDelegationTask -Target DnsZone
     .OUTPUTS
         OADUCDelegationTask
     .LINK
@@ -23,7 +32,10 @@ function Get-OADUCDelegationTask {
     #>
     [CmdletBinding()]
     [OutputType([OADUCDelegationTask])]
-    param()
+    param(
+        [ValidateSet('Directory', 'DnsZone', 'DnsServer')]
+        [string]$Target
+    )
 
-    Get-OADUCDelegationTaskList
+    Get-OADUCDelegationTaskList | Where-Object { -not $Target -or $_.Target -eq $Target }
 }

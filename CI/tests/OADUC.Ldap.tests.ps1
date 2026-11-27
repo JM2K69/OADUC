@@ -697,6 +697,11 @@ InModuleScope -ModuleName OADUC {
                 @(Get-OADUCObjectPermission -Directory (Get-OADUCDirectory -Server $Server) -Identity "DC=www,$ZoneDn" | Where-Object { $_.IsInherited -and $_.InheritedFrom -eq $ZoneDn -and $_.Access -eq 'Full control' }).Count | Should -Be 1 -Because 'the domain controller passes it to the nodes'
                 Get-OADUCObjectPermission -Directory $Read -Identity $ZoneDn -Explicit | Where-Object { $_.InheritedObjectType -eq 'dnsNode' } | Remove-OADUCObjectPermission -Directory $Read -Confirm:$false
                 @(Get-OADUCObjectPermission -Directory $Read -Identity $ZoneDn -Explicit | Where-Object InheritedObjectType -EQ 'dnsNode') | Should -BeNullOrEmpty
+                # Its delegation: the records of the zone to the administrators of the domain, read back, taken back.
+                @(Grant-OADUCDelegation -Directory $Read -Identity $ZoneDn -Principal 'Domain Admins' -Task ManageDnsRecords -PassThru | ForEach-Object { "$($_.Task) $($_.State)" }) | Should -Be @('ManageDnsRecords Granted')
+                @(Get-OADUCDelegation -Directory (Get-OADUCDirectory -Server $Server) -Identity $ZoneDn).Task | Should -Be @('ManageDnsRecords')
+                Revoke-OADUCDelegation -Directory $Read -Identity $ZoneDn -Principal 'Domain Admins' -Task ManageDnsRecords
+                @(Get-OADUCDelegation -Directory $Read -Identity $ZoneDn) | Should -BeNullOrEmpty
 
                 $null = Set-OADUCDnsZone -Directory $Read -Zone $Name -DynamicUpdate Secure -AgingEnabled $true -MinimumTimeToLive 300 3>$null
                 $Again = Get-OADUCDirectory -Server $Server

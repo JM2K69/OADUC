@@ -4,7 +4,9 @@
     sets on the container (those of the wizard of Windows, delegwiz.inf), and the tasks of LAPS
     (those Set-LapsADReadPasswordPermission, Set-LapsADResetPasswordPermission and
     Set-LapsADComputerSelfPermission of Windows Server 2025 give, checked on a Windows domain, and
-    their equivalents for legacy LAPS). The names of the classes, attributes and rights are
+    their equivalents for legacy LAPS), and the tasks of the DNS, delegated on a zone (its records,
+    the zone itself) or on the container of the zones of a partition (CN=MicrosoftDNS: the zones made
+    there). The names of the classes, attributes and rights are
     found in the schema of the forest; an entry for an attribute of LAPS the schema does not have is
     left out. Which tasks a container delegates, and to whom, is read back from its entries: a task
     whose entries are all there is granted, one with some of them is partial.
@@ -12,7 +14,8 @@
 
 # The tasks: their text, the entries they set ({ rights, objectType, appliesTo,
 # inheritedObjectType }; principal SELF for the computers themselves; optional: left out when the
-# schema has not its attribute), and whether they are of LAPS.
+# schema has not its attribute), whether they are of LAPS, and where they are delegated (Target:
+# Directory, the containers of the domain, by default; DnsZone, a zone; DnsServer, CN=MicrosoftDNS).
 # The passwords a reader of LAPS reads (read and control access), the attributes of their
 # expiration, the version of the current password (Windows Server 2025), the property set of the
 # encrypted passwords a computer writes (ms-LAPS-Encrypted-Password-Attributes, the encrypted
@@ -65,6 +68,53 @@ $script:OADUCDelegationTask = [ordered]@{
             foreach ($name in $script:OADUCLapsExpirationNames) { @{ principal = 'NT AUTHORITY\SELF'; rights = 'ReadProperty', 'WriteProperty'; objectType = $name; appliesTo = 'Descendants'; inheritedObjectType = 'computer'; optional = $true } }
             foreach ($name in 'msLAPS-Password', 'ms-Mcs-AdmPwd') { @{ principal = 'NT AUTHORITY\SELF'; rights = 'WriteProperty'; objectType = $name; appliesTo = 'Descendants'; inheritedObjectType = 'computer'; optional = $true } }
             @{ principal = 'NT AUTHORITY\SELF'; rights = 'ReadProperty', 'WriteProperty', 'ControlAccess'; objectType = $script:OADUCLapsEncryptedSet; appliesTo = 'Descendants'; inheritedObjectType = 'computer'; optional = $true }) }
+    ManageDnsRecords = @{ Text = 'Create, delete, and manage the records of the DNS zone'; Target = 'DnsZone'; Permissions = @(
+            @{ rights = 'CreateChild', 'DeleteChild'; objectType = 'dnsNode'; appliesTo = 'ThisAndDescendants' }
+            @{ rights = 'GenericAll'; appliesTo = 'Descendants'; inheritedObjectType = 'dnsNode' }) }
+    ManageDnsZone = @{ Text = 'Manage the DNS zone: its properties and its records'; Target = 'DnsZone'; Permissions = @(
+            @{ rights = 'GenericRead', 'GenericWrite', 'CreateChild', 'DeleteChild', 'Delete'; appliesTo = 'ThisAndDescendants' }) }
+    ManageDnsZones = @{ Text = 'Create, delete, and manage DNS zones'; Target = 'DnsServer'; Permissions = @(
+            @{ rights = 'CreateChild', 'DeleteChild'; objectType = 'dnsZone'; appliesTo = 'ThisAndDescendants' }
+            @{ rights = 'GenericAll'; appliesTo = 'Descendants'; inheritedObjectType = 'dnsZone' }
+            @{ rights = 'GenericAll'; appliesTo = 'Descendants'; inheritedObjectType = 'dnsNode' }) }
+}
+
+# Where a task is delegated: a zone of the DNS (DnsZone), the container of the zones of a partition
+# (DnsServer, CN=MicrosoftDNS), else a container of the domain (Directory).
+function Get-OADUCDelegationTarget {
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)] [string]$DistinguishedName)
+
+    if ($DistinguishedName -match '^DC=[^,]+,CN=MicrosoftDNS,(DC=(DomainDnsZones|ForestDnsZones)|CN=System),DC=') { return 'DnsZone' }
+    if ($DistinguishedName -match '^CN=MicrosoftDNS,(DC=(DomainDnsZones|ForestDnsZones)|CN=System),DC=') { return 'DnsServer' }
+    'Directory'
+}
+
+# The target of a task: Directory unless it says otherwise.
+function Get-OADUCDelegationTaskTarget {
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)] [string]$Task)
+
+    $target = $script:OADUCDelegationTask[$Task].Target
+    if ($target) { $target } else { 'Directory' }
+}
+
+# Why a task is not delegated on an item: a task of the DNS on a container of the domain, or the
+# other way round.
+function Assert-OADUCDelegationTaskTarget {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)] [string]$Task, [Parameter(Mandatory)] [object]$Item)
+
+    $wanted = Get-OADUCDelegationTaskTarget -Task $Task
+    if ($wanted -eq (Get-OADUCDelegationTarget -DistinguishedName $Item.DistinguishedName)) { return }
+    $where = switch ($wanted) {
+        'DnsZone' { 'a DNS zone' }
+        'DnsServer' { 'the container of the DNS zones of a partition (CN=MicrosoftDNS)' }
+        default { 'an organizational unit, a container or the domain' }
+    }
+    throw "The task '$(Get-OADUCText $script:OADUCDelegationTask[$Task].Text)' is delegated on $where, not on $($Item.Name)."
 }
 
 # The names of a directory in memory: those it knows, and those of the attributes of the LAPS its
@@ -99,7 +149,7 @@ function Get-OADUCDelegationTaskList {
 
     foreach ($name in $script:OADUCDelegationTask.Keys) {
         $task = $script:OADUCDelegationTask[$name]
-        [OADUCDelegationTask]@{ Name = $name; Text = Get-OADUCText $task.Text; IsLaps = [bool]$task.Laps; ForSelf = [bool]$task.Self }
+        [OADUCDelegationTask]@{ Name = $name; Text = Get-OADUCText $task.Text; IsLaps = [bool]$task.Laps; ForSelf = [bool]$task.Self; Target = Get-OADUCDelegationTaskTarget -Task $name }
     }
 }
 
@@ -197,12 +247,15 @@ function Find-OADUCDelegation {
     $descriptor = if ($Descriptor) { $Descriptor } else { $Directory.ReadSecurityDescriptor($DistinguishedName) }
     $templates = if ($TaskTemplate) { $TaskTemplate } else { Get-OADUCDelegationTemplate -Directory $Directory }
     $own = @($descriptor.Dacl | Where-Object { $_.IsKnown() -and -not ($_.Flags -band [OADUCAce]::Inherited) })
+    # The tasks delegated where it is: those of the DNS on a zone or CN=MicrosoftDNS, the others on the domain.
+    $target = Get-OADUCDelegationTarget -DistinguishedName $DistinguishedName
     $sids = @($own | Where-Object { -not $_.IsDeny() } | ForEach-Object Sid | Select-Object -Unique)
     $found = @(foreach ($sid in $sids) {
             $mine = @($own | Where-Object Sid -EQ $sid)
             foreach ($task in $templates.Keys) {
                 # A task of the computers themselves is for SELF only.
                 if ([bool]$script:OADUCDelegationTask[$task].Self -ne ($sid -eq 'S-1-5-10')) { continue }
+                if ((Get-OADUCDelegationTaskTarget -Task $task) -ne $target) { continue }
                 $needed = @(Copy-OADUCAceForSid -Ace $templates[$task] -Sid $sid)
                 if (-not $needed.Count) { continue }
                 $present = @($needed | Where-Object { $wanted = $_; @($mine | Where-Object { Test-OADUCSameAce -Left $_ -Right $wanted }).Count })
@@ -221,13 +274,14 @@ function Find-OADUCDelegation {
 
 # The container the control of is delegated: an organizational unit, a container or the domain, as
 # the Delegation of Control Wizard of Active Directory Users and Computers offers it (not the
-# builtin domain, not an object).
+# builtin domain, not an object); or a zone of the DNS, or CN=MicrosoftDNS of a partition.
 function Resolve-OADUCDelegationContainer {
     [CmdletBinding()]
-    [OutputType([OADUCContainer])]
+    [OutputType([object])]
     param([Parameter(Mandatory)] [OADUCDirectory]$Directory, [Parameter(Mandatory)] [string]$Identity)
 
     $item = $Directory.FindObject($Identity)
+    if ((Get-OADUCDelegationTarget -DistinguishedName $item.DistinguishedName) -ne 'Directory') { return $item }
     if ($item -isnot [OADUCContainer] -or $item.Kind -eq [OADUCContainerKind]::Builtin) {
         throw "The control of $($item.Name) cannot be delegated: only that of an organizational unit, a container or the domain."
     }

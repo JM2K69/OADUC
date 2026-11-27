@@ -845,4 +845,8 @@
     'No reverse zone of {0} in {1}: its pointer (PTR) is not added.' = 'Aucune zone inversée pour {0} dans {1} : son pointeur (PTR) n''est pas ajouté.'
     'The pointer (PTR) of {0} is not added to {1}: {2}' = 'Le pointeur (PTR) de {0} n''est pas ajouté à {1} : {2}'
     '{0}, zone {1}' = '{0}, zone {1}'
+    'Create, delete, and manage the records of the DNS zone' = 'Créer, supprimer et gérer les enregistrements de la zone DNS'
+    'Manage the DNS zone: its properties and its records' = 'Gérer la zone DNS : ses propriétés et ses enregistrements'
+    'Create, delete, and manage DNS zones' = 'Créer, supprimer et gérer des zones DNS'
+    'Delegate the control of {0} to the users or groups below, for the tasks of the DNS checked.' = 'Déléguer le contrôle de {0} aux utilisateurs ou groupes ci-dessous, pour les tâches du DNS cochées.'
 }

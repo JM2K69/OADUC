@@ -61,7 +61,9 @@ and an administrator of the domain creates, changes and deletes them there by a 
 Each role and each task the containers of the domain give: the container, the account, the role or
 the task, and its state: **Granted**, or **Partial** and how many of its entries are missing. A task
 of a role granted to the same account on the same container is said by the role. The text typed
-above the list filters it by account, container, role or task.
+above the list filters it by account, container, role or task. The tasks of the DNS the zones and the
+containers of the zones give are listed too, their folder a path of the DNS
+(`corp.contoso.com/DomainDnsZones/MicrosoftDNS/corp.contoso.com`; [DNS](dns.md#delegation)).
 
 ![Who holds what](../assets/screenshots/25-delegation-assignments.png)
 

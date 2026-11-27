@@ -3,7 +3,7 @@
     the tree (the domain, its forward and reverse lookup zones, the folders of a zone) and the list
     of the node selected (the zones of a group, the folders and records of a zone or of a folder:
     Name, Type, Data, Timestamp). A right-click gives what can be done where it is clicked: New Zone,
-    the new records, Delete, Properties. The header has Refresh and the theme; the status bar the
+    the new records, Delegate Control, Delete, Properties. The header has Refresh and the theme; the status bar the
     computer, the domain and the domain controller read.
 #>
 
@@ -83,6 +83,10 @@ $(Get-OADUCWindowResourceXaml)
                                 <MenuItem Name='treeNewMailMenuItem' Header='New Mail Exchanger (MX)...'/>
                                 <MenuItem Name='treeNewOtherMenuItem' Header='Other New Records...'/>
                                 <Separator/>
+                                <MenuItem Name='treeDelegateMenuItem' Header='Delegate Control...'>
+                                    <MenuItem.Icon><PathIcon Data='{StaticResource Icon.shield}' Width='14' Height='14'/></MenuItem.Icon>
+                                </MenuItem>
+                                <Separator/>
                                 <MenuItem Name='treeDeleteMenuItem' Header='Delete'>
                                     <MenuItem.Icon><PathIcon Data='{StaticResource Icon.delete}' Width='14' Height='14'/></MenuItem.Icon>
                                 </MenuItem>
@@ -152,6 +156,10 @@ $(Get-OADUCWindowResourceXaml)
                             <MenuItem Name='recordNewAliasMenuItem' Header='New Alias (CNAME)...'/>
                             <MenuItem Name='recordNewMailMenuItem' Header='New Mail Exchanger (MX)...'/>
                             <MenuItem Name='recordNewOtherMenuItem' Header='Other New Records...'/>
+                            <Separator/>
+                            <MenuItem Name='recordDelegateMenuItem' Header='Delegate Control...'>
+                                <MenuItem.Icon><PathIcon Data='{StaticResource Icon.shield}' Width='14' Height='14'/></MenuItem.Icon>
+                            </MenuItem>
                             <Separator/>
                             <MenuItem Name='recordDeleteMenuItem' Header='Delete'>
                                 <MenuItem.Icon><PathIcon Data='{StaticResource Icon.delete}' Width='14' Height='14'/></MenuItem.Icon>

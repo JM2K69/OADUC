@@ -59,6 +59,9 @@ class OADUCDelegationTask {
     [bool]$IsLaps
     # For the computers themselves (SELF), not for the accounts the control is delegated to
     [bool]$ForSelf
+    # Where it is delegated: Directory (a container of the domain), DnsZone (a zone of the DNS),
+    # DnsServer (CN=MicrosoftDNS, the zones of a partition)
+    [string]$Target = 'Directory'
 
     [string] ToString() { return $this.Name }
 }
