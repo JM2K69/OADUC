@@ -2,8 +2,8 @@
 
 `Show-OADUCDnsManager` (ou la tuile **Gestionnaire DNS** de `Start-OADUC`) ouvre la console du
 **DNS** du domaine, comme le *Gestionnaire DNS* de Windows (dnsmgmt.msc) : les zones intégrées à
-Active Directory et leurs enregistrements, lus en LDAP, pour les domaines Windows et Samba AD de la
-même façon, depuis Windows ou Linux.
+Active Directory et leurs enregistrements, lus et écrits en LDAP, pour les domaines Windows et Samba
+AD de la même façon, depuis Windows ou Linux.
 
 ```powershell
 Show-OADUCDnsManager                                          # le domaine de l'ordinateur
@@ -18,6 +18,13 @@ enregistrement est une valeur de l'attribut `dnsRecord` d'un objet `dnsNode` de 
 propriétés celles de `dNSProperty` ([MS-DNSP]). Le serveur DNS des contrôleurs de domaine les sert
 depuis là : celui de Samba AD lit l'annuaire à chaque requête ; celui de Windows le relit
 régulièrement, toutes les 3 minutes par défaut.
+
+OADUC écrit seulement l'annuaire, jamais par le RPC du serveur DNS : une modification est servie
+aussitôt par Samba AD, et par Windows une fois qu'il a relu l'annuaire. La console, ses fenêtres et
+les commandes le disent sur un domaine Windows. Sur le labo Windows, une nouvelle zone a été servie
+après 81 secondes, une modification de son SOA après 3 minutes, une zone supprimée n'était plus
+servie après 6 minutes ; le serveur DNS de Windows incrémente lui-même le numéro de série d'une zone
+quand il la charge.
 
 ## L'arborescence et la liste
 
@@ -57,14 +64,89 @@ dessous), et un domaine Samba AD, lu depuis Linux avec un ticket Kerberos.
 
 ![Le Gestionnaire DNS sur un domaine Samba AD](../assets/screenshots/33-dns-manager-samba.fr.png)
 
+## Enregistrements
+
+Un clic droit donne ce qui peut se faire là où l'on clique, comme dans le Gestionnaire DNS : sur une
+zone ou un dossier, dans l'arborescence ou à côté des enregistrements de la liste, **Nouvel hôte (A
+ou AAAA)...** (**Nouveau pointeur (PTR)...** dans une zone inversée), **Nouvel alias (CNAME)...**,
+**Nouveau serveur de messagerie (MX)...** et **Nouveaux autres enregistrements...** (le type choisi :
+NS, PTR, SRV, TXT aussi) ; sur les enregistrements cliqués, **Supprimer** et **Propriétés**.
+
+![Nouvel hôte](../assets/screenshots/34-dns-new-host.fr.png)
+
+La fenêtre d'un enregistrement demande ce que son type exige : le nom sous la zone ou le dossier (le
+nom complet affiché à mesure qu'il est tapé ; vide, la zone ou le dossier lui-même), l'adresse d'un
+hôte, l'hôte d'un alias, un serveur de messagerie et sa priorité, un service (`_ldap._tcp`) avec sa
+priorité, son poids et son port, un texte de plusieurs chaînes (une par ligne), sa durée de vie
+(TTL), et **Supprimer cet enregistrement lorsqu'il devient obsolète** (l'enregistrement reçoit un
+horodatage, le vieillissement de la zone le supprime une fois obsolète ; sinon il est statique).
+**Créer un pointeur d'enregistrement PTR associé** ajoute le pointeur d'un hôte à la zone inversée de
+son adresse dans le domaine (la plus précise) ; dans les propriétés, **Mettre à jour
+l'enregistrement de pointeur (PTR) associé** le déplace avec l'adresse. Le nom d'un enregistrement ne
+change plus une fois créé, comme dans le Gestionnaire DNS.
+
+Un enregistrement est écrit comme le serveur DNS de Windows l'écrit ([MS-DNSP] 2.3.2.2) : une valeur
+de `dnsRecord` ajoutée au nœud de son nom (le nœud créé, ou ramené s'il avait été supprimé),
+remplacée d'un coup quand il change, retirée quand il est supprimé, le nœud de son dernier
+enregistrement marqué supprimé (`dNSTombstoned`, un enregistrement de type 0 avec l'heure de la
+suppression) pour que la suppression se réplique. Chaque modification incrémente d'abord le numéro
+de série de la zone (son SOA), et l'enregistrement le porte. Un enregistrement que le nœud a déjà est
+refusé, de même qu'un alias (CNAME) qui partagerait son nom avec un autre enregistrement, ou un
+enregistrement sur un alias ; un enregistrement modifié par quelqu'un d'autre entre-temps aussi
+(**Actualiser**). Supprimer demande confirmation, pour un hôte s'il faut supprimer aussi son
+pointeur ; la source de nom (SOA) n'est pas supprimée : c'est la zone elle-même, ses **Propriétés**
+sont celles de la zone.
+
+## Zones
+
+**Nouvelle zone...** sur le domaine ou sur ses zones de recherche directe ou inversée : une zone
+principale stockée dans Active Directory, directe (son nom) ou inversée (son ID réseau,
+`10.0.2.0/24`, ou un préfixe IPv6 : son nom affiché), l'étendue de sa réplication (vers les serveurs
+DNS de la forêt, du domaine, ou vers tous les contrôleurs de domaine du domaine comme Windows 2000
+les gardait), ses mises à jour dynamiques (sécurisées uniquement par défaut). Elle est créée avec sa
+source de nom (SOA : le contrôleur de domaine comme serveur principal, `hostmaster.<zone>` comme
+responsable, le numéro de série 1) et son serveur de noms (NS).
+
+![Les propriétés d'une zone](../assets/screenshots/35-dns-zone-properties.fr.png)
+
+**Propriétés** d'une zone : son type et l'étendue de sa réplication, ses mises à jour dynamiques,
+**Nettoyer les enregistrements de ressources obsolètes** et les intervalles de non-actualisation et
+d'actualisation de son vieillissement, et sa source de nom (le serveur principal, le responsable, les
+intervalles d'actualisation, de nouvelle tentative, d'expiration et la durée de vie minimale : seul
+ce qui a changé est écrit, le numéro de série incrémenté) ; ses serveurs de noms sont ses
+enregistrements NS. Les autres propriétés de la zone (`dNSProperty`) sont gardées telles quelles.
+**Supprimer** une zone la supprime avec ses enregistrements, après confirmation ; la zone du domaine
+et `_msdcs` de la forêt sont nécessaires au fonctionnement du domaine : la console les garde, seul
+`Remove-OADUCDnsZone -Force` les supprime.
+
+Chaque modification est d'abord soumise aux modules complémentaires, puis écrite dans le journal
+d'audit : `AddDnsRecord`, `SetDnsRecord`, `RemoveDnsRecord`, `NewDnsZone`, `SetDnsZone`,
+`RemoveDnsZone` (ID d'événement 1161-1166).
+
 ## Commandes
 
 | Quoi | Commandes |
 |---|---|
-| Les zones | [`Get-OADUCDnsZone`](../reference/commands/get-oaducdnszone.md) |
-| Les enregistrements d'une zone | [`Get-OADUCDnsRecord`](../reference/commands/get-oaducdnsrecord.md) |
+| Les zones | [`Get-OADUCDnsZone`](../reference/commands/get-oaducdnszone.md), [`New-OADUCDnsZone`](../reference/commands/new-oaducdnszone.md), [`Set-OADUCDnsZone`](../reference/commands/set-oaducdnszone.md), [`Remove-OADUCDnsZone`](../reference/commands/remove-oaducdnszone.md) |
+| Les enregistrements d'une zone | [`Get-OADUCDnsRecord`](../reference/commands/get-oaducdnsrecord.md), [`Add-OADUCDnsRecord`](../reference/commands/add-oaducdnsrecord.md), [`Set-OADUCDnsRecord`](../reference/commands/set-oaducdnsrecord.md), [`Remove-OADUCDnsRecord`](../reference/commands/remove-oaducdnsrecord.md) |
 
 ```powershell
 Get-OADUCDnsZone | Format-Table Name, Kind, Partition, DynamicUpdate, AgingEnabled
 Get-OADUCDnsZone -Name '_msdcs.*' | Get-OADUCDnsRecord -Type SRV | Format-Table HostName, Data
+
+# Un hôte et son pointeur, puis son adresse modifiée, puis supprimé avec son pointeur
+Add-OADUCDnsRecord -Zone corp.contoso.com -Name www -Type A -Data 10.0.1.80 -TimeToLive 600 -CreatePtr
+Get-OADUCDnsRecord -Zone corp.contoso.com -Name www | Set-OADUCDnsRecord -Data 10.0.1.81 -UpdatePtr
+Get-OADUCDnsRecord -Zone corp.contoso.com -Name www | Remove-OADUCDnsRecord -RemovePtr -Confirm:$false
+
+# Un alias, un serveur de messagerie, un emplacement de service, un texte
+Add-OADUCDnsRecord -Zone corp.contoso.com -Name intranet -Type CNAME -Data fs01.corp.contoso.com
+Add-OADUCDnsRecord -Zone corp.contoso.com -Name '@' -Type MX -Data mail.corp.contoso.com -Preference 10
+Add-OADUCDnsRecord -Zone corp.contoso.com -Name _sip._tcp -Type SRV -Data sip.corp.contoso.com -Port 5060
+Add-OADUCDnsRecord -Zone corp.contoso.com -Name '@' -Type TXT -Data 'v=spf1 mx -all'
+
+# Une zone inversée, son vieillissement, puis supprimée
+New-OADUCDnsZone -NetworkId 10.0.2.0/24
+Set-OADUCDnsZone -Zone 2.0.10.in-addr.arpa -AgingEnabled $true -NoRefreshInterval 168 -RefreshInterval 168
+Remove-OADUCDnsZone -Zone 2.0.10.in-addr.arpa -Confirm:$false
 ```

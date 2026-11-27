@@ -27,6 +27,7 @@ $(Get-OADUCWindowResourceXaml)
             <PathIcon Grid.Column='0' Name='actionIcon' Width='28' Height='28' Margin='0,0,14,0' VerticalAlignment='Top'/>
             <TextBlock Grid.Column='1' Name='actionMessageTextBlock' TextWrapping='Wrap' VerticalAlignment='Center' Foreground='{DynamicResource TextBrush}'/>
         </Grid>
+        <CheckBox Name='actionOptionCheckBox' IsVisible='False'><TextBlock Name='actionOptionTextBlock' TextWrapping='Wrap'/></CheckBox>
         <TextBox Name='actionNameTextBox' IsVisible='False'/>
         <Border Name='actionTreeBorder' IsVisible='False' Height='320' BorderBrush='{DynamicResource BorderBrush}' BorderThickness='1' CornerRadius='4'>
             <TreeView Name='actionTreeView' Margin='4' ScrollViewer.HorizontalScrollBarVisibility='Disabled'>
@@ -56,7 +57,7 @@ $(Get-OADUCWindowResourceXaml)
 }
 
 # The window of an action, not shown: the console shows it owned by its window. Confirm: the
-# message, Yes and No; Rename: the name to change ($Name); Move: the tree of $Directory to choose a
+# message, Yes and No, and a box to check ($Option: the answer then says Confirmed and Option); Rename: the name to change ($Name); Move: the tree of $Directory to choose a
 # container in. $OnAccept runs with the answer once OK is clicked; what it throws is said.
 function New-OADUCObjectActionWindow {
     [CmdletBinding()]
@@ -68,6 +69,9 @@ function New-OADUCObjectActionWindow {
         [string]$Name,
         [OADUCDirectory]$Directory,
         [switch]$Advanced,
+        # Confirm: a box to check, said in the answer ($OptionChecked: checked at first)
+        [string]$Option,
+        [bool]$OptionChecked,
         [Parameter(Mandatory)] [scriptblock]$OnAccept,
         # Given to $OnAccept after the answer: what it acts on (it is no closure)
         [object]$Context
@@ -86,6 +90,11 @@ function New-OADUCObjectActionWindow {
         'Confirm' {
             $ui.actionOkButton.Content = Get-OADUCText 'Yes'
             $ui.actionCancelButton.Content = Get-OADUCText 'No'
+            if ($Option) {
+                $ui.actionOptionCheckBox.IsVisible = $true
+                $ui.actionOptionTextBlock.Text = $Option
+                $ui.actionOptionCheckBox.IsChecked = $OptionChecked
+            }
         }
         'Rename' {
             $ui.actionNameTextBox.IsVisible = $true
@@ -125,7 +134,7 @@ function Invoke-OADUCObjectActionOk {
     $ui = $State.Ui
     $ui.actionErrorTextBlock.IsVisible = $false
     $answer = switch ($State.Kind) {
-        'Confirm' { $true }
+        'Confirm' { if ($ui.actionOptionCheckBox.IsVisible) { [pscustomobject]@{ Confirmed = $true; Option = [bool]$ui.actionOptionCheckBox.IsChecked } } else { $true } }
         'Rename' { "$($ui.actionNameTextBox.Text)".Trim() }
         'Move' { if ($ui.actionTreeView.SelectedItem) { $ui.actionTreeView.SelectedItem.Tag.DistinguishedName } }
     }

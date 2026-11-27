@@ -334,6 +334,51 @@ class OADUCDirectory {
         return [OADUCDnsRecord[]]@($this.LoadDnsRecords($Zone))
     }
 
+    # Adds a record to a zone of the domain: refused when the zone has it already, or when an alias
+    # (CNAME) would share its name; the serial of the zone incremented. The record written.
+    [OADUCDnsRecord] AddDnsRecord([OADUCDnsZone]$Zone, [OADUCDnsRecord]$Record) {
+        if ($null -eq $Zone -or $null -eq $Record) { throw 'The zone and the record are required.' }
+        $this.AssertWritable()
+        return $this.SaveDnsRecord($Zone, $null, $Record)
+    }
+
+    # Changes a record of a zone: $Old replaced by $New in its node, at once.
+    [OADUCDnsRecord] SetDnsRecord([OADUCDnsZone]$Zone, [OADUCDnsRecord]$Old, [OADUCDnsRecord]$New) {
+        if ($null -eq $Zone -or $null -eq $Old -or $null -eq $New) { throw 'The zone, the record and its change are required.' }
+        $this.AssertWritable()
+        return $this.SaveDnsRecord($Zone, $Old, $New)
+    }
+
+    # Deletes a record of a zone; its node tombstoned with its last record, as the DNS server does.
+    [void] RemoveDnsRecord([OADUCDnsZone]$Zone, [OADUCDnsRecord]$Record) {
+        if ($null -eq $Zone -or $null -eq $Record) { throw 'The zone and the record are required.' }
+        $this.AssertWritable()
+        $null = $this.SaveDnsRecord($Zone, $Record, $null)
+    }
+
+    # Creates a zone integrated in Active Directory in its partition (its Partition), with its
+    # start of authority (SOA) and name server (NS): $PrimaryServer, the domain controller.
+    [OADUCDnsZone] NewDnsZone([OADUCDnsZone]$Zone, [string]$PrimaryServer) {
+        if ($null -eq $Zone -or [string]::IsNullOrWhiteSpace($PrimaryServer)) { throw 'The zone and its primary server are required.' }
+        $this.AssertWritable()
+        return $this.SaveDnsZone($Zone, 'New', @{}, $PrimaryServer)
+    }
+
+    # Changes the properties of a zone: its dynamic updates, its aging, its SOA (its serial
+    # incremented); $Setting: their new values by name (Test-OADUCDnsZoneChange).
+    [OADUCDnsZone] SetDnsZone([OADUCDnsZone]$Zone, [hashtable]$Setting) {
+        if ($null -eq $Zone) { throw 'The zone is required.' }
+        $this.AssertWritable()
+        return $this.SaveDnsZone($Zone, 'Set', $Setting, $null)
+    }
+
+    # Deletes a zone with its records.
+    [void] RemoveDnsZone([OADUCDnsZone]$Zone) {
+        if ($null -eq $Zone) { throw 'The zone is required.' }
+        $this.AssertWritable()
+        $null = $this.SaveDnsZone($Zone, 'Remove', @{}, $null)
+    }
+
     # The names of the GUIDs of the schema and of the extended rights of the forest, as the
     # permissions name them (classes, attributes, property sets, extended rights, validated
     # writes), read once.
@@ -853,6 +898,12 @@ class OADUCDirectory {
     hidden [string[]] LoadLapsSchema() { return [string[]]@() }
     hidden [OADUCDnsZone[]] LoadDnsZones() { return [OADUCDnsZone[]]@() }
     hidden [OADUCDnsRecord[]] LoadDnsRecords([OADUCDnsZone]$Zone) { return [OADUCDnsRecord[]]@(Read-OADUCMemoryDnsRecord -Directory $this -Zone $Zone) }
+    hidden [OADUCDnsRecord] SaveDnsRecord([OADUCDnsZone]$Zone, [OADUCDnsRecord]$Old, [OADUCDnsRecord]$New) {
+        return Set-OADUCMemoryDnsRecord -Directory $this -Zone $Zone -Old $Old -New $New
+    }
+    hidden [OADUCDnsZone] SaveDnsZone([OADUCDnsZone]$Zone, [string]$Change, [hashtable]$Setting, [string]$PrimaryServer) {
+        return Set-OADUCMemoryDnsZone -Directory $this -Zone $Zone -Change $Change -Setting $Setting -PrimaryServer $PrimaryServer
+    }
     hidden [hashtable] LoadSchemaGuids() { return Get-OADUCMemorySchemaGuid -Directory $this }
     hidden [void] LoadManagedState([object[]]$Items) { Read-OADUCMemoryManagedState -Directory $this -Item $Items }
     hidden [OADUCSecurityDescriptor] LoadSecurityDescriptor([string]$DistinguishedName) {
@@ -1024,6 +1075,12 @@ class OADUCLdapDirectory : OADUCDirectory {
     }
     hidden [OADUCDnsZone[]] LoadDnsZones() { return [OADUCDnsZone[]]@(Read-OADUCLdapDnsZone -Directory $this) }
     hidden [OADUCDnsRecord[]] LoadDnsRecords([OADUCDnsZone]$Zone) { return [OADUCDnsRecord[]]@(Read-OADUCLdapDnsRecord -Directory $this -Zone $Zone) }
+    hidden [OADUCDnsRecord] SaveDnsRecord([OADUCDnsZone]$Zone, [OADUCDnsRecord]$Old, [OADUCDnsRecord]$New) {
+        return Set-OADUCLdapDnsRecord -Directory $this -Zone $Zone -Old $Old -New $New
+    }
+    hidden [OADUCDnsZone] SaveDnsZone([OADUCDnsZone]$Zone, [string]$Change, [hashtable]$Setting, [string]$PrimaryServer) {
+        return Set-OADUCLdapDnsZone -Directory $this -Zone $Zone -Change $Change -Setting $Setting -PrimaryServer $PrimaryServer
+    }
     hidden [hashtable] LoadSchemaGuids() { return Read-OADUCLdapSchemaGuid -Directory $this }
     hidden [void] LoadManagedState([object[]]$Items) { Read-OADUCLdapManagedState -Directory $this -Item $Items }
     hidden [OADUCSecurityDescriptor] LoadSecurityDescriptor([string]$DistinguishedName) {

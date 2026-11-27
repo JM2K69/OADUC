@@ -33,6 +33,8 @@ $script:OADUCAuditEventId = @{
     ReadLapsPassword = 1141; SetLapsPasswordExpiration = 1142
     # The permissions of an object: an entry added or removed, its owner, its inheritance.
     AddPermission = 1151; RemovePermission = 1152; SetOwner = 1153; SetInheritance = 1154
+    # The DNS: a record added, changed, deleted; a zone created, changed, deleted.
+    AddDnsRecord = 1161; SetDnsRecord = 1162; RemoveDnsRecord = 1163; NewDnsZone = 1164; SetDnsZone = 1165; RemoveDnsZone = 1166
 }
 
 # The folder of the data of the user: OADUC_DATA_PATH (the tests), else %LOCALAPPDATA%\OADUC or

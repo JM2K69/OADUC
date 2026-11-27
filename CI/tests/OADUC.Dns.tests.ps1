@@ -208,10 +208,301 @@ InModuleScope -ModuleName OADUC {
         }
     }
 
+    Describe 'Records written as the domain controllers write them' {
+        It 'Writes the record <Name> read on a lab byte for byte as its domain controller wrote it' -ForEach @(
+            @{ Name = 'SambaA' }, @{ Name = 'SambaSrv' }, @{ Name = 'SambaSoa' }, @{ Name = 'SambaCname' }
+            @{ Name = 'WindowsA' }, @{ Name = 'WindowsSoa' }, @{ Name = 'WindowsPtr' }, @{ Name = 'WindowsSrv' }
+        ) {
+            $Record = Get-TestRecord $Name
+            [Convert]::ToBase64String((ConvertTo-OADUCDnsRecordValue -Record $Record)) | Should -Be $Value[$Name]
+        }
+
+        It 'Writes and reads back a record of type <Type>: <Shown>' -ForEach @(
+            @{ Type = 'A'; Name = 'www'; Data = @('10.0.0.80'); Shown = '10.0.0.80' }
+            @{ Type = 'AAAA'; Name = 'www'; Data = @('FD00:10:0:0::80'); Shown = 'fd00:10::80' }
+            @{ Type = 'CNAME'; Name = 'intranet.contoso.com.'; Data = @('www.contoso.com'); Shown = 'www.contoso.com.' }
+            @{ Type = 'MX'; Name = '@'; Data = @('mail.contoso.com.'); Shown = '[20] mail.contoso.com.' }
+            @{ Type = 'NS'; Name = 'lab'; Data = @('ns1.contoso.com'); Shown = 'ns1.contoso.com.' }
+            @{ Type = 'PTR'; Name = '80'; Data = @('www.contoso.com'); Shown = 'www.contoso.com.' }
+            @{ Type = 'SRV'; Name = '_sip._tcp'; Data = @('sip.contoso.com'); Shown = '[5][60][5060] sip.contoso.com.' }
+            @{ Type = 'TXT'; Name = '@'; Data = @('v=spf1 -all', 'second'); Shown = 'v=spf1 -all second' }
+        ) {
+            $Zone = [OADUCDnsZone]@{ Name = 'contoso.com' }
+            $Record = New-OADUCDnsRecordObject -Zone $Zone -Name $Name -Type $Type -Data $Data -Preference 20 -Priority 5 -Weight 60 -Port 5060 -TimeToLive 1200 -AgeRecord
+            $Record.Serial = 42
+            $Read = ConvertFrom-OADUCDnsRecordValue -Bytes (ConvertTo-OADUCDnsRecordValue -Record $Record) -Zone 'contoso.com' -Name $Record.Name
+            $Read.Data | Should -Be $Shown
+            $Record.Data | Should -Be $Shown
+            @($Read.Type, $Read.TimeToLive, $Read.Serial) | Should -Be @($Type, 1200, 42)
+            $Read.TimeStamp | Should -Be $Record.TimeStamp -Because 'refreshed at the hour, as the DNS server does'
+            $Read.HostName | Should -Be $Record.HostName
+        }
+
+        It 'Names a record in its zone: the zone itself @, a full name made relative' {
+            $Zone = [OADUCDnsZone]@{ Name = 'contoso.com' }
+            Resolve-OADUCDnsRecordName -Zone $Zone -Name '' | Should -Be '@'
+            Resolve-OADUCDnsRecordName -Zone $Zone -Name 'CONTOSO.com.' | Should -Be '@'
+            Resolve-OADUCDnsRecordName -Zone $Zone -Name 'www.lyon.contoso.com' | Should -Be 'www.lyon'
+            Resolve-OADUCDnsRecordName -Zone $Zone -Name 'www.fabrikam.com' | Should -Be 'www.fabrikam.com' -Because 'a name not of the zone is below it'
+        }
+
+        It 'Refuses <Case>' -ForEach @(
+            @{ Case = 'an address that is not one'; Type = 'A'; Name = 'www'; Data = '10.0.0'; Message = "*'10.0.0' is not an IPv4 address*" }
+            @{ Case = 'an IPv6 address as a host (A)'; Type = 'A'; Name = 'www'; Data = 'fd00::1'; Message = '*not an IPv4 address*' }
+            @{ Case = 'an IPv4 address as an IPv6 host (AAAA)'; Type = 'AAAA'; Name = 'www'; Data = '10.0.0.1'; Message = '*not an IPv6 address*' }
+            @{ Case = 'an alias of the zone itself'; Type = 'CNAME'; Name = '@'; Data = 'www.contoso.com'; Message = '*has no alias*' }
+            @{ Case = 'a service not named _service._protocol'; Type = 'SRV'; Name = 'sip'; Data = 'sip.contoso.com'; Message = '*_service._protocol*' }
+            @{ Case = 'a host with a space'; Type = 'CNAME'; Name = 'www'; Data = 'web server.contoso.com'; Message = '*is not a host name*' }
+            @{ Case = 'a name with an empty label'; Type = 'A'; Name = 'a..b'; Data = '10.0.0.1'; Message = '*empty label*' }
+            @{ Case = 'a label longer than 63 characters'; Type = 'A'; Name = ('x' * 64); Data = '10.0.0.1'; Message = '*longer than 63*' }
+            @{ Case = 'an empty text'; Type = 'TXT'; Name = 'www'; Data = ''; Message = '*has a text*' }
+        ) {
+            { New-OADUCDnsRecordObject -Zone ([OADUCDnsZone]@{ Name = 'contoso.com' }) -Name $Name -Type $Type -Data $Data } | Should -Throw $Message
+        }
+
+        It 'Gives the name of the pointer of an address and the reverse zone of a network' {
+            Get-OADUCDnsReverseName -Address '10.0.2.15' | Should -Be '15.2.0.10.in-addr.arpa'
+            Get-OADUCDnsReverseName -Address 'fd00:10::80' | Should -Be '0.8.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.1.0.0.0.0.d.f.ip6.arpa'
+            Get-OADUCDnsReverseZoneName -NetworkId '10.0.2.0/24' | Should -Be '2.0.10.in-addr.arpa'
+            Get-OADUCDnsReverseZoneName -NetworkId '172.19.0.0/16' | Should -Be '19.172.in-addr.arpa'
+            Get-OADUCDnsReverseZoneName -NetworkId '10.0.0.0/8' | Should -Be '10.in-addr.arpa'
+            Get-OADUCDnsReverseZoneName -NetworkId 'fd00:10::/32' | Should -Be '0.1.0.0.0.0.d.f.ip6.arpa'
+            { Get-OADUCDnsReverseZoneName -NetworkId '10.0.0.0/20' } | Should -Throw '*8, 16 or 24 bits*'
+            { Get-OADUCDnsReverseZoneName -NetworkId 'fd00::/30' } | Should -Throw '*multiple of 4 bits*'
+        }
+    }
+
+    Describe 'Records of a directory in memory changed' {
+        BeforeAll {
+            function Get-Serial { param([string]$Zone = 'corp.contoso.com') @(Get-OADUCDnsRecord -Directory $Directory -Zone $Zone -Type SOA)[0].SerialNumber }
+        }
+        BeforeEach { $Directory = Import-OADUCDirectory -Path $SamplePath }
+
+        It 'Adds, changes and deletes a host, the serial of the zone incremented each time and carried by the record' {
+            $Added = Add-OADUCDnsRecord -Directory $Directory -Zone 'corp.contoso.com' -Name 'www' -Type A -Data '10.0.1.80' -TimeToLive 600 -PassThru
+            $Added.Serial | Should -Be 215
+            Get-Serial | Should -Be 215
+            $Added.NodeDistinguishedName | Should -Be 'DC=www,DC=corp.contoso.com,CN=MicrosoftDNS,DC=DomainDnsZones,DC=corp,DC=contoso,DC=com'
+            $Changed = Get-OADUCDnsRecord -Directory $Directory -Zone 'corp.contoso.com' -Name 'www' | Set-OADUCDnsRecord -Directory $Directory -Data '10.0.1.81' -AgeRecord -PassThru
+            @($Changed.Data, $Changed.TimeToLive, [bool]$Changed.TimeStamp, $Changed.Serial) | Should -Be @('10.0.1.81', 600, $true, 216) -Because 'only what is given changes'
+            @(Get-OADUCDnsRecord -Directory $Directory -Zone 'corp.contoso.com' -Name 'www').Data | Should -Be '10.0.1.81'
+            Get-OADUCDnsRecord -Directory $Directory -Zone 'corp.contoso.com' -Name 'www' | Remove-OADUCDnsRecord -Directory $Directory -Confirm:$false
+            Get-OADUCDnsRecord -Directory $Directory -Zone 'corp.contoso.com' -Name 'www' | Should -BeNullOrEmpty
+            Get-Serial | Should -Be 217
+        }
+
+        It 'Refuses a record there already, an alias sharing its name, another record on an alias, the SOA deleted' {
+            { Add-OADUCDnsRecord -Directory $Directory -Zone 'corp.contoso.com' -Name 'fs01' -Type A -Data '10.0.0.20' } | Should -Throw 'The record fs01.corp.contoso.com A 10.0.0.20 is there already.'
+            { Add-OADUCDnsRecord -Directory $Directory -Zone 'corp.contoso.com' -Name 'fs01' -Type CNAME -Data 'dc01.corp.contoso.com' } | Should -Throw '*an alias (CNAME) may not share its name*'
+            { Add-OADUCDnsRecord -Directory $Directory -Zone 'corp.contoso.com' -Name 'intranet' -Type TXT -Data 'x' } | Should -Throw '*intranet.corp.contoso.com is an alias (CNAME)*'
+            Get-OADUCDnsRecord -Directory $Directory -Zone 'corp.contoso.com' -Type SOA | Remove-OADUCDnsRecord -Directory $Directory -Confirm:$false -ErrorVariable Soa -ErrorAction SilentlyContinue
+            $Soa.Count | Should -BeGreaterThan 0
+            Get-Serial | Should -Be 214 -Because 'nothing was written'
+        }
+
+        It 'Adds the pointer of a host to the most precise reverse zone, moves it with its address, deletes it with the host' {
+            New-OADUCDnsZone -Directory $Directory -NetworkId '10.0.1.0/24' -Confirm:$false
+            $Written = @(Add-OADUCDnsRecord -Directory $Directory -Zone 'corp.contoso.com' -Name 'web' -Type A -Data '10.0.1.90' -CreatePtr -PassThru)
+            @($Written | ForEach-Object { "$($_.Zone) $($_.Name) $($_.Type) $($_.Data)" }) | Should -Be @('corp.contoso.com web A 10.0.1.90', '1.0.10.in-addr.arpa 90 PTR web.corp.contoso.com.')
+            $Moved = @(Get-OADUCDnsRecord -Directory $Directory -Zone 'corp.contoso.com' -Name 'web' | Set-OADUCDnsRecord -Directory $Directory -Data '10.0.2.90' -UpdatePtr -PassThru)
+            @($Moved | ForEach-Object { "$($_.Zone) $($_.Name) $($_.Type)" }) | Should -Be @('corp.contoso.com web A', '0.10.in-addr.arpa 90.2 PTR') -Because '10.0.2.90 is in 0.10.in-addr.arpa'
+            Get-OADUCDnsRecord -Directory $Directory -Zone '1.0.10.in-addr.arpa' -Type PTR | Should -BeNullOrEmpty -Because 'the pointer of the old address is removed'
+            Get-OADUCDnsRecord -Directory $Directory -Zone 'corp.contoso.com' -Name 'web' | Remove-OADUCDnsRecord -Directory $Directory -RemovePtr -Confirm:$false
+            Get-OADUCDnsRecord -Directory $Directory -Zone '0.10.in-addr.arpa' -Name '90.2' | Should -BeNullOrEmpty
+        }
+
+        It 'Says nothing is written with -WhatIf' {
+            Add-OADUCDnsRecord -Directory $Directory -Zone 'corp.contoso.com' -Name 'www' -Type A -Data '10.0.1.80' -WhatIf
+            Get-OADUCDnsRecord -Directory $Directory -Zone 'corp.contoso.com' -Name 'www' | Should -BeNullOrEmpty
+            Get-Serial | Should -Be 214
+        }
+    }
+
+    Describe 'Zones of a directory in memory changed' {
+        BeforeEach { $Directory = Import-OADUCDirectory -Path $SamplePath }
+
+        It 'Creates a zone with its SOA and its NS, in its partition; a reverse zone by its network' {
+            $Zone = New-OADUCDnsZone -Directory $Directory -Name 'apps.corp.contoso.com' -PassThru
+            @($Zone.Kind, $Zone.Partition, $Zone.DynamicUpdate) | Should -Be @('Forward', 'Domain', 'Secure')
+            $Zone.DistinguishedName | Should -Be 'DC=apps.corp.contoso.com,CN=MicrosoftDNS,DC=DomainDnsZones,DC=corp,DC=contoso,DC=com'
+            @(Get-OADUCDnsRecord -Directory $Directory -Zone 'apps.corp.contoso.com' | ForEach-Object { "$($_.Name) $($_.Type) $($_.Data)" }) | Should -Be @(
+                '@ SOA [1], dc01.corp.contoso.com., hostmaster.apps.corp.contoso.com.', '@ NS dc01.corp.contoso.com.') -Because 'the primary server of the zones of the domain'
+            $Reverse = New-OADUCDnsZone -Directory $Directory -NetworkId '10.0.2.0/24' -Partition Forest -PrimaryServer 'dc02.corp.contoso.com' -PassThru
+            @($Reverse.Name, $Reverse.Kind, $Reverse.Partition) | Should -Be @('2.0.10.in-addr.arpa', 'Reverse', 'Forest')
+            @(Get-OADUCDnsZone -Directory $Directory).Name | Should -Be @('_msdcs.corp.contoso.com', 'apps.corp.contoso.com', 'corp.contoso.com', '0.10.in-addr.arpa', '2.0.10.in-addr.arpa')
+        }
+
+        It 'Changes the properties of a zone and its SOA, the serial incremented; refuses a wrong setting' {
+            $Zone = Set-OADUCDnsZone -Directory $Directory -Zone '0.10.in-addr.arpa' -DynamicUpdate None -AgingEnabled $true -NoRefreshInterval 24 -RefreshInterval 48 -ResponsiblePerson 'admins.corp.contoso.com.' -MinimumTimeToLive 600 -PassThru
+            @($Zone.DynamicUpdate, $Zone.AgingEnabled, $Zone.NoRefreshInterval, $Zone.RefreshInterval) | Should -Be @('None', $true, 24, 48)
+            $Soa = @(Get-OADUCDnsRecord -Directory $Directory -Zone '0.10.in-addr.arpa' -Type SOA)[0]
+            @($Soa.SerialNumber, $Soa.ResponsiblePerson, $Soa.MinimumTimeToLive) | Should -Be @(42, 'admins.corp.contoso.com', 600)
+            Set-OADUCDnsZone -Directory $Directory -Zone '0.10.in-addr.arpa' -RefreshInterval 9000 -ErrorVariable Wrong -ErrorAction SilentlyContinue
+            $Wrong[0].Exception.Message | Should -BeLike '*RefreshInterval is from 1 to 8760 hours*'
+            Set-OADUCDnsZone -Directory $Directory -Zone '0.10.in-addr.arpa' -ErrorVariable Nothing -ErrorAction SilentlyContinue
+            $Nothing[0].Exception.Message | Should -BeLike 'Give what changes*'
+        }
+
+        It 'Deletes a zone with its records; the zone of the domain and _msdcs only with -Force; a zone there already refused' {
+            New-OADUCDnsZone -Directory $Directory -Name 'apps.corp.contoso.com'
+            Remove-OADUCDnsZone -Directory $Directory -Zone 'apps.corp.contoso.com' -Confirm:$false
+            @(Get-OADUCDnsZone -Directory $Directory).Name | Should -Not -Contain 'apps.corp.contoso.com'
+            $Directory.DnsRecordData.ContainsKey('apps.corp.contoso.com') | Should -BeFalse
+            foreach ($Critical in 'corp.contoso.com', '_msdcs.corp.contoso.com') {
+                Remove-OADUCDnsZone -Directory $Directory -Zone $Critical -Confirm:$false -ErrorVariable Refused -ErrorAction SilentlyContinue
+                $Refused[0].Exception.Message | Should -BeLike "*$Critical is what the domain needs to work*"
+            }
+            { New-OADUCDnsZone -Directory $Directory -Name 'CORP.contoso.com' } | Should -Throw '*is there already*'
+            { New-OADUCDnsZone -Directory $Directory -Name 'a b.com' } | Should -Throw "*not a name of a zone*"
+            { New-OADUCDnsZone -Directory $Directory } | Should -Throw '*-Name*-NetworkId*'
+            @(Get-OADUCDnsZone -Directory $Directory).Count | Should -Be 3
+        }
+    }
+
     Describe 'DNS over LDAP' {
         BeforeAll {
             $Domain = 'DC=hardenbox,DC=labo'
             $Ldap = [OADUCLdapDirectory]::new('hardenbox.labo', $Domain, 'dc.hardenbox.labo', 'Samba')
+            $ZoneDn = 'DC=hardenbox.labo,CN=MicrosoftDNS,DC=DomainDnsZones,DC=hardenbox,DC=labo'
+            $LabZone = [OADUCDnsZone]@{ Name = 'hardenbox.labo'; DistinguishedName = $ZoneDn; Kind = 'Forward'; Partition = 'Domain'; DynamicUpdate = 'Secure'; NoRefreshInterval = 168; RefreshInterval = 168 }
+            # A connection that keeps the requests sent to it in $script:Requests.
+            function New-TestConnection {
+                [pscustomobject]@{} | Add-Member -MemberType ScriptMethod -Name Dispose -Value { } -PassThru |
+                    Add-Member -MemberType ScriptMethod -Name SendRequest -Value { param($Request) $script:Requests.Add($Request) } -PassThru
+            }
+            # The values of an attribute of a request: those added, or those of a modification.
+            function Get-TestRequestValue {
+                param($Request, [string]$Attribute, [string]$Operation)
+                # A DirectoryAttribute is a collection: looked for in a loop, never through the pipeline.
+                $Add = $Request -is [System.DirectoryServices.Protocols.AddRequest]
+                if ($Add) { $Collection = $Request.Attributes } else { $Collection = $Request.Modifications }
+                foreach ($Each in $Collection) {
+                    if ($Each.Name -eq $Attribute -and ($Add -or "$($Each.Operation)" -eq $Operation)) { foreach ($Bytes in $Each.GetValues([byte[]])) { , [byte[]]$Bytes }; return }
+                }
+            }
+            function Get-TestDnsEntry {
+                param([string]$Node, [string[]]$Record, [switch]$Tombstoned)
+                $Attributes = @{ dnsRecord = @($Record | ForEach-Object { , [Convert]::FromBase64String($_) }) }
+                if ($Tombstoned) { $Attributes.dNSTombstoned = @('TRUE') }
+                [pscustomobject]@{ DistinguishedName = "DC=$Node,$ZoneDn"; Attributes = $Attributes }
+            }
+        }
+        BeforeEach {
+            $script:Requests = [System.Collections.Generic.List[object]]::new()
+            $script:TestValue = $Value
+            $script:TestZoneDn = $ZoneDn
+            Mock New-OADUCDirectoryConnection { New-TestConnection }
+            Mock Write-OADUCAuditEntry { }
+            Mock Write-OADUCLogEntry { }
+            Mock Invoke-OADUCLdapSearch -ParameterFilter { $SearchBase -eq "DC=@,$script:TestZoneDn" } { Get-TestDnsEntry -Node '@' -Record $script:TestValue.SambaSoa, $script:TestValue.SambaNs }
+        }
+
+        It 'Adds a record in a new node: the serial of the zone incremented first, the node created with the record carrying it' {
+            Mock Invoke-OADUCLdapSearch -ParameterFilter { $SearchBase -eq "DC=www,$script:TestZoneDn" } { }
+            $Record = New-OADUCDnsRecordObject -Zone $LabZone -Name 'www' -Type A -Data '10.0.0.80'
+            $Written = $Ldap.AddDnsRecord($LabZone, $Record)
+            $script:Requests.Count | Should -Be 2
+            $Soa = $script:Requests[0]
+            $Soa.DistinguishedName | Should -Be "DC=@,$ZoneDn"
+            [Convert]::ToBase64String(@(Get-TestRequestValue $Soa 'dnsRecord' 'Delete')[0]) | Should -Be $Value.SambaSoa -Because 'the SOA read is deleted: a change made meanwhile fails it'
+            $NewSoa = ConvertFrom-OADUCDnsRecordValue -Bytes (@(Get-TestRequestValue $Soa 'dnsRecord' 'Add')[0]) -Zone 'hardenbox.labo' -Name '@'
+            @($NewSoa.SerialNumber, $NewSoa.Serial, $NewSoa.PrimaryServer) | Should -Be @(2, 2, 'dc.hardenbox.labo')
+            $Node = $script:Requests[1]
+            $Node | Should -BeOfType ([System.DirectoryServices.Protocols.AddRequest])
+            $Node.DistinguishedName | Should -Be "DC=www,$ZoneDn"
+            @(foreach ($Each in $Node.Attributes) { if ($Each.Name -eq 'objectClass') { $Each.GetValues([string]) } }) | Should -Be @('dnsNode')
+            $Read = ConvertFrom-OADUCDnsRecordValue -Bytes (@(Get-TestRequestValue $Node 'dnsRecord')[0]) -Zone 'hardenbox.labo' -Name 'www'
+            @($Read.Data, $Read.Serial, $Read.TimeToLive) | Should -Be @('10.0.0.80', 2, 3600)
+            $Written.NodeDistinguishedName | Should -Be "DC=www,$ZoneDn"
+            Should -Invoke Write-OADUCAuditEntry -Times 1 -Exactly -ParameterFilter { $Action -eq 'AddDnsRecord' -and $ObjectName -eq 'www.hardenbox.labo' -and $Details.Data -eq '10.0.0.80' }
+        }
+
+        It 'Adds a record to a node with others; brings back a deleted node' {
+            Mock Invoke-OADUCLdapSearch -ParameterFilter { $SearchBase -eq "DC=dc,$script:TestZoneDn" } { Get-TestDnsEntry -Node 'dc' -Record $script:TestValue.SambaA }
+            $null = $Ldap.AddDnsRecord($LabZone, (New-OADUCDnsRecordObject -Zone $LabZone -Name 'dc' -Type A -Data '10.0.0.52'))
+            $Request = $script:Requests[1]
+            @($Request.Modifications | ForEach-Object { "$($_.Operation) $($_.Name)" }) | Should -Be @('Add dnsRecord') -Because 'the record of the node kept'
+            Mock Invoke-OADUCLdapSearch -ParameterFilter { $SearchBase -eq "DC=dc,$script:TestZoneDn" } { Get-TestDnsEntry -Node 'dc' -Record $script:TestValue.SambaA -Tombstoned }
+            $null = $Ldap.AddDnsRecord($LabZone, (New-OADUCDnsRecordObject -Zone $LabZone -Name 'dc' -Type A -Data '10.0.0.51'))
+            $Request = $script:Requests[3]
+            @($Request.Modifications | ForEach-Object { "$($_.Operation) $($_.Name)" }) | Should -Be @('Replace dnsRecord', 'Replace dNSTombstoned')
+            @($Request.Modifications[1].GetValues([string])) | Should -Be @('FALSE')
+            (ConvertFrom-OADUCDnsRecordValue -Bytes (@(Get-TestRequestValue $Request 'dnsRecord' 'Replace')[0]) -Zone 'hardenbox.labo' -Name 'dc').Data | Should -Be '10.0.0.51' -Because 'a deleted node has no record left, even the same one'
+        }
+
+        It 'Changes a record at once, deletes one of two, tombstones a node with its last record as the DNS server does' {
+            $script:SecondA = [Convert]::ToBase64String((ConvertTo-OADUCDnsRecordValue -Record (New-OADUCDnsRecordObject -Zone $LabZone -Name 'dc' -Type A -Data '10.0.0.52')))
+            Mock Invoke-OADUCLdapSearch -ParameterFilter { $SearchBase -eq "DC=dc,$script:TestZoneDn" } { Get-TestDnsEntry -Node 'dc' -Record $script:TestValue.SambaA, $script:SecondA }
+            $Old = Get-TestRecord 'SambaA'
+            $null = $Ldap.SetDnsRecord($LabZone, $Old, (New-OADUCDnsRecordObject -Zone $LabZone -Name 'dc' -Type A -Data '10.0.0.53' -TimeToLive 900))
+            $Request = $script:Requests[1]
+            @($Request.Modifications | ForEach-Object { "$($_.Operation) $($_.Name)" }) | Should -Be @('Delete dnsRecord', 'Add dnsRecord')
+            [Convert]::ToBase64String(@(Get-TestRequestValue $Request 'dnsRecord' 'Delete')[0]) | Should -Be $Value.SambaA -Because 'the value read deleted, byte for byte'
+            Should -Invoke Write-OADUCAuditEntry -Times 1 -Exactly -ParameterFilter { $Action -eq 'SetDnsRecord' -and $Details.OldData -eq '10.0.0.51' -and $Details.Data -eq '10.0.0.53' }
+            $Ldap.RemoveDnsRecord($LabZone, $Old)
+            @($script:Requests[3].Modifications | ForEach-Object { "$($_.Operation) $($_.Name)" }) | Should -Be @('Delete dnsRecord')
+            Mock Invoke-OADUCLdapSearch -ParameterFilter { $SearchBase -eq "DC=dc,$script:TestZoneDn" } { Get-TestDnsEntry -Node 'dc' -Record $script:TestValue.SambaA }
+            $Ldap.RemoveDnsRecord($LabZone, $Old)
+            $Request = $script:Requests[5]
+            @($Request.Modifications | ForEach-Object { "$($_.Operation) $($_.Name)" }) | Should -Be @('Replace dnsRecord', 'Replace dNSTombstoned')
+            $Tombstone = @(Get-TestRequestValue $Request 'dnsRecord' 'Replace')[0]
+            [BitConverter]::ToUInt16($Tombstone, 2) | Should -Be 0 -Because 'a record of type 0'
+            [datetime]::FromFileTimeUtc([BitConverter]::ToInt64($Tombstone, 24)) | Should -BeGreaterThan ([datetime]::UtcNow.AddMinutes(-5)) -Because 'when the node was deleted'
+            @($Request.Modifications[1].GetValues([string])) | Should -Be @('TRUE')
+            Should -Invoke Write-OADUCAuditEntry -Times 2 -Exactly -ParameterFilter { $Action -eq 'RemoveDnsRecord' }
+        }
+
+        It 'Writes nothing when the record is no longer there or would conflict' {
+            Mock Invoke-OADUCLdapSearch -ParameterFilter { $SearchBase -eq "DC=dc,$script:TestZoneDn" } { Get-TestDnsEntry -Node 'dc' -Record $script:TestValue.SambaA }
+            { $Ldap.AddDnsRecord($LabZone, (New-OADUCDnsRecordObject -Zone $LabZone -Name 'dc' -Type CNAME -Data 'www.hardenbox.labo')) } | Should -Throw '*may not share its name*'
+            { $Ldap.RemoveDnsRecord($LabZone, (New-OADUCDnsRecordObject -Zone $LabZone -Name 'dc' -Type A -Data '10.0.0.99')) } | Should -Throw '*no longer in hardenbox.labo: Refresh*'
+            $script:Requests.Count | Should -Be 0
+            Should -Invoke Write-OADUCAuditEntry -Times 0 -Exactly
+        }
+
+        It 'Creates a zone: its dnsZone with its properties in its partition, its node @ with its SOA and NS' {
+            Mock Invoke-OADUCLdapSearch -ParameterFilter { $SearchBase -eq '' } { [pscustomobject]@{ DistinguishedName = ''; Attributes = @{ rootDomainNamingContext = @('DC=hardenbox,DC=labo') } } }
+            Mock Invoke-OADUCLdapSearch -ParameterFilter { $SearchBase -like 'DC=oaduc-tests.hardenbox.labo,*' } { }
+            $Zone = [OADUCDnsZone]@{ Name = 'oaduc-tests.hardenbox.labo'; Partition = 'Forest'; Kind = 'Forward'; DynamicUpdate = 'Secure' }
+            $Created = $Ldap.NewDnsZone($Zone, 'dc.hardenbox.labo')
+            $Created.DistinguishedName | Should -Be 'DC=oaduc-tests.hardenbox.labo,CN=MicrosoftDNS,DC=ForestDnsZones,DC=hardenbox,DC=labo'
+            Should -Invoke Invoke-OADUCLdapSearch -Times 3 -Exactly -ParameterFilter { $SearchBase -like 'DC=oaduc-tests.hardenbox.labo,*' -and $AllowMissing } -Because 'a zone of the same name in none of the three partitions'
+            $script:Requests.Count | Should -Be 2
+            $Read = [OADUCDnsZone]@{ Name = $Zone.Name }
+            Set-OADUCDnsZoneProperty -Zone $Read -Property (ConvertFrom-OADUCDnsProperty -Value @(Get-TestRequestValue $script:Requests[0] 'dNSProperty'))
+            @($Read.ZoneType, $Read.DynamicUpdate, $Read.AgingEnabled) | Should -Be @('Primary', 'Secure', $false)
+            $script:Requests[1].DistinguishedName | Should -Be "DC=@,$($Created.DistinguishedName)"
+            @(Get-TestRequestValue $script:Requests[1] 'dnsRecord' | ForEach-Object { (ConvertFrom-OADUCDnsRecordValue -Bytes $_ -Zone $Zone.Name -Name '@').Data }) | Should -Be @(
+                '[1], dc.hardenbox.labo., hostmaster.oaduc-tests.hardenbox.labo.', 'dc.hardenbox.labo.')
+            Should -Invoke Write-OADUCAuditEntry -Times 1 -Exactly -ParameterFilter { $Action -eq 'NewDnsZone' -and $Details.Partition -eq 'Forest' }
+            Mock Invoke-OADUCLdapSearch -ParameterFilter { $SearchBase -like 'DC=oaduc-tests.hardenbox.labo,CN=MicrosoftDNS,DC=DomainDnsZones,*' } { [pscustomobject]@{ DistinguishedName = $SearchBase; Attributes = @{ name = @('oaduc-tests.hardenbox.labo') } } }
+            { $Ldap.NewDnsZone($Zone, 'dc.hardenbox.labo') } | Should -Throw '*is there already (in DC=DomainDnsZones,DC=hardenbox,DC=labo)*'
+        }
+
+        It 'Changes the properties of a zone, keeping those it does not know, and its SOA; deletes a zone with its nodes' {
+
+            Mock Invoke-OADUCLdapSearch -ParameterFilter { $SearchBase -eq $script:TestZoneDn } {
+                [pscustomobject]@{ DistinguishedName = $script:TestZoneDn; Attributes = @{ dNSProperty = @(
+                            , [Convert]::FromBase64String('AQAAAAAAAAAAAAAAAQAAAAIAAAACAAAAAA==')
+                            , [byte[]]([BitConverter]::GetBytes([uint32]8) + [BitConverter]::GetBytes([uint32]1) + [BitConverter]::GetBytes([uint32]0) + [BitConverter]::GetBytes([uint32]1) + [BitConverter]::GetBytes([uint32]0x11) + [BitConverter]::GetBytes([uint32]1) + [byte[]](10, 0, 0, 51) + [byte[]](0))) } }
+            }
+            $null = $Ldap.SetDnsZone([OADUCDnsZone]@{ Name = 'hardenbox.labo'; DistinguishedName = $ZoneDn; Kind = 'Forward'; Partition = 'Domain'; DynamicUpdate = 'Secure'; NoRefreshInterval = 168; RefreshInterval = 168 }, @{ AgingEnabled = $true; RefreshInterval = 72; MinimumTimeToLive = 600 })
+            $script:Requests.Count | Should -Be 2
+            $Properties = ConvertFrom-OADUCDnsProperty -Value @(Get-TestRequestValue $script:Requests[0] 'dNSProperty' 'Replace')
+            $Read = [OADUCDnsZone]@{ Name = 'hardenbox.labo' }
+            Set-OADUCDnsZoneProperty -Zone $Read -Property $Properties
+            @($Read.AgingEnabled, $Read.NoRefreshInterval, $Read.RefreshInterval, $Read.DynamicUpdate) | Should -Be @($true, 168, 72, 'Secure')
+            $Read.ScavengingServers | Should -Be @('10.0.0.51') -Because 'a property OADUC does not write is kept'
+            [BitConverter]::ToUInt32($Properties[0x12], 0) | Should -BeGreaterThan 0 -Because 'when the aging was enabled'
+            $Soa = ConvertFrom-OADUCDnsRecordValue -Bytes (@(Get-TestRequestValue $script:Requests[1] 'dnsRecord' 'Add')[0]) -Zone 'hardenbox.labo' -Name '@'
+            @($Soa.SerialNumber, $Soa.MinimumTimeToLive, $Soa.Refresh) | Should -Be @(2, 600, 900)
+
+            $Ldap.RemoveDnsZone($LabZone)
+            $Delete = $script:Requests[2]
+            $Delete | Should -BeOfType ([System.DirectoryServices.Protocols.DeleteRequest])
+            $Delete.DistinguishedName | Should -Be $ZoneDn
+            @($Delete.Controls | Where-Object { $_ -is [System.DirectoryServices.Protocols.TreeDeleteControl] }).Count | Should -Be 1
+            Should -Invoke Write-OADUCAuditEntry -Times 1 -Exactly -ParameterFilter { $Action -eq 'RemoveDnsZone' }
         }
 
         It 'Reads the zones of the three partitions, those of the domain, of the forest and of Windows 2000; a partition missing left out' {

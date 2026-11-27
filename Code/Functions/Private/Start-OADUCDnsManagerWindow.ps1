@@ -3,7 +3,9 @@
     Manager of Windows (dnsmgmt.msc), over LDAP. The tree: the domain, its forward and reverse
     lookup zones, the folders of a zone (read when the zone is selected); the list: the zones of a
     group, the folders and records of a zone or of a folder (a double-click on a zone or a folder
-    opens it). Refresh (F5) reads the domain again.
+    opens it). A right-click gives what can be done where it is clicked: New Zone, the new records,
+    Delete, Properties (New-OADUCDnsRecordWindow, New-OADUCDnsZoneWindow). Refresh (F5) reads the
+    domain again.
 
     The functions and handlers live in the scope of this function, its state in the hashtable $dns
     (a handler that assigns a variable changes only its own copy of it). Its variables have names of
@@ -250,6 +252,172 @@ function Start-OADUCDnsManagerWindow {
         }
     }
 
+    # What a menu acts on: the node of the tree (Prefix tree), or the rows selected in the list and
+    # the node listed (Prefix record). Zone: the zone of the node; Folder: where new records go.
+    function Get-DnsMenuTarget {
+        param([string]$Prefix)
+        $node = if ($Prefix -eq 'tree') { $dnsUi.dnsTreeView.SelectedItem } else { $dns.Node }
+        $rows = if ($Prefix -eq 'record') { @($dnsUi.recordGrid.SelectedItems | Where-Object { $_ -is [AvaloniaDnsRow] }) } else { @() }
+        $zoneNode = if ($node -is [AvaloniaTreeNode]) { Get-DnsZoneNode -Node $node }
+        $folder = if ($node -is [AvaloniaTreeNode] -and $node.Tag.Kind -eq 'Folder') { $node.Tag.Folder } else { '' }
+        # A folder row: the new records go in it.
+        if ($rows.Count -eq 1 -and $rows[0].Kind -eq 'Folder') { $folder = $rows[0].Item }
+        @{ Node = $node; Kind = $(if ($node -is [AvaloniaTreeNode]) { $node.Tag.Kind }); Zone = $(if ($zoneNode) { $zoneNode.Tag.Zone }); Folder = $folder; Rows = $rows }
+    }
+
+    # The items of a menu for where it is opened: New Zone on the domain and its groups; the new
+    # records in a zone or a folder; Delete and Properties of a zone or of the records clicked.
+    # $false when it has nothing to show.
+    function Update-DnsMenu {
+        param([string]$Prefix)
+        $target = Get-DnsMenuTarget -Prefix $Prefix
+        $writable = $dns.Directory -and -not $dns.Directory.IsReadOnly
+        $rows = @($target.Rows)
+        $zoneRow = $rows.Count -eq 1 -and $rows[0].Kind -eq 'Zone'
+        $records = @($rows | Where-Object Kind -EQ 'Record')
+        $inZone = [bool]$target.Zone -and -not $zoneRow
+        $dnsUi["$($Prefix)NewZoneMenuItem"].IsVisible = $writable -and $target.Kind -in 'Root', 'Group' -and ($Prefix -eq 'tree' -or -not $rows.Count -or $zoneRow)
+        foreach ($name in 'NewHost', 'NewAlias', 'NewMail', 'NewOther') { $dnsUi["$Prefix$($name)MenuItem"].IsVisible = $writable -and $inZone -and -not $records.Count }
+        # A reverse zone: New Pointer, no mail exchanger, as the DNS Manager.
+        $reverse = $target.Zone -and $target.Zone.Kind -eq 'Reverse'
+        $dnsUi["$($Prefix)NewHostMenuItem"].Header = Get-OADUCText $(if ($reverse) { 'New Pointer (PTR)...' } else { 'New Host (A or AAAA)...' })
+        if ($reverse) { $dnsUi["$($Prefix)NewMailMenuItem"].IsVisible = $false }
+        $deletable = if ($Prefix -eq 'tree') { $target.Kind -eq 'Zone' } else { $zoneRow -or ($records.Count -and $records.Count -eq $rows.Count -and @($records | Where-Object { $_.Item.Type -ne 'SOA' }).Count) }
+        $dnsUi["$($Prefix)DeleteMenuItem"].IsVisible = $writable -and [bool]$deletable
+        $dnsUi["$($Prefix)PropertiesMenuItem"].IsVisible = if ($Prefix -eq 'tree') { $target.Kind -eq 'Zone' } else { $zoneRow -or ($records.Count -eq 1 -and $rows.Count -eq 1) }
+        Update-OADUCMenuSeparator -Menu $dnsUi["$($Prefix)ContextMenu"]
+    }
+
+    # The zone and the node shown read again after a change; what was done said.
+    function Update-DnsAfterChange {
+        param([string]$ZoneName, [string]$Folder, [string]$Text, [switch]$Zones)
+        if ($Zones) { Read-DnsZoneList } else { $dns.Layouts.Remove($ZoneName) }
+        $node = if ($dns.Node -and -not $Zones) { $dns.Node }
+        $listed = if ($node -and $node.Tag.Kind -eq 'Folder') { $node.Tag.Folder } elseif ($Folder) { $Folder }
+        if ($Zones) { Update-DnsTree -ZoneName $ZoneName -Folder $listed }
+        else {
+            $zoneNode = if ($node) { Get-DnsZoneNode -Node $node }
+            if ($zoneNode -and $zoneNode.Tag.Zone.Name -eq $ZoneName) {
+                $null = Read-DnsZoneRecord -ZoneNode $zoneNode
+                $found = Select-DnsZone -Name $ZoneName -Folder $(if ($node.Tag.Kind -eq 'Folder') { $node.Tag.Folder })
+                if ($found) { Show-DnsNode -Node $found }
+            } elseif ($node) { Show-DnsNode -Node $node }
+        }
+        if (Test-OADUCWindowsDnsServer -Directory $dns.Directory) { $Text = "$Text $(Get-OADUCText 'The DNS servers of Windows answer the change once they read the directory again, within 3 minutes by default.')" }
+        Show-DnsStatus -Text $Text
+    }
+
+    # The window of a new record of $Type (none: Other New Records) or of the properties of $Record.
+    function Open-DnsRecordWindow {
+        param([OADUCDnsZone]$Zone, [string]$Folder, [string]$Type, [OADUCDnsRecord]$Record)
+        if (-not $Zone) { return }
+        if ($dns.EditorWindow -and $dns.EditorWindow.IsVisible) { $dns.EditorWindow.Activate(); return }
+        Show-DnsStatus -Text ''
+        $window = New-OADUCDnsRecordWindow -Directory $dns.Directory -Zone $Zone -Record $Record -Type $Type -Folder $Folder -OnSaved {
+            param($Saved, $Problem)
+            $text = Get-OADUCText 'Saved: {0} {1} {2}.' $Saved.HostName $Saved.Type $Saved.Data
+            if ($Problem) { $text = "$text $Problem" }
+            Update-DnsAfterChange -ZoneName $Saved.Zone -Text $text
+        }
+        $dns.EditorWindow = $window
+        $window.add_Closed({ param($closed) if ([object]::ReferenceEquals($dns.EditorWindow, $closed)) { $dns.EditorWindow = $null } })
+        $window.Show($dnsWindow)
+    }
+
+    # The window of New Zone, or of the properties of $Zone.
+    function Open-DnsZoneWindow {
+        param([OADUCDnsZone]$Zone, [switch]$Reverse)
+        if (-not $dns.Directory) { return }
+        if ($dns.EditorWindow -and $dns.EditorWindow.IsVisible) { $dns.EditorWindow.Activate(); return }
+        Show-DnsStatus -Text ''
+        try {
+            $window = New-OADUCDnsZoneWindow -Directory $dns.Directory -Zone $Zone -Reverse:$Reverse -OnSaved {
+                param($Saved)
+                Update-DnsAfterChange -ZoneName $Saved.Name -Text (Get-OADUCText 'Saved: {0}.' $Saved.Name) -Zones
+            }
+        } catch {
+            Show-DnsStatus -Text (Get-OADUCText 'The records of {0} cannot be read: {1}' $Zone.Name $_.Exception.GetBaseException().Message) -Problem
+            return
+        }
+        $dns.EditorWindow = $window
+        $window.add_Closed({ param($closed) if ([object]::ReferenceEquals($dns.EditorWindow, $closed)) { $dns.EditorWindow = $null } })
+        $window.Show($dnsWindow)
+    }
+
+    # Delete of records, once confirmed; the pointers (PTR) of the hosts with them when asked.
+    function Show-DnsRecordDelete {
+        param([OADUCDnsZone]$Zone, [OADUCDnsRecord[]]$Record)
+        $records = @($Record | Where-Object Type -NE 'SOA')
+        if (-not $records.Count) { return }
+        Show-DnsStatus -Text ''
+        $message = if ($records.Count -eq 1) { Get-OADUCText 'Do you want to delete the record {0} {1} {2} from the server?' $records[0].HostName (Get-OADUCText $script:OADUCDnsTypeText[$records[0].Type]) $records[0].Data }
+        else { Get-OADUCText 'Do you want to delete the {0} records selected from the server?' $records.Count }
+        $hosts = @($records | Where-Object Type -In 'A', 'AAAA').Count
+        $option = if ($hosts) { Get-OADUCText 'Delete the associated pointer (PTR) record' }
+        $action = New-OADUCObjectActionWindow -Kind Confirm -Icon 'delete' -Title (Get-OADUCText 'DNS') -Message $message -Option $option -OptionChecked $true -Context @{ Zone = $Zone; Records = $records } -OnAccept {
+            param($Answer, $Context)
+            $pointers = $Answer -is [pscustomobject] -and $Answer.Option
+            foreach ($each in $Context.Records) {
+                $dns.Directory.RemoveDnsRecord($Context.Zone, $each)
+                if ($pointers -and $each.Type -in 'A', 'AAAA') { $null = Remove-OADUCDnsPointerRecord -Directory $dns.Directory -Record $each }
+            }
+            $text = if ($Context.Records.Count -eq 1) { Get-OADUCText 'Deleted: {0} {1} {2}.' $Context.Records[0].HostName $Context.Records[0].Type $Context.Records[0].Data } else { Get-OADUCText '{0} records deleted.' $Context.Records.Count }
+            Update-DnsAfterChange -ZoneName $Context.Zone.Name -Text $text
+        }
+        $dns.ActionWindow = $action
+        $action.add_Closed({ param($closed) if ([object]::ReferenceEquals($dns.ActionWindow, $closed)) { $dns.ActionWindow = $null } })
+        $action.Show($dnsWindow)
+    }
+
+    # Delete of a zone with its records, once confirmed; the zone of the domain and _msdcs kept.
+    function Show-DnsZoneDelete {
+        param([OADUCDnsZone]$Zone)
+        Show-DnsStatus -Text ''
+        if (Test-OADUCDnsCriticalZone -Directory $dns.Directory -Zone $Zone) {
+            Show-DnsStatus -Text (Get-OADUCText 'The zone {0} is what the domain needs to work: it is not deleted here (Remove-OADUCDnsZone -Force).' $Zone.Name) -Problem
+            return
+        }
+        $action = New-OADUCObjectActionWindow -Kind Confirm -Icon 'delete' -Title (Get-OADUCText 'DNS') -Context $Zone `
+            -Message (Get-OADUCText 'Do you want to delete the zone {0} from Active Directory? Its records are deleted with it, on every DNS server it is replicated to.' $Zone.Name) `
+            -OnAccept {
+                param($Answer, $Context)
+                $dns.Directory.RemoveDnsZone($Context)
+                Update-DnsAfterChange -ZoneName '' -Text (Get-OADUCText 'Deleted: {0}.' $Context.Name) -Zones
+            }
+        $dns.ActionWindow = $action
+        $action.add_Closed({ param($closed) if ([object]::ReferenceEquals($dns.ActionWindow, $closed)) { $dns.ActionWindow = $null } })
+        $action.Show($dnsWindow)
+    }
+
+    # A click on an item of a menu: what it does where the menu was opened.
+    function Invoke-DnsMenu {
+        param([string]$Prefix, [string]$Action)
+        $target = Get-DnsMenuTarget -Prefix $Prefix
+        $rows = @($target.Rows)
+        $zoneRow = if ($rows.Count -eq 1 -and $rows[0].Kind -eq 'Zone') { $rows[0].Item }
+        switch ($Action) {
+            'NewZone' { Open-DnsZoneWindow -Reverse:($target.Kind -eq 'Group' -and $target.Node.Tag.Group -eq 'Reverse') }
+            'NewHost' { Open-DnsRecordWindow -Zone $target.Zone -Folder $target.Folder -Type $(if ($target.Zone.Kind -eq 'Reverse') { 'PTR' } else { 'A' }) }
+            'NewAlias' { Open-DnsRecordWindow -Zone $target.Zone -Folder $target.Folder -Type 'CNAME' }
+            'NewMail' { Open-DnsRecordWindow -Zone $target.Zone -Folder $target.Folder -Type 'MX' }
+            'NewOther' { Open-DnsRecordWindow -Zone $target.Zone -Folder $target.Folder }
+            'Delete' {
+                if ($Prefix -eq 'tree') { if ($target.Kind -eq 'Zone') { Show-DnsZoneDelete -Zone $target.Zone } }
+                elseif ($zoneRow) { Show-DnsZoneDelete -Zone $zoneRow }
+                else { Show-DnsRecordDelete -Zone $target.Zone -Record @($rows | Where-Object Kind -EQ 'Record' | ForEach-Object { $_.Item }) }
+            }
+            'Properties' {
+                if ($Prefix -eq 'tree') { if ($target.Kind -eq 'Zone') { Open-DnsZoneWindow -Zone $target.Zone } }
+                elseif ($zoneRow) { Open-DnsZoneWindow -Zone $zoneRow }
+                elseif ($rows.Count -eq 1 -and $rows[0].Kind -eq 'Record') {
+                    if ($rows[0].Item.Type -in 'SOA') { Open-DnsZoneWindow -Zone $target.Zone }
+                    elseif ($rows[0].Item.Type -in $script:OADUCDnsWritableType) { Open-DnsRecordWindow -Zone $target.Zone -Record $rows[0].Item }
+                    else { Show-DnsStatus -Text (Get-OADUCText 'The records of type {0} are read here, not changed.' $rows[0].Item.Type) -Problem }
+                }
+            }
+        }
+    }
+
     # Theme: the one of the session, the same in every window (OADUCTheme.ps1).
     Register-OADUCThemeWindow -Window $dnsWindow -ToggleText $dnsUi.themeToggleText -ToggleIcon $dnsUi.themeToggleIcon
     $dnsUi.themeToggleButton.Add_Click({ Switch-OADUCTheme })
@@ -260,6 +428,15 @@ function Start-OADUCDnsManagerWindow {
         })
     $dnsUi.dnsTreeView.add_SelectionChanged({ Show-DnsNode -Node $dnsUi.dnsTreeView.SelectedItem })
     $dnsUi.recordGrid.add_DoubleTapped({ Open-DnsRow -Row $dnsUi.recordGrid.SelectedItem })
+    foreach ($prefix in 'tree', 'record') {
+        $dnsUi["$($prefix)ContextMenu"].Tag = $prefix
+        $dnsUi["$($prefix)ContextMenu"].add_Opening({ param($menu, $e) if (-not (Update-DnsMenu -Prefix $menu.Tag)) { $e.Cancel = $true } })
+        foreach ($action in 'NewZone', 'NewHost', 'NewAlias', 'NewMail', 'NewOther', 'Delete', 'Properties') {
+            $item = $dnsUi["$prefix$($action)MenuItem"]
+            $item.Tag = @{ Prefix = $prefix; Action = $action }
+            $item.Add_Click({ param($control) Invoke-DnsMenu -Prefix $control.Tag.Prefix -Action $control.Tag.Action })
+        }
+    }
 
     Read-DnsZoneList
     Update-DnsHeader
@@ -268,7 +445,10 @@ function Start-OADUCDnsManagerWindow {
 
     $onShownState = @{ Error = $null }
     if ($OnShown) {
-        $controls = @{ Window = $dnsWindow; Dns = $dns; Refresh = ${function:Invoke-DnsRefresh}; SelectZone = ${function:Select-DnsZone}; OpenRow = ${function:Open-DnsRow}; ShowNode = ${function:Show-DnsNode} }
+        $controls = @{
+            Window = $dnsWindow; Dns = $dns; Refresh = ${function:Invoke-DnsRefresh}; SelectZone = ${function:Select-DnsZone}; OpenRow = ${function:Open-DnsRow}; ShowNode = ${function:Show-DnsNode}
+            UpdateMenu = ${function:Update-DnsMenu}
+        }
         foreach ($controlName in $dnsUi.Keys) { $controls[$controlName] = $dnsUi[$controlName] }
         [Avalonia.Threading.Dispatcher]::UIThread.Post([System.Action] {
                 try { & $OnShown $controls } catch { $onShownState.Error = $_ } finally { $dnsWindow.Close() }

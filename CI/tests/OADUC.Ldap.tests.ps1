@@ -640,6 +640,86 @@ InModuleScope -ModuleName OADUC {
             if ($Answer) { [uint32]$Answer | Should -Be $Soa.SerialNumber -Because 'the DNS server serves the zone the directory keeps' }
         }
 
+        It 'Creates the test zones oaduc-tests of the domain and 0.99.10.in-addr.arpa, writes their records as the DNS server answers them, deletes them' {
+            # Allowed by the user (2026-11-27): zones of their own, created, written and deleted at the
+            # end; nothing in the real zones (10.99.0.0/24 is a network of no lab). The DNS server of
+            # Samba AD answers a change at once; that of Windows once it reads the directory again
+            # (3 minutes by default): there only the directory is checked.
+            $Read = Get-OADUCDirectory -Server $env:OADUC_TEST_LDAP_SERVER
+            $Name = "oaduc-tests.$($Read.DomainName)"
+            $Reverse = '0.99.10.in-addr.arpa'
+            $Server = $env:OADUC_TEST_LDAP_SERVER
+            $Ask = if ((Get-Command dig -ErrorAction SilentlyContinue) -and -not (Test-OADUCWindowsDnsServer -Directory $Read)) { { param($Type, $Query) @(dig +short $Type $Query "@$Server" | Where-Object { $_ } | Sort-Object) } }
+            foreach ($Left in $Name, $Reverse) { if (Get-OADUCDnsZone -Directory $Read -Name $Left) { Remove-OADUCDnsZone -Directory $Read -Zone $Left -Confirm:$false 3>$null } }
+            try {
+                $Zone = New-OADUCDnsZone -Directory $Read -Name $Name -DynamicUpdate None -PassThru 3>$null
+                $Zone.DistinguishedName | Should -Be "DC=$Name,CN=MicrosoftDNS,DC=DomainDnsZones,$($Read.Domain.DistinguishedName)"
+                $null = New-OADUCDnsZone -Directory $Read -NetworkId '10.99.0.0/24' -DynamicUpdate None 3>$null
+                $Found = @(Get-OADUCDnsZone -Directory (Get-OADUCDirectory -Server $Server) -Name $Name)[0]
+                @($Found.Partition, $Found.Kind, $Found.ZoneType, $Found.DynamicUpdate, $Found.AgingEnabled) | Should -Be @('Domain', 'Forward', 'Primary', 'None', $false) -Because 'read again from the domain controller'
+
+                $null = Add-OADUCDnsRecord -Directory $Read -Zone $Name -Name 'www' -Type A -Data '10.99.0.80' -TimeToLive 300 -CreatePtr 3>$null
+                $null = Add-OADUCDnsRecord -Directory $Read -Zone $Name -Name 'www' -Type A -Data '10.99.0.81' -TimeToLive 300 3>$null
+                $null = Add-OADUCDnsRecord -Directory $Read -Zone $Name -Name 'intranet' -Type CNAME -Data "www.$Name" 3>$null
+                $null = Add-OADUCDnsRecord -Directory $Read -Zone $Name -Name '@' -Type MX -Data "mail.$Name" -Preference 10 3>$null
+                $null = Add-OADUCDnsRecord -Directory $Read -Zone $Name -Name '@' -Type TXT -Data 'v=spf1 -all' 3>$null
+                $null = Add-OADUCDnsRecord -Directory $Read -Zone $Name -Name '_sip._tcp' -Type SRV -Data "sip.$Name" -Weight 5 -Port 5060 3>$null
+                $null = Add-OADUCDnsRecord -Directory $Read -Zone $Name -Name 'six' -Type AAAA -Data 'fd00:99::80' -AgeRecord 3>$null
+                { Add-OADUCDnsRecord -Directory $Read -Zone $Name -Name 'www' -Type CNAME -Data "intranet.$Name" 3>$null } | Should -Throw '*may not share its name*'
+                Get-OADUCDnsRecord -Directory $Read -Zone $Name -Name 'www' -Type A | Where-Object Address -EQ '10.99.0.81' | Set-OADUCDnsRecord -Directory $Read -Data '10.99.0.82' -UpdatePtr 3>$null
+                Get-OADUCDnsRecord -Directory $Read -Zone $Name -Name 'six' | Remove-OADUCDnsRecord -Directory $Read -Confirm:$false 3>$null
+
+                $Again = Get-OADUCDirectory -Server $Server
+                $Records = @(Get-OADUCDnsRecord -Directory $Again -Zone $Name)
+                # Sorted both alike: the culture of Linux and of Windows sort _ and @ otherwise.
+                @($Records | Where-Object Type -NE 'SOA' | ForEach-Object { "$($_.Name) $($_.Type) $($_.Data) $($_.TimeToLive)" } | Sort-Object) | Should -Be @(@(
+                        "@ MX [10] mail.$Name. 3600", "@ NS $($Read.Server.ToLowerInvariant()). 3600", '@ TXT v=spf1 -all 3600', "_sip._tcp SRV [0][5][5060] sip.$Name. 3600"
+                        "intranet CNAME www.$Name. 3600", 'www A 10.99.0.80 300', 'www A 10.99.0.82 300') | Sort-Object) -Because 'six is deleted with its last record'
+                $Soa = @($Records | Where-Object Type -EQ 'SOA')[0]
+                $Soa.SerialNumber | Should -Be 10 -Because 'created at 1, then 7 records added, one changed, one deleted'
+                @(Get-OADUCDnsRecord -Directory $Again -Zone $Reverse | Where-Object Type -EQ 'PTR' | ForEach-Object { "$($_.Name) $($_.Data)" }) | Should -Be @("80 www.$Name.", "82 www.$Name.")
+                if ($Ask) {
+                    & $Ask A "www.$Name" | Should -Be @('10.99.0.80', '10.99.0.82') -Because 'the DNS server answers the records written over LDAP'
+                    & $Ask CNAME "intranet.$Name" | Should -Be "www.$Name."
+                    & $Ask MX $Name | Should -Be "10 mail.$Name."
+                    & $Ask TXT $Name | Should -Be '"v=spf1 -all"'
+                    & $Ask SRV "_sip._tcp.$Name" | Should -Be "0 5 5060 sip.$Name."
+                    & $Ask AAAA "six.$Name" | Should -BeNullOrEmpty
+                    & $Ask PTR '82.0.99.10.in-addr.arpa' | Should -Be "www.$Name."
+                    @((& $Ask SOA $Name) -split '\s+')[2] | Should -Be '10'
+                }
+
+                $null = Set-OADUCDnsZone -Directory $Read -Zone $Name -DynamicUpdate Secure -AgingEnabled $true -MinimumTimeToLive 300 3>$null
+                $Again = Get-OADUCDirectory -Server $Server
+                $Found = @(Get-OADUCDnsZone -Directory $Again -Name $Name)[0]
+                @($Found.DynamicUpdate, $Found.AgingEnabled, $Found.NoRefreshInterval) | Should -Be @('Secure', $true, 168)
+                $Soa = @(Get-OADUCDnsRecord -Directory $Again -Zone $Name -Type SOA)[0]
+                @($Soa.SerialNumber, $Soa.MinimumTimeToLive) | Should -Be @(11, 300)
+                if ($Ask) { @((& $Ask SOA $Name) -split '\s+')[2, 6] | Should -Be @('11', '300') }
+
+                Remove-OADUCDnsZone -Directory $Read -Zone $Name -Confirm:$false 3>$null
+                Remove-OADUCDnsZone -Directory $Read -Zone $Reverse -Confirm:$false 3>$null
+                @(Get-OADUCDnsZone -Directory (Get-OADUCDirectory -Server $Server) -Name 'oaduc-tests.*', $Reverse) | Should -BeNullOrEmpty
+                if ($Ask) { & $Ask A "www.$Name" | Should -BeNullOrEmpty -Because 'the DNS server no longer serves it' }
+            } finally {
+                $Connection = New-OADUCDirectoryConnection -Directory $Read
+                try {
+                    foreach ($Partition in "DC=DomainDnsZones,$($Read.Domain.DistinguishedName)") {
+                        foreach ($Left in $Name, $Reverse) {
+                            $Dn = "DC=$Left,CN=MicrosoftDNS,$Partition"
+                            if (Invoke-OADUCLdapSearch -Connection $Connection -SearchBase $Dn -Scope Base -Attribute 'name' -AllowMissing) {
+                                $Request = [System.DirectoryServices.Protocols.DeleteRequest]::new($Dn)
+                                [void]$Request.Controls.Add([System.DirectoryServices.Protocols.TreeDeleteControl]::new())
+                                [void]$Connection.SendRequest($Request)
+                            }
+                        }
+                    }
+                } finally {
+                    $Connection.Dispose()
+                }
+            }
+        }
+
         It 'Knows the GUIDs of the schema as the forest defines them' {
             # The table of a directory in memory, against the schema and the extended rights of the
             # domain controller: the same GUIDs for the same names (Samba AD names some extended

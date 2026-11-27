@@ -2053,6 +2053,151 @@ InModuleScope -ModuleName OADUC {
             }
         }
 
+        It 'Makes, changes and deletes records from the menus where they are clicked, the pointer of a host with it' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            Start-OADUCDnsManagerWindow -Directory $Directory -OnShown {
+                param($Ui)
+                # What a menu shows, as its opening sets it.
+                $Shown = {
+                    param($Prefix)
+                    $null = & $Ui.UpdateMenu -Prefix $Prefix
+                    @(foreach ($Name in 'NewZone', 'NewHost', 'NewAlias', 'NewMail', 'NewOther', 'Delete', 'Properties') { if ($Ui["$Prefix$($Name)MenuItem"].IsVisible) { $Name } })
+                }
+                & $Shown 'tree' | Should -Be @('NewZone') -Because 'the domain makes zones'
+                $null = & $Ui.SelectZone -Name 'corp.contoso.com'
+                & $Shown 'tree' | Should -Be @('NewHost', 'NewAlias', 'NewMail', 'NewOther', 'Delete', 'Properties')
+                $Ui.recordGrid.SelectedItem = $null
+                & $Shown 'record' | Should -Be @('NewHost', 'NewAlias', 'NewMail', 'NewOther') -Because 'a click beside the records makes one'
+
+                # New Host, with its pointer in the reverse zone.
+                Invoke-Click $Ui.recordNewHostMenuItem
+                $Window = $Ui.Dns.EditorWindow
+                $Window.Title | Should -Be 'New Host'
+                $Record = $Window.Tag.Ui
+                @($Record.recordNameLabel.Text, $Record.recordDataLabel.Text, [bool]$Record.recordPtrCheckBox.IsVisible, [bool]$Record.recordPreferencePanel.IsVisible) | Should -Be @('Name (uses parent domain name if blank):', 'IP address:', $true, $false)
+                $Record.recordNameTextBox.Text = 'www'
+                $Record.recordFqdnTextBox.Text | Should -Be 'www.corp.contoso.com.'
+                $Record.recordDataTextBox.Text = '10.0.1.80'
+                $Record.recordPtrCheckBox.IsChecked = $true
+                Invoke-Click $Record.recordOkButton
+                $Window.IsVisible | Should -BeFalse
+                $Ui.errorBannerTextBlock.Text | Should -Be 'Saved: www.corp.contoso.com A 10.0.1.80.'
+                @($Ui.recordGrid.ItemsSource | Where-Object Name -EQ 'www').Data | Should -Be '10.0.1.80'
+                (Get-OADUCDnsRecord -Directory $Directory -Zone '0.10.in-addr.arpa' -Name '80.1').Data | Should -Be 'www.corp.contoso.com.'
+
+                # A refusal stays in the window: an alias would share the name of the host.
+                Invoke-Click $Ui.recordNewAliasMenuItem
+                $Window = $Ui.Dns.EditorWindow
+                $Record = $Window.Tag.Ui
+                $Record.recordDataLabel.Text | Should -Be 'Fully qualified domain name (FQDN) for target host:'
+                $Record.recordNameTextBox.Text = 'www'
+                $Record.recordDataTextBox.Text = 'fs01.corp.contoso.com'
+                Invoke-Click $Record.recordOkButton
+                $Window.IsVisible | Should -BeTrue
+                $Record.recordErrorTextBlock.Text | Should -BeLike 'Not saved: *may not share its name*'
+                $Window.Close()
+
+                # Other New Records: the type chosen; a service location in a folder.
+                $null = & $Ui.SelectZone -Name 'corp.contoso.com' -Folder '_tcp'
+                Invoke-Click $Ui.recordNewOtherMenuItem
+                $Record = $Ui.Dns.EditorWindow.Tag.Ui
+                $Record.recordTypePanel.IsVisible | Should -BeTrue
+                $Record.recordTypeComboBox.SelectedIndex = 6
+                @([bool]$Record.recordServicePanel.IsVisible, $Record.recordNameLabel.Text) | Should -Be @($true, 'Service and protocol (_service._protocol):')
+                $Record.recordNameTextBox.Text = '_sip'
+                $Record.recordFqdnTextBox.Text | Should -Be '_sip._tcp.corp.contoso.com.' -Because 'made in the folder _tcp'
+                $Record.recordDataTextBox.Text = 'sip.corp.contoso.com'
+                $Record.recordPortUpDown.Value = 5060
+                Invoke-Click $Record.recordOkButton
+                @($Ui.recordGrid.ItemsSource | Where-Object Name -EQ '_sip').Data | Should -Be '[0][100][5060] sip.corp.contoso.com.'
+
+                # Its properties: the host moved, its pointer with it; its name kept.
+                $null = & $Ui.SelectZone -Name 'corp.contoso.com'
+                $Ui.recordGrid.SelectedItem = @($Ui.recordGrid.ItemsSource | Where-Object Name -EQ 'www')[0]
+                & $Shown 'record' | Should -Be @('Delete', 'Properties')
+                Invoke-Click $Ui.recordPropertiesMenuItem
+                $Window = $Ui.Dns.EditorWindow
+                $Window.Title | Should -Be 'www.corp.contoso.com Properties'
+                $Record = $Window.Tag.Ui
+                @($Record.recordNameTextBox.IsReadOnly, $Record.recordDataTextBox.Text, $Record.recordPtrCheckBox.Content) | Should -Be @($true, '10.0.1.80', 'Update associated pointer (PTR) record')
+                $Record.recordDataTextBox.Text = '10.0.1.81'
+                $Record.recordTtlUpDown.Value = 600
+                $Record.recordPtrCheckBox.IsChecked = $true
+                Invoke-Click $Record.recordOkButton
+                $Www = @(Get-OADUCDnsRecord -Directory $Directory -Zone 'corp.contoso.com' -Name 'www')
+                @($Www.Count, $Www[0].Data, $Www[0].TimeToLive) | Should -Be @(1, '10.0.1.81', 600)
+                @(Get-OADUCDnsRecord -Directory $Directory -Zone '0.10.in-addr.arpa' -Type PTR | Where-Object Target -EQ 'www.corp.contoso.com').Name | Should -Be '81.1'
+
+                # The SOA is not deleted; the properties of the SOA are those of the zone.
+                $Ui.recordGrid.SelectedItem = @($Ui.recordGrid.ItemsSource | Where-Object { $_.Kind -eq 'Record' -and $_.Item.Type -eq 'SOA' })[0]
+                & $Shown 'record' | Should -Be @('Properties')
+
+                # Delete, with the pointer of the host.
+                $Ui.recordGrid.SelectedItem = @($Ui.recordGrid.ItemsSource | Where-Object Name -EQ 'www')[0]
+                Invoke-Click $Ui.recordDeleteMenuItem
+                $Action = $Ui.Dns.ActionWindow.Tag.Ui
+                $Action.actionMessageTextBlock.Text | Should -Be 'Do you want to delete the record www.corp.contoso.com Host (A) 10.0.1.81 from the server?'
+                @($Action.actionOptionCheckBox.IsVisible, $Action.actionOptionCheckBox.IsChecked) | Should -Be @($true, $true)
+                Invoke-Click $Action.actionOkButton
+                $Ui.errorBannerTextBlock.Text | Should -Be 'Deleted: www.corp.contoso.com A 10.0.1.81.'
+                @($Ui.recordGrid.ItemsSource | Where-Object Name -EQ 'www') | Should -BeNullOrEmpty
+                @(Get-OADUCDnsRecord -Directory $Directory -Zone '0.10.in-addr.arpa' -Type PTR | Where-Object Target -EQ 'www.corp.contoso.com') | Should -BeNullOrEmpty
+                (Get-OADUCDnsRecord -Directory $Directory -Zone 'corp.contoso.com' -Type SOA).SerialNumber | Should -Be 218 -Because 'four changes of the zone'
+            }
+        }
+
+        It 'Makes a zone, changes its properties and its SOA, deletes it; the zone of the domain kept' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            Start-OADUCDnsManagerWindow -Directory $Directory -OnShown {
+                param($Ui)
+                $Root = @($Ui.dnsTreeView.ItemsSource)[0]
+                $Ui.dnsTreeView.SelectedItem = $Root.Children[1]
+                Invoke-Click $Ui.treeNewZoneMenuItem
+                $Window = $Ui.Dns.EditorWindow
+                $Zone = $Window.Tag.Ui
+                @($Window.Title, $Zone.zoneReverseRadio.IsChecked, $Zone.zonePartitionComboBox.SelectedIndex) | Should -Be @('New Zone', $true, 1) -Because 'from the reverse lookup zones, replicated in the domain'
+                $Zone.zoneNetworkTextBox.Text = '10.0.2.0/24'
+                $Zone.zoneReverseNameTextBox.Text | Should -Be '2.0.10.in-addr.arpa'
+                Invoke-Click $Zone.zoneOkButton
+                $Window.IsVisible | Should -BeFalse
+                $Ui.nodeTitleTextBlock.Text | Should -Be '2.0.10.in-addr.arpa'
+                $Ui.errorBannerTextBlock.Text | Should -Be 'Saved: 2.0.10.in-addr.arpa.'
+                & $Ui.UpdateMenu -Prefix 'tree' | Out-Null
+                @($Ui.treeNewHostMenuItem.Header, $Ui.treeNewMailMenuItem.IsVisible) | Should -Be @('New Pointer (PTR)...', $false) -Because 'a reverse zone has pointers'
+
+                Invoke-Click $Ui.treePropertiesMenuItem
+                $Window = $Ui.Dns.EditorWindow
+                $Zone = $Window.Tag.Ui
+                @($Window.Title, $Zone.zoneSerialTextBlock.Text, $Zone.zonePrimaryTextBox.Text, $Zone.zoneNameServersTextBlock.Text) | Should -Be @(
+                    '2.0.10.in-addr.arpa Properties', 'Serial number: 1', 'dc01.corp.contoso.com', 'Name servers: dc01.corp.contoso.com')
+                $Zone.zoneNoRefreshUpDown.IsEnabled | Should -BeFalse -Because 'the aging is off'
+                $Zone.zoneAgingCheckBox.IsChecked = $true
+                $Zone.zoneNoRefreshUpDown.IsEnabled | Should -BeTrue
+                $Zone.zoneNoRefreshUpDown.Value = 72
+                $Zone.zoneUpdateComboBox.SelectedIndex = 2
+                $Zone.zoneSoaMinimumUpDown.Value = 600
+                Invoke-Click $Zone.zoneOkButton
+                $Changed = @(Get-OADUCDnsZone -Directory $Directory -Name '2.0.10.in-addr.arpa')[0]
+                @($Changed.AgingEnabled, $Changed.NoRefreshInterval, $Changed.DynamicUpdate) | Should -Be @($true, 72, 'None')
+                $Soa = Get-OADUCDnsRecord -Directory $Directory -Zone '2.0.10.in-addr.arpa' -Type SOA
+                @($Soa.SerialNumber, $Soa.MinimumTimeToLive) | Should -Be @(2, 600)
+
+                # The zone of the domain is not deleted here.
+                $null = & $Ui.SelectZone -Name 'corp.contoso.com'
+                Invoke-Click $Ui.treeDeleteMenuItem
+                $Ui.Dns.ActionWindow | Should -BeNullOrEmpty
+                $Ui.errorBannerTextBlock.Text | Should -BeLike 'The zone corp.contoso.com is what the domain needs to work*'
+
+                $null = & $Ui.SelectZone -Name '2.0.10.in-addr.arpa'
+                Invoke-Click $Ui.treeDeleteMenuItem
+                $Action = $Ui.Dns.ActionWindow.Tag.Ui
+                $Action.actionOptionCheckBox.IsVisible | Should -BeFalse
+                Invoke-Click $Action.actionOkButton
+                $Ui.errorBannerTextBlock.Text | Should -Be 'Deleted: 2.0.10.in-addr.arpa.'
+                @(@($Ui.dnsTreeView.ItemsSource)[0].Children[1].Children.Header) | Should -Be @('0.10.in-addr.arpa')
+            }
+        }
+
         It 'Opens on a zone, speaks French, and says when the domain has no zone' {
             $Directory = Import-OADUCDirectory -Path $SamplePath
             try {
@@ -2063,6 +2208,11 @@ InModuleScope -ModuleName OADUC {
                     @(@($Ui.dnsTreeView.ItemsSource)[0].Children.Header) | Should -Be @('Zones de recherche directe', "Zones de recherche invers`u{E9}e")
                     @($Ui.recordGrid.ItemsSource | Where-Object Name -EQ 'fs01').Type | Should -Be "H`u{F4}te (A)"
                     @($Ui.recordGrid.Columns.Header) | Should -Be @('Nom', 'Type', "Donn`u{E9}es", 'Horodateur')
+                    @($Ui.treeNewHostMenuItem.Header, $Ui.treeNewOtherMenuItem.Header) | Should -Be @("Nouvel h`u{F4}te (A ou AAAA)...", 'Nouveaux autres enregistrements...')
+                    Invoke-Click $Ui.treeNewHostMenuItem
+                    $Record = $Ui.Dns.EditorWindow.Tag.Ui
+                    @($Ui.Dns.EditorWindow.Title, $Record.recordDataLabel.Text, $Record.recordPtrCheckBox.Content) | Should -Be @("Nouvel h`u{F4}te", 'Adresse IP :', "Cr`u{E9}er un pointeur d'enregistrement PTR associ`u{E9}")
+                    $Ui.Dns.EditorWindow.Close()
                 }
             } finally { $null = Set-OADUCLanguage -Language 'en-US' }
             $Empty = Import-OADUCDirectory -Path (Join-Path $PSScriptRoot 'OADUC.PasswordPolicy.sample.json')

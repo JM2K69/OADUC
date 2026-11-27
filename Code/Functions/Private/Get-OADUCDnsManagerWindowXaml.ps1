@@ -2,7 +2,8 @@
     XAML of the console of the DNS (Start-OADUCDnsManagerWindow), as the DNS Manager of Windows:
     the tree (the domain, its forward and reverse lookup zones, the folders of a zone) and the list
     of the node selected (the zones of a group, the folders and records of a zone or of a folder:
-    Name, Type, Data, Timestamp). The header has Refresh and the theme; the status bar the
+    Name, Type, Data, Timestamp). A right-click gives what can be done where it is clicked: New Zone,
+    the new records, Delete, Properties. The header has Refresh and the theme; the status bar the
     computer, the domain and the domain controller read.
 #>
 
@@ -68,6 +69,29 @@ $(Get-OADUCWindowResourceXaml)
                     <TextBlock Grid.Row='1' Name='treeEmptyTextBlock' Margin='16' TextWrapping='Wrap' IsVisible='False'
                                Foreground='{DynamicResource SecondaryTextBrush}'/>
                     <TreeView Grid.Row='1' Name='dnsTreeView' Margin='8' ScrollViewer.HorizontalScrollBarVisibility='Disabled'>
+                        <!-- The menu of a right-click on a node: New Zone on the domain and its groups; the new records,
+                             Delete and Properties on a zone; the new records on a folder -->
+                        <TreeView.ContextMenu>
+                            <ContextMenu Name='treeContextMenu'>
+                                <MenuItem Name='treeNewZoneMenuItem' Header='New Zone...'>
+                                    <MenuItem.Icon><PathIcon Data='{StaticResource Icon.globe}' Width='14' Height='14'/></MenuItem.Icon>
+                                </MenuItem>
+                                <MenuItem Name='treeNewHostMenuItem' Header='New Host (A or AAAA)...'>
+                                    <MenuItem.Icon><PathIcon Data='{StaticResource Icon.add}' Width='14' Height='14'/></MenuItem.Icon>
+                                </MenuItem>
+                                <MenuItem Name='treeNewAliasMenuItem' Header='New Alias (CNAME)...'/>
+                                <MenuItem Name='treeNewMailMenuItem' Header='New Mail Exchanger (MX)...'/>
+                                <MenuItem Name='treeNewOtherMenuItem' Header='Other New Records...'/>
+                                <Separator/>
+                                <MenuItem Name='treeDeleteMenuItem' Header='Delete'>
+                                    <MenuItem.Icon><PathIcon Data='{StaticResource Icon.delete}' Width='14' Height='14'/></MenuItem.Icon>
+                                </MenuItem>
+                                <Separator/>
+                                <MenuItem Name='treePropertiesMenuItem' Header='Properties'>
+                                    <MenuItem.Icon><PathIcon Data='{StaticResource Icon.edit}' Width='14' Height='14'/></MenuItem.Icon>
+                                </MenuItem>
+                            </ContextMenu>
+                        </TreeView.ContextMenu>
                         <TreeView.Styles>
                             <Style Selector='TreeViewItem'>
                                 <Setter Property='IsExpanded' Value='{Binding IsExpanded, Mode=TwoWay}'/>
@@ -116,6 +140,28 @@ $(Get-OADUCWindowResourceXaml)
                     <Panel Grid.Row='3'>
                         <DataGrid Name='recordGrid' Margin='8' IsReadOnly='True' CanUserSortColumns='True' CanUserResizeColumns='True'
                                   GridLinesVisibility='Horizontal' HeadersVisibility='Column' SelectionMode='Extended' RowHeight='28' FontSize='12'>
+                            <!-- The menu of a right-click in the list: New where it is; Delete and Properties of the rows clicked -->
+                            <DataGrid.ContextMenu>
+                        <ContextMenu Name='recordContextMenu'>
+                            <MenuItem Name='recordNewZoneMenuItem' Header='New Zone...'>
+                                <MenuItem.Icon><PathIcon Data='{StaticResource Icon.globe}' Width='14' Height='14'/></MenuItem.Icon>
+                            </MenuItem>
+                            <MenuItem Name='recordNewHostMenuItem' Header='New Host (A or AAAA)...'>
+                                <MenuItem.Icon><PathIcon Data='{StaticResource Icon.add}' Width='14' Height='14'/></MenuItem.Icon>
+                            </MenuItem>
+                            <MenuItem Name='recordNewAliasMenuItem' Header='New Alias (CNAME)...'/>
+                            <MenuItem Name='recordNewMailMenuItem' Header='New Mail Exchanger (MX)...'/>
+                            <MenuItem Name='recordNewOtherMenuItem' Header='Other New Records...'/>
+                            <Separator/>
+                            <MenuItem Name='recordDeleteMenuItem' Header='Delete'>
+                                <MenuItem.Icon><PathIcon Data='{StaticResource Icon.delete}' Width='14' Height='14'/></MenuItem.Icon>
+                            </MenuItem>
+                            <Separator/>
+                            <MenuItem Name='recordPropertiesMenuItem' Header='Properties'>
+                                <MenuItem.Icon><PathIcon Data='{StaticResource Icon.edit}' Width='14' Height='14'/></MenuItem.Icon>
+                            </MenuItem>
+                        </ContextMenu>
+                            </DataGrid.ContextMenu>
                             <DataGrid.Columns>
                                 <DataGridTemplateColumn Header='Name' Width='1.7*' SortMemberPath='Name'>
                                     <DataGridTemplateColumn.CellTemplate>

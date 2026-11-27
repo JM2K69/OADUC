@@ -253,17 +253,30 @@ Get-OADUCRoleAssignment | Where-Object State -EQ 'Partial'
 
 The zones integrated in Active Directory and their records, read over LDAP for Windows and Samba
 AD domains alike: the zones of the partitions DomainDnsZones and ForestDnsZones and of
-`CN=MicrosoftDNS,CN=System`, the values of `dnsRecord` of their nodes ([MS-DNSP]).
+`CN=MicrosoftDNS,CN=System`, the values of `dnsRecord` of their nodes ([MS-DNSP]). Written over LDAP
+as the DNS server writes them: the serial of the zone incremented at each change, the node of a
+last record deleted tombstoned. The DNS server of Samba AD answers a change at once; that of Windows
+once it reads the directory again (every 3 minutes by default): a warning says so.
 
 | Command | Does |
 |---|---|
 | [`Get-OADUCDnsZone`](commands/get-oaducdnszone.md) `[-Name] [-All]` `[-Directory] [-Server] [-Credential] [-UseSsl]` | the zones: forward and reverse, where they are, their type, their dynamic updates, the aging of their records; the root hints and the trust anchors with `-All` |
 | [`Get-OADUCDnsRecord`](commands/get-oaducdnsrecord.md) `-Zone [-Name] [-Type]` `[-Directory] [-Server] [-Credential] [-UseSsl]` | the records of a zone: their name, type, data as the DNS console shows it, TTL, time stamp (none: static) |
+| [`Add-OADUCDnsRecord`](commands/add-oaducdnsrecord.md) `-Zone -Name -Type -Data [-Preference] [-Priority] [-Weight] [-Port] [-TimeToLive] [-AgeRecord] [-CreatePtr] [-PassThru]` `[-Directory] [-Server] [-Credential] [-UseSsl]` | adds a record: host (A, AAAA) and its pointer, alias (CNAME), mail exchanger (MX), service location (SRV), text (TXT), pointer (PTR), name server (NS); one there already, or an alias sharing its name, refused |
+| [`Set-OADUCDnsRecord`](commands/set-oaducdnsrecord.md) `-Record [-Data] [-Preference] [-Priority] [-Weight] [-Port] [-TimeToLive] [-AgeRecord] [-UpdatePtr] [-PassThru]` `[-Directory] [-Server] [-Credential] [-UseSsl]` | changes a record at once: only what is given changes; the pointer of a host moved with its address |
+| [`Remove-OADUCDnsRecord`](commands/remove-oaducdnsrecord.md) `-Record [-RemovePtr]` `[-Directory] [-Server] [-Credential] [-UseSsl]` | deletes a record, and the pointer of a host |
+| [`New-OADUCDnsZone`](commands/new-oaducdnszone.md) `[-Name] [-NetworkId] [-Partition] [-DynamicUpdate] [-PrimaryServer] [-PassThru]` `[-Directory] [-Server] [-Credential] [-UseSsl]` | creates a primary zone integrated in Active Directory, forward or reverse (by its network), with its SOA and its NS |
+| [`Set-OADUCDnsZone`](commands/set-oaducdnszone.md) `-Zone [-DynamicUpdate] [-AgingEnabled] [-NoRefreshInterval] [-RefreshInterval] [-PrimaryServer] [-ResponsiblePerson] [-Refresh] [-Retry] [-Expire] [-MinimumTimeToLive] [-PassThru]` `[-Directory] [-Server] [-Credential] [-UseSsl]` | changes the properties of a zone: its dynamic updates, the aging of its records, its SOA |
+| [`Remove-OADUCDnsZone`](commands/remove-oaducdnszone.md) `-Zone [-Force]` `[-Directory] [-Server] [-Credential] [-UseSsl]` | deletes a zone with its records; the zone of the domain and `_msdcs` only with `-Force` |
 | [`Show-OADUCDnsManager`](commands/show-oaducdnsmanager.md) `[-Server] [-Credential] [-UseSsl] [-Directory] [-Zone] [-Language]` | opens the console of the DNS, as the DNS Manager: the tree of the zones and of their folders, the records of the node selected |
 
 ```powershell
 Get-OADUCDnsZone | Format-Table Name, Kind, Partition, DynamicUpdate, AgingEnabled
 Get-OADUCDnsRecord -Zone corp.contoso.com -Type A, AAAA | Format-Table HostName, Data, TimeStamp
+Add-OADUCDnsRecord -Zone corp.contoso.com -Name www -Type A -Data 10.0.1.80 -CreatePtr
+Get-OADUCDnsRecord -Zone corp.contoso.com -Name www | Set-OADUCDnsRecord -Data 10.0.1.81 -UpdatePtr
+New-OADUCDnsZone -NetworkId 10.0.2.0/24
+Set-OADUCDnsZone -Zone corp.contoso.com -AgingEnabled $true -NoRefreshInterval 168 -RefreshInterval 168
 ```
 
 ## The configuration

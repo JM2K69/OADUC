@@ -2,8 +2,8 @@
 
 `Show-OADUCDnsManager` (or the **DNS Manager** tile of `Start-OADUC`) opens the console of the
 **DNS** of the domain, as the *DNS Manager* of Windows (dnsmgmt.msc): the zones integrated in Active
-Directory and their records, read over LDAP, for Windows and Samba AD domains alike, from Windows or
-Linux.
+Directory and their records, read and written over LDAP, for Windows and Samba AD domains alike, from
+Windows or Linux.
 
 ```powershell
 Show-OADUCDnsManager                                          # the domain of the computer
@@ -18,6 +18,12 @@ attribute `dnsRecord` of a `dnsNode` object of the zone, its properties those of
 ([MS-DNSP]). The DNS server of the domain controllers serves them from there: the one of Samba AD
 reads the directory at each query; the one of Windows reads it again regularly, every 3 minutes by
 default.
+
+OADUC writes the directory only, never through the RPC of the DNS server: a change is served at once
+by Samba AD, and by Windows once it reads the directory again. The console, its windows and the
+commands say so on a Windows domain. On the Windows lab, a new zone was served after 81 seconds, a
+change of its SOA after 3 minutes, a deleted zone no longer served after 6 minutes; the DNS server of
+Windows increments the serial of a zone itself when it loads it.
 
 ## The tree and the list
 
@@ -55,14 +61,83 @@ Samba AD domain, read from Linux with a Kerberos ticket.
 
 ![The DNS Manager on a Samba AD domain](../assets/screenshots/33-dns-manager-samba.png)
 
+## Records
+
+A right-click gives what can be done where it is clicked, as in the DNS Manager: on a zone or a
+folder, in the tree or beside the records of the list, **New Host (A or AAAA)...** (**New Pointer
+(PTR)...** in a reverse zone), **New Alias (CNAME)...**, **New Mail Exchanger (MX)...** and **Other New
+Records...** (the type chosen: NS, PTR, SRV, TXT too); on the records clicked, **Delete** and
+**Properties**.
+
+![New Host](../assets/screenshots/34-dns-new-host.png)
+
+The window of a record asks what its type needs: the name below the zone or the folder (the full
+name shown as it is typed; blank, the zone or the folder itself), the address of a host, the host of
+an alias, a mail server and its priority, a service (`_ldap._tcp`) with its priority, weight and port,
+a text of several strings (one a line), its TTL, and **Delete this record when it becomes stale**
+(the record gets a time stamp, the aging of the zone deletes it once stale; else it is static).
+**Create associated pointer (PTR) record** adds the pointer of a host to the reverse zone of its
+address in the domain (the most precise); in the properties, **Update associated pointer (PTR)
+record** moves it with the address. The name of a record is not changed once it is made, as in the
+DNS Manager.
+
+A record is written as the DNS server of Windows writes it ([MS-DNSP] 2.3.2.2): a value of
+`dnsRecord` added to the node of its name (the node made, or brought back when it was deleted),
+replaced at once when it changes, removed when it is deleted, the node of its last record marked
+deleted (`dNSTombstoned`, a record of type 0 with the time of the deletion) so that the deletion
+replicates. Each change increments the serial of the zone first (its SOA), and the record carries it.
+A record the node has already is refused, so is an alias (CNAME) that would share its name with
+another record, or a record on an alias; a record changed by someone else meanwhile is refused too
+(**Refresh**). Delete asks to confirm, for a host whether to delete its pointer too; the start of
+authority (SOA) is not deleted: it is the zone itself, its **Properties** are those of the zone.
+
+## Zones
+
+**New Zone...** on the domain or on its forward or reverse lookup zones: a primary zone stored in
+Active Directory, forward (its name) or reverse (its network ID, `10.0.2.0/24`, or an IPv6 prefix:
+its name shown), where it is replicated (to the DNS servers of the forest, of the domain, or to all
+the domain controllers of the domain as Windows 2000 kept them), its dynamic updates (secure only by
+default). It is made with its start of authority (SOA: the domain controller as its primary server,
+`hostmaster.<zone>` as its responsible person, the serial 1) and its name server (NS).
+
+![The properties of a zone](../assets/screenshots/35-dns-zone-properties.png)
+
+**Properties** of a zone: its type and where it is replicated, its dynamic updates, **Scavenge stale
+resource records** and the no-refresh and refresh intervals of its aging, and its start of authority
+(the primary server, the responsible person, the refresh, retry, expire and minimum TTL intervals:
+only what changed is written, the serial incremented); its name servers are its NS records. The
+other properties of the zone (`dNSProperty`) are kept as they are. **Delete** a zone deletes it with
+its records, once confirmed; the zone of the domain and `_msdcs` of the forest are what the domain
+needs to work: the console keeps them, `Remove-OADUCDnsZone -Force` only deletes them.
+
+Each change is asked first to the add-ons, then written to the audit log: `AddDnsRecord`,
+`SetDnsRecord`, `RemoveDnsRecord`, `NewDnsZone`, `SetDnsZone`, `RemoveDnsZone` (event IDs
+1161-1166).
+
 ## Commands
 
 | What | Commands |
 |---|---|
-| The zones | [`Get-OADUCDnsZone`](../reference/commands/get-oaducdnszone.md) |
-| The records of a zone | [`Get-OADUCDnsRecord`](../reference/commands/get-oaducdnsrecord.md) |
+| The zones | [`Get-OADUCDnsZone`](../reference/commands/get-oaducdnszone.md), [`New-OADUCDnsZone`](../reference/commands/new-oaducdnszone.md), [`Set-OADUCDnsZone`](../reference/commands/set-oaducdnszone.md), [`Remove-OADUCDnsZone`](../reference/commands/remove-oaducdnszone.md) |
+| The records of a zone | [`Get-OADUCDnsRecord`](../reference/commands/get-oaducdnsrecord.md), [`Add-OADUCDnsRecord`](../reference/commands/add-oaducdnsrecord.md), [`Set-OADUCDnsRecord`](../reference/commands/set-oaducdnsrecord.md), [`Remove-OADUCDnsRecord`](../reference/commands/remove-oaducdnsrecord.md) |
 
 ```powershell
 Get-OADUCDnsZone | Format-Table Name, Kind, Partition, DynamicUpdate, AgingEnabled
 Get-OADUCDnsZone -Name '_msdcs.*' | Get-OADUCDnsRecord -Type SRV | Format-Table HostName, Data
+
+# A host and its pointer, then its address changed, then deleted with its pointer
+Add-OADUCDnsRecord -Zone corp.contoso.com -Name www -Type A -Data 10.0.1.80 -TimeToLive 600 -CreatePtr
+Get-OADUCDnsRecord -Zone corp.contoso.com -Name www | Set-OADUCDnsRecord -Data 10.0.1.81 -UpdatePtr
+Get-OADUCDnsRecord -Zone corp.contoso.com -Name www | Remove-OADUCDnsRecord -RemovePtr -Confirm:$false
+
+# An alias, a mail exchanger, a service location, a text
+Add-OADUCDnsRecord -Zone corp.contoso.com -Name intranet -Type CNAME -Data fs01.corp.contoso.com
+Add-OADUCDnsRecord -Zone corp.contoso.com -Name '@' -Type MX -Data mail.corp.contoso.com -Preference 10
+Add-OADUCDnsRecord -Zone corp.contoso.com -Name _sip._tcp -Type SRV -Data sip.corp.contoso.com -Port 5060
+Add-OADUCDnsRecord -Zone corp.contoso.com -Name '@' -Type TXT -Data 'v=spf1 mx -all'
+
+# A reverse zone, its aging, then deleted
+New-OADUCDnsZone -NetworkId 10.0.2.0/24
+Set-OADUCDnsZone -Zone 2.0.10.in-addr.arpa -AgingEnabled $true -NoRefreshInterval 168 -RefreshInterval 168
+Remove-OADUCDnsZone -Zone 2.0.10.in-addr.arpa -Confirm:$false
 ```

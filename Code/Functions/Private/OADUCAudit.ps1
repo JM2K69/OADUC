@@ -33,6 +33,7 @@ $script:OADUCAuditActionText = [ordered]@{
     NewPasswordPolicy = 'Password policy created'; SetPasswordPolicy = 'Password policy changed'; RemovePasswordPolicy = 'Password policy deleted'
     ReadLapsPassword = 'LAPS password read'; SetLapsPasswordExpiration = 'LAPS password expiration changed'
     AddPermission = 'Permission added'; RemovePermission = 'Permission removed'; SetOwner = 'Owner changed'; SetInheritance = 'Inheritance of the permissions changed'
+    AddDnsRecord = 'DNS record added'; SetDnsRecord = 'DNS record changed'; RemoveDnsRecord = 'DNS record deleted'; NewDnsZone = 'DNS zone created'; SetDnsZone = 'DNS zone changed'; RemoveDnsZone = 'DNS zone deleted'
 }
 
 # What an action is, in the language of the interface; the action itself when unknown.

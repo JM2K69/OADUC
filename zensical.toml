@@ -49,6 +49,7 @@ nav = [
     "reference/commands.md",
     # The pages of the commands, written by CI/Update-CommandReference.ps1.
     { "Commands" = [
+      "reference/commands/add-oaducdnsrecord.md",
       "reference/commands/add-oaducfinegrainedpasswordpolicysubject.md",
       "reference/commands/add-oaducgroupmember.md",
       "reference/commands/add-oaducobjectpermission.md",
@@ -85,6 +86,7 @@ nav = [
       "reference/commands/new-oaduccomputer.md",
       "reference/commands/new-oaduccontact.md",
       "reference/commands/new-oaducdelegationrole.md",
+      "reference/commands/new-oaducdnszone.md",
       "reference/commands/new-oaducfinegrainedpasswordpolicy.md",
       "reference/commands/new-oaducgroup.md",
       "reference/commands/new-oaducorganizationalunit.md",
@@ -93,6 +95,8 @@ nav = [
       "reference/commands/register-oaducaddon.md",
       "reference/commands/register-oaduceventsource.md",
       "reference/commands/remove-oaducdelegationrole.md",
+      "reference/commands/remove-oaducdnsrecord.md",
+      "reference/commands/remove-oaducdnszone.md",
       "reference/commands/remove-oaducfinegrainedpasswordpolicy.md",
       "reference/commands/remove-oaducfinegrainedpasswordpolicysubject.md",
       "reference/commands/remove-oaducgroupmember.md",
@@ -103,6 +107,8 @@ nav = [
       "reference/commands/save-oaducaddonconfiguration.md",
       "reference/commands/set-oaducaccountpassword.md",
       "reference/commands/set-oaducdelegationrole.md",
+      "reference/commands/set-oaducdnsrecord.md",
+      "reference/commands/set-oaducdnszone.md",
       "reference/commands/set-oaducfinegrainedpasswordpolicy.md",
       "reference/commands/set-oaduclapspasswordexpiration.md",
       "reference/commands/set-oaducobject.md",
