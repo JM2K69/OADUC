@@ -192,6 +192,22 @@ InModuleScope -ModuleName OADUC {
         }
     }
 
+    Describe 'The folders of a zone, as the DNS Manager shows them' {
+        It 'Shows a node of several labels in folders from the right, a node another one is below as a folder of its own' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            $Layout = Get-OADUCDnsFolderLayout -Record @($Directory.ReadDnsRecords(@($Directory.GetDnsZones() | Where-Object Name -EQ '_msdcs.corp.contoso.com')[0]))
+            $Layout.Folders | Should -Be @('dc', '_tcp.dc', 'gc', '_tcp.gc', 'pdc', '_tcp.pdc') -Because 'each folder after its parent'
+            $Gc = @($Layout.Placed | Where-Object { $_.Record.Name -eq 'gc' })[0]
+            @($Gc.Folder, $Gc.Name) | Should -Be @('gc', '') -Because 'gc has nodes below it: its own record in its folder, as (same as parent folder)'
+            $Ldap = @($Layout.Placed | Where-Object { $_.Record.Name -eq '_ldap._tcp.dc' })[0]
+            @($Ldap.Folder, $Ldap.Name) | Should -Be @('_tcp.dc', '_ldap')
+            $Apex = @($Layout.Placed | Where-Object { $_.Record.Name -eq '@' })[0]
+            @($Apex.Folder, $Apex.Name) | Should -Be @('', '')
+            Get-OADUCDnsParentFolder -Folder '_tcp.dc' | Should -Be 'dc'
+            Get-OADUCDnsParentFolder -Folder 'dc' | Should -Be ''
+        }
+    }
+
     Describe 'DNS over LDAP' {
         BeforeAll {
             $Domain = 'DC=hardenbox,DC=labo'

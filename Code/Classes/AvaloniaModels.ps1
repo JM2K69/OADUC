@@ -100,6 +100,22 @@ class AvaloniaSecurityRow {
     [object]$Permission
 }
 
+# A row of the list of the console of the DNS (Show-OADUCDnsManager): a zone, a folder of a zone,
+# or a record
+class AvaloniaDnsRow {
+    [string]$IconData
+    [string]$IconBrush
+    [string]$Name
+    [string]$Type
+    [string]$Data
+    # When the record was refreshed, or static
+    [string]$TimeStamp
+    # Zone, Folder, Record
+    [string]$Kind
+    # The OADUCDnsZone, the relative name of the folder, or the OADUCDnsRecord
+    [object]$Item
+}
+
 # A role of the domain in the console of the delegation (Start-OADUCDelegationConsole): its name,
 # what it gives, its description
 class AvaloniaRoleRow {

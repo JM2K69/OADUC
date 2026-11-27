@@ -53,18 +53,19 @@ InModuleScope -ModuleName OADUC {
 
     Describe 'Launcher window' -Skip:$AvaloniaMissing {
         It 'Shows a tile for each console, and a click opens it in a process of its own, in the language of the launcher' {
-            @(Get-OADUCLauncherTool).Command | Should -Be @('Show-OADUCUsersAndComputers', 'Show-OADUCPasswordSettings', 'Show-OADUCDelegation', 'Show-OADUCAuditLog') -Because 'the console of the users and computers first'
+            @(Get-OADUCLauncherTool).Command | Should -Be @('Show-OADUCUsersAndComputers', 'Show-OADUCPasswordSettings', 'Show-OADUCDelegation', 'Show-OADUCDnsManager', 'Show-OADUCAuditLog') -Because 'the console of the users and computers first'
             $script:LauncherProcess = [pscustomobject]@{ HasExited = $false; ExitCode = 0 }
             Mock Start-OADUCToolProcess { [pscustomobject]@{ Process = $script:LauncherProcess; ProblemPath = $null } }
             Start-OADUCLauncherWindow -Tools (Get-TestLauncherTool) -OnShown {
                 param($Ui)
                 $Ui.Window.Icon | Should -Not -BeNullOrEmpty -Because 'the logo is the icon of the window'
                 $Ui.logoImage.Source.PixelSize.Width | Should -Be 256
-                @($Ui.Tiles.Tag.Command) | Should -Be @('Show-OADUCUsersAndComputers', 'Show-OADUCPasswordSettings', 'Show-OADUCDelegation', 'Show-OADUCAuditLog', 'Show-OADUCTestConsole')
+                @($Ui.Tiles.Tag.Command) | Should -Be @('Show-OADUCUsersAndComputers', 'Show-OADUCPasswordSettings', 'Show-OADUCDelegation', 'Show-OADUCDnsManager', 'Show-OADUCAuditLog', 'Show-OADUCTestConsole')
                 $Ui.Tiles[0].Content.Children[1].Text | Should -Be 'Users and Computers'
                 $Ui.Tiles[1].Content.Children[1].Text | Should -Be 'Password Settings'
                 $Ui.Tiles[2].Content.Children[1].Text | Should -Be 'Delegation and Roles'
-                $Ui.Tiles[3].Content.Children[1].Text | Should -Be 'Audit Log'
+                $Ui.Tiles[3].Content.Children[1].Text | Should -Be 'DNS Manager'
+                $Ui.Tiles[4].Content.Children[1].Text | Should -Be 'Audit Log'
                 Invoke-Click $Ui.Tiles[0]
                 $Ui.Tiles[0].IsEnabled | Should -BeFalse -Because 'its console runs'
                 $Ui.Tiles[1].IsEnabled | Should -BeTrue -Because 'the other consoles open beside it'
@@ -256,7 +257,8 @@ InModuleScope -ModuleName OADUC {
                     $Ui.Tiles[0].Content.Children[1].Text | Should -Be 'Utilisateurs et ordinateurs'
                     $Ui.Tiles[1].Content.Children[1].Text | Should -Be "Param`u{E8}tres de mot de passe"
                     $Ui.Tiles[2].Content.Children[1].Text | Should -Be "D`u{E9}l`u{E9}gation et r`u{F4}les"
-                    $Ui.Tiles[3].Content.Children[1].Text | Should -Be "Journal d'audit"
+                    $Ui.Tiles[3].Content.Children[1].Text | Should -Be 'Gestionnaire DNS'
+                    $Ui.Tiles[4].Content.Children[1].Text | Should -Be "Journal d'audit"
                     $Ui.themeToggleText.Text | Should -BeIn 'Mode sombre', 'Mode clair'
                 }
             } finally { $null = Set-OADUCLanguage -Language 'en-US' }
@@ -1997,6 +1999,78 @@ InModuleScope -ModuleName OADUC {
                     @($Ui.assignmentGrid.Columns.Header) | Should -Be @('Conteneur', 'Compte', "R`u{F4}le ou t`u{E2}che", 'Type', "`u{C9}tat")
                 }
             } finally { $null = Set-OADUCLanguage -Language 'en-US' }
+        }
+    }
+
+    Describe 'DNS Manager window' -Skip:$AvaloniaMissing {
+        It 'Shows the zones of the domain, the folders and records of a zone as the DNS Manager does' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            Start-OADUCDnsManagerWindow -Directory $Directory -OnShown {
+                param($Ui)
+                $Ui.Window.Title | Should -Be 'DNS Manager'
+                $Root = @($Ui.dnsTreeView.ItemsSource)[0]
+                $Root.Header | Should -Be 'corp.contoso.com'
+                @($Root.Children.Header) | Should -Be @('Forward Lookup Zones', 'Reverse Lookup Zones')
+                @($Root.Children[0].Children.Header) | Should -Be @('_msdcs.corp.contoso.com', 'corp.contoso.com')
+                @($Ui.recordGrid.ItemsSource.Name) | Should -Be @('_msdcs.corp.contoso.com', 'corp.contoso.com', '0.10.in-addr.arpa') -Because 'the domain lists its zones'
+                @($Ui.recordGrid.ItemsSource.Type | Select-Object -Unique) | Should -Be @('Active Directory-Integrated Primary')
+
+                # A zone: its folders, then its records; the line of the zone.
+                $Zone = & $Ui.SelectZone -Name 'corp.contoso.com'
+                $Ui.nodeTitleTextBlock.Text | Should -Be 'corp.contoso.com'
+                $Ui.nodePathTextBlock.Text | Should -Be 'Active Directory-Integrated Primary - All DNS servers in this domain - Dynamic updates: Secure only - Aging: no-refresh 168 h, refresh 168 h'
+                @($Zone.Children.Header) | Should -Be @('_sites', '_tcp', '_udp')
+                $Rows = @($Ui.recordGrid.ItemsSource)
+                @($Rows | Where-Object Kind -EQ 'Folder' | ForEach-Object Name) | Should -Be @('_sites', '_tcp', '_udp')
+                $Soa = @($Rows | Where-Object Kind -EQ 'Record')[0]
+                "$($Soa.Name) | $($Soa.Type) | $($Soa.Data) | $($Soa.TimeStamp)" | Should -Be '(same as parent folder) | Start of Authority (SOA) | [214], dc01.corp.contoso.com., hostmaster.corp.contoso.com. | static'
+                @($Rows | Where-Object Name -EQ 'fs01').TimeStamp | Should -Be 'static'
+                @($Rows | Where-Object Name -EQ 'par-ws-001').TimeStamp | Should -Not -Be 'static' -Because 'a record its computer refreshes'
+                @($Rows | Where-Object Name -EQ 'dc01' | ForEach-Object Type) | Should -Be @('Host (A)', 'IPv6 Host (AAAA)')
+                @($Rows | Where-Object Name -EQ 'intranet').Data | Should -Be 'fs01.corp.contoso.com.'
+
+                # A folder opened from the list: its records by their first label.
+                & $Ui.OpenRow @($Rows | Where-Object Name -EQ '_tcp')[0]
+                $Ui.nodeTitleTextBlock.Text | Should -Be '_tcp'
+                $Ui.nodePathTextBlock.Text | Should -Be '_tcp.corp.contoso.com'
+                @($Ui.recordGrid.ItemsSource | ForEach-Object { "$($_.Name) $($_.Data)" }) | Should -Be @(
+                    '_gc [0][100][3268] dc01.corp.contoso.com.', '_kerberos [0][100][88] dc01.corp.contoso.com.', '_kerberos [0][100][88] dc02.corp.contoso.com.'
+                    '_kpasswd [0][100][464] dc01.corp.contoso.com.', '_ldap [0][100][389] dc01.corp.contoso.com.', '_ldap [0][100][389] dc02.corp.contoso.com.')
+
+                # The zone of the forest, a folder below a folder; the reverse zone and its folders.
+                $null = & $Ui.SelectZone -Name '_msdcs.corp.contoso.com' -Folder '_tcp.dc'
+                $Ui.nodePathTextBlock.Text | Should -Be '_tcp.dc._msdcs.corp.contoso.com'
+                @($Ui.recordGrid.ItemsSource.Name) | Should -Be @('_kerberos', '_ldap', '_ldap')
+                $Reverse = & $Ui.SelectZone -Name '0.10.in-addr.arpa'
+                @($Reverse.Children.Header) | Should -Be @('0', '1')
+                $null = & $Ui.SelectZone -Name '0.10.in-addr.arpa' -Folder '1'
+                @($Ui.recordGrid.ItemsSource | ForEach-Object { "$($_.Name) $($_.Type) $($_.Data)" }) | Should -Be @('101 Pointer (PTR) par-ws-001.corp.contoso.com.', '102 Pointer (PTR) par-ws-002.corp.contoso.com.')
+
+                # Refresh: the folder shown stays.
+                & $Ui.Refresh
+                $Ui.nodePathTextBlock.Text | Should -Be '1.0.10.in-addr.arpa'
+                $Ui.demoBanner.IsVisible | Should -BeFalse
+            }
+        }
+
+        It 'Opens on a zone, speaks French, and says when the domain has no zone' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            try {
+                Start-OADUCDnsManagerWindow -Directory $Directory -Zone 'corp.contoso.com' -Language 'fr-FR' -OnShown {
+                    param($Ui)
+                    $Ui.Window.Title | Should -Be 'Gestionnaire DNS'
+                    $Ui.nodeTitleTextBlock.Text | Should -Be 'corp.contoso.com'
+                    @(@($Ui.dnsTreeView.ItemsSource)[0].Children.Header) | Should -Be @('Zones de recherche directe', "Zones de recherche invers`u{E9}e")
+                    @($Ui.recordGrid.ItemsSource | Where-Object Name -EQ 'fs01').Type | Should -Be "H`u{F4}te (A)"
+                    @($Ui.recordGrid.Columns.Header) | Should -Be @('Nom', 'Type', "Donn`u{E9}es", 'Horodateur')
+                }
+            } finally { $null = Set-OADUCLanguage -Language 'en-US' }
+            $Empty = Import-OADUCDirectory -Path (Join-Path $PSScriptRoot 'OADUC.PasswordPolicy.sample.json')
+            Start-OADUCDnsManagerWindow -Directory $Empty -OnShown {
+                param($Ui)
+                @(@($Ui.dnsTreeView.ItemsSource)[0].Children | ForEach-Object { $_.Children.Count }) | Should -Be @(0, 0)
+                $Ui.rowEmptyTextBlock.IsVisible | Should -BeTrue
+            }
         }
     }
 

@@ -1,0 +1,281 @@
+<#
+    Private implementation of Show-OADUCDnsManager: the console of the DNS of a domain, as the DNS
+    Manager of Windows (dnsmgmt.msc), over LDAP. The tree: the domain, its forward and reverse
+    lookup zones, the folders of a zone (read when the zone is selected); the list: the zones of a
+    group, the folders and records of a zone or of a folder (a double-click on a zone or a folder
+    opens it). Refresh (F5) reads the domain again.
+
+    The functions and handlers live in the scope of this function, its state in the hashtable $dns
+    (a handler that assigns a variable changes only its own copy of it). Its variables have names of
+    their own ($dnsUi, $dnsWindow): the blocks the windows of the console call back run under their
+    functions, whose variables ($ui, $state...) would hide those of the console.
+
+    -OnShown exists for the GUI tests, as for the other windows: the scriptblock receives a
+    hashtable of the named controls and of the state, runs inside the loop once the window is
+    shown, and the window is then closed.
+#>
+
+function Start-OADUCDnsManagerWindow {
+    [CmdletBinding()]
+    param(
+        # The domain (Get-OADUCDirectory, Import-OADUCDirectory); $null when it could not be read.
+        [AllowNull()] [OADUCDirectory]$Directory,
+
+        # Why the domain could not be read.
+        [string]$DirectoryError,
+
+        # Parameters of Get-OADUCDirectory (Server, Credential, UseSsl): what Refresh reads again
+        # when the domain could not be read.
+        [hashtable]$DomainParameters = @{},
+
+        # A zone to open on.
+        [string]$Zone,
+
+        # Language of the interface; English by default, so that the tests do not depend on the
+        # language of the computer: Show-OADUCDnsManager gives the one of the session.
+        [string]$Language = 'en-US',
+
+        [scriptblock]$OnShown
+    )
+
+    Initialize-OADUCAvaloniaRuntime
+    $null = Set-OADUCLanguage -Language $Language
+    if ($Directory) { Use-OADUCDomainConfiguration -Directory $Directory }
+
+    $xaml = Get-OADUCDnsManagerWindowXaml
+    $dnsWindow = [Avalonia.Markup.Xaml.AvaloniaRuntimeXamlLoader]::Parse((ConvertTo-OADUCLocalizedXaml -Xaml $xaml))
+    Set-OADUCWindowIcon -Window $dnsWindow
+    $dnsUi = Get-OADUCAvaloniaNamedControl -Root $dnsWindow -Xaml $xaml
+    $dnsUi.logoImage.Source = New-OADUCLogoBitmap
+    $dnsRed = [Avalonia.Media.SolidColorBrush]::new([Avalonia.Media.Color]::Parse('#D13438'))
+    $dnsGreen = [Avalonia.Media.SolidColorBrush]::new([Avalonia.Media.Color]::Parse('#107C10'))
+
+    # Directory: the domain; Zones: its forward and reverse zones (ReadError: why not); Layouts: the
+    # records of each zone read, placed in its folders (Get-OADUCDnsFolderLayout), by zone name;
+    # Root: the root of the tree; Node: the node shown.
+    $dns = @{
+        Directory = $Directory; DirectoryError = $DirectoryError; DomainParameters = $DomainParameters; Zones = @(); ReadError = $null
+        Layouts = @{}; Root = $null; Node = $null; VersionItems = @(Get-OADUCVersionStatusItem)
+    }
+
+    # The zones of the domain, or why not.
+    function Read-DnsZoneList {
+        $dns.Zones = @()
+        $dns.ReadError = $null
+        $dns.Layouts = @{}
+        if (-not $dns.Directory) { $dns.ReadError = $dns.DirectoryError; return }
+        try {
+            $dns.Zones = @($dns.Directory.GetDnsZones() | Where-Object Kind -In 'Forward', 'Reverse')
+        } catch {
+            $dns.ReadError = $_.Exception.GetBaseException().Message
+            Write-OADUCLogEntry -Level Error -Source 'DNS' -Message "The DNS zones of $($dns.Directory.DomainName) cannot be read." -ErrorRecord $_
+        }
+    }
+
+    # What the list says above it: done (green), or why not (red).
+    function Show-DnsStatus {
+        param([string]$Text, [switch]$Problem)
+        $dnsUi.errorBanner.IsVisible = [bool]$Text
+        $dnsUi.errorBannerTextBlock.Text = $Text
+        $dnsUi.errorBannerTextBlock.Foreground = if ($Problem) { $dnsRed } else { $dnsGreen }
+    }
+
+    # The zone node of a node of the tree (itself, or the zone of a folder).
+    function Get-DnsZoneNode {
+        param([AvaloniaTreeNode]$Node)
+        $current = $Node
+        while ($current -and $current.Tag.Kind -ne 'Zone') { $current = $current.Parent }
+        $current
+    }
+
+    # The records of the zone of a node read once, its folders added below it.
+    function Read-DnsZoneRecord {
+        param([AvaloniaTreeNode]$ZoneNode)
+        $name = $ZoneNode.Tag.Zone.Name
+        if ($dns.Layouts.ContainsKey($name)) { return $dns.Layouts[$name] }
+        $layout = Get-OADUCDnsFolderLayout -Record @($dns.Directory.ReadDnsRecords($ZoneNode.Tag.Zone))
+        $dns.Layouts[$name] = $layout
+        Add-OADUCDnsFolderNode -ZoneNode $ZoneNode -Layout $layout
+        $layout
+    }
+
+    # The node selected in the list: its zones, or its folders and records.
+    function Show-DnsNode {
+        param([AvaloniaTreeNode]$Node)
+        $dns.Node = $Node
+        Show-DnsStatus -Text ''
+        if (-not $Node) {
+            $dnsUi.recordGrid.ItemsSource = @()
+            $dnsUi.nodeTitleTextBlock.Text = ''
+            $dnsUi.nodePathTextBlock.Text = ''
+            $dnsUi.rowCountTextBlock.Text = ''
+            return
+        }
+        $layout = $null
+        $zoneNode = Get-DnsZoneNode -Node $Node
+        if ($zoneNode) {
+            try {
+                $layout = Read-DnsZoneRecord -ZoneNode $zoneNode
+            } catch {
+                Write-OADUCLogEntry -Level Error -Source 'DNS' -Message "The records of $($zoneNode.Tag.Zone.Name) cannot be read." -ErrorRecord $_
+                Show-DnsStatus -Text (Get-OADUCText 'The records of {0} cannot be read: {1}' $zoneNode.Tag.Zone.Name $_.Exception.GetBaseException().Message) -Problem
+            }
+        }
+        $rows = [AvaloniaDnsRow[]]@(Get-OADUCDnsRow -Tag $Node.Tag -Layout $layout)
+        $dnsUi.recordGrid.ItemsSource = $rows
+        $dnsUi.nodeTitleTextBlock.Text = $Node.Header
+        $dnsUi.nodePathTextBlock.Text = switch ($Node.Tag.Kind) {
+            'Zone' { Get-OADUCDnsZoneSummary -Zone $Node.Tag.Zone }
+            'Folder' { "$($Node.Tag.Folder).$($Node.Tag.Zone.Name)" }
+            'Group' { Get-OADUCText '{0} zones integrated in Active Directory' @($Node.Tag.Zones).Count }
+            default { if ($dns.Directory -is [OADUCLdapDirectory]) { $dns.Directory.Server } else { $dns.Directory.Source } }
+        }
+        $dnsUi.rowCountTextBlock.Text = Get-OADUCText '{0} item(s)' $rows.Count
+        $dnsUi.rowEmptyTextBlock.IsVisible = -not $rows.Count -and $Node.Tag.Kind -in 'Root', 'Group'
+        $dnsUi.rowEmptyTextBlock.Text = Get-OADUCText 'No DNS zone integrated in Active Directory here, or the account may not read them.'
+    }
+
+    # The tree built again from the zones read; the node of the same zone and folder selected again.
+    function Update-DnsTree {
+        param([string]$ZoneName, [string]$Folder)
+        $dns.Root = if ($dns.Directory -and -not $dns.ReadError) { New-OADUCDnsTree -DomainName $dns.Directory.DomainName -Zone @($dns.Zones) }
+        # Typed: a node that went through a pipeline is wrapped (a PSObject), which the tree cannot bind.
+        $dnsUi.dnsTreeView.ItemsSource = [AvaloniaTreeNode[]]@(if ($dns.Root) { $dns.Root })
+        $dnsUi.treeEmptyTextBlock.IsVisible = -not $dns.Root
+        $dnsUi.treeEmptyTextBlock.Text = if ($dns.ReadError) { Get-OADUCText 'The DNS could not be read: {0}' $dns.ReadError } else { '' }
+        $target = $dns.Root
+        if ($ZoneName -and $dns.Root) { $found = Select-DnsZone -Name $ZoneName -Folder $Folder; if ($found) { return } }
+        if ($target) { $dnsUi.dnsTreeView.SelectedItem = $target } else { Show-DnsNode -Node $null }
+    }
+
+    # The nodes above a node opened in the tree, from the top: their containers opened (the nodes,
+    # PowerShell classes, do not tell the tree they changed).
+    function Expand-DnsTreeNode {
+        param([AvaloniaTreeNode]$Node)
+        $path = [System.Collections.Generic.List[AvaloniaTreeNode]]::new()
+        for ($walk = $Node; $walk; $walk = $walk.Parent) { $path.Insert(0, $walk) }
+        foreach ($each in $path) {
+            $each.IsExpanded = $true
+            $container = try { $dnsUi.dnsTreeView.TreeContainerFromItem($each) } catch { $null }
+            if ($container) { $container.IsExpanded = $true; $container.UpdateLayout() }
+        }
+    }
+
+    # A zone (and one of its folders) selected in the tree; $null when the domain has not it.
+    function Select-DnsZone {
+        param([string]$Name, [string]$Folder)
+        if (-not $dns.Root) { return $null }
+        foreach ($group in $dns.Root.Children) {
+            foreach ($node in $group.Children) {
+                if (-not [string]::Equals($node.Tag.Zone.Name, $Name.TrimEnd('.'), [System.StringComparison]::OrdinalIgnoreCase)) { continue }
+                $null = Read-DnsZoneRecord -ZoneNode $node
+                $target = $node
+                if ($Folder) {
+                    $stack = [System.Collections.Generic.Stack[AvaloniaTreeNode]]::new()
+                    $stack.Push($node)
+                    while ($stack.Count) {
+                        $current = $stack.Pop()
+                        if ($current.Tag.Kind -eq 'Folder' -and $current.Tag.Folder -eq $Folder) { $target = $current; break }
+                        foreach ($child in $current.Children) { $stack.Push($child) }
+                    }
+                }
+                if ($target.Parent) { Expand-DnsTreeNode -Node $target.Parent }
+                $dnsUi.dnsTreeView.SelectedItem = $target
+                return $target
+            }
+        }
+        $null
+    }
+
+    # A double-click on a row: a zone or a folder opened in the tree.
+    function Open-DnsRow {
+        param([AvaloniaDnsRow]$Row)
+        if (-not $Row -or -not $dns.Node) { return }
+        switch ($Row.Kind) {
+            'Zone' { $null = Select-DnsZone -Name $Row.Item.Name }
+            'Folder' {
+                $node = @($dns.Node.Children | Where-Object { $_.Tag.Kind -eq 'Folder' -and $_.Tag.Folder -eq $Row.Item })[0]
+                if ($node) { Expand-DnsTreeNode -Node $dns.Node; $dnsUi.dnsTreeView.SelectedItem = $node }
+            }
+        }
+    }
+
+    # The subtitle, the banners and the status bar, for the domain shown.
+    function Update-DnsHeader {
+        $directory = $dns.Directory
+        $dnsUi.subtitleTextBlock.Text = if (-not $directory) { Get-OADUCText 'The domain could not be read: {0}' $dns.DirectoryError }
+        elseif ($directory.IsDemonstration) { Get-OADUCText 'Demonstration: the sample domain {0}' $directory.DomainName }
+        elseif ($directory -is [OADUCLdapDirectory]) {
+            (Get-OADUCText '{0} - {1} ({2})' $directory.DomainName $directory.Server $directory.ServerType) + $(if ($directory.Account) { ' - ' + (Get-OADUCText 'Connected as {0}' $directory.Account) })
+        } else { Get-OADUCText '{0} - read from a file' $directory.DomainName }
+        $dnsUi.demoBanner.IsVisible = [bool]($directory -and $directory.IsDemonstration)
+        $dnsUi.refreshButton.IsEnabled = [bool]($directory -or $dns.DomainParameters.Count -or (Get-OADUCPlatform).DomainName)
+        $dnsUi.statusBarList.ItemsSource = @(Get-OADUCStatusBarItem -Platform (Get-OADUCPlatform) -Directory $directory -DirectoryError $dns.DirectoryError) + @($dns.VersionItems)
+    }
+
+    # Refresh (F5): the domain read again from its domain controller, then its zones; the zone and
+    # the folder shown stay.
+    function Invoke-DnsRefresh {
+        $zoneNode = if ($dns.Node) { Get-DnsZoneNode -Node $dns.Node }
+        $zoneName = if ($zoneNode) { $zoneNode.Tag.Zone.Name }
+        $folder = if ($dns.Node -and $dns.Node.Tag.Kind -eq 'Folder') { $dns.Node.Tag.Folder }
+        $directory = $dns.Directory
+        if (-not $directory -or $directory -is [OADUCLdapDirectory]) {
+            $read = @{}
+            if ($directory) {
+                $read.Server = $directory.Server
+                if ($directory.Credential) { $read.Credential = $directory.Credential }
+                if ($directory.UseSsl) { $read.UseSsl = $true }
+                if ($directory.Port) { $read.Port = $directory.Port }
+            } else {
+                foreach ($name in $dns.DomainParameters.Keys) { $read[$name] = $dns.DomainParameters[$name] }
+            }
+            try {
+                $dns.Directory = Get-OADUCDirectory @read -ErrorAction Stop -WarningAction SilentlyContinue
+                $dns.DirectoryError = $null
+                Use-OADUCDomainConfiguration -Directory $dns.Directory
+            } catch {
+                $message = $_.Exception.GetBaseException().Message
+                Write-OADUCLogEntry -Level Error -Source 'DNS' -Message 'The domain cannot be read again.' -ErrorRecord $_
+                if (-not $directory) { $dns.DirectoryError = $message; Read-DnsZoneList; Update-DnsHeader; Update-DnsTree; return }
+                Show-DnsStatus -Text (Get-OADUCText 'The domain could not be read again: {0}' $message) -Problem
+                return
+            }
+        }
+        Read-DnsZoneList
+        Update-DnsHeader
+        Update-DnsTree -ZoneName $zoneName -Folder $folder
+        if (-not $dns.ReadError) {
+            Show-DnsStatus -Text (Get-OADUCText 'The domain is read again from {0}, at {1}.' $(if ($dns.Directory -is [OADUCLdapDirectory]) { $dns.Directory.Server } else { $dns.Directory.Source }) (Get-Date).ToString('T'))
+        }
+    }
+
+    # Theme: the one of the session, the same in every window (OADUCTheme.ps1).
+    Register-OADUCThemeWindow -Window $dnsWindow -ToggleText $dnsUi.themeToggleText -ToggleIcon $dnsUi.themeToggleIcon
+    $dnsUi.themeToggleButton.Add_Click({ Switch-OADUCTheme })
+    $dnsUi.refreshButton.Add_Click({ Invoke-DnsRefresh })
+    $dnsWindow.add_KeyDown({
+            param($control, $e)
+            if ($e.Key -eq [Avalonia.Input.Key]::F5) { Invoke-DnsRefresh; $e.Handled = $true }
+        })
+    $dnsUi.dnsTreeView.add_SelectionChanged({ Show-DnsNode -Node $dnsUi.dnsTreeView.SelectedItem })
+    $dnsUi.recordGrid.add_DoubleTapped({ Open-DnsRow -Row $dnsUi.recordGrid.SelectedItem })
+
+    Read-DnsZoneList
+    Update-DnsHeader
+    Update-DnsTree -ZoneName $Zone
+    Show-OADUCWindow -Window $dnsWindow
+
+    $onShownState = @{ Error = $null }
+    if ($OnShown) {
+        $controls = @{ Window = $dnsWindow; Dns = $dns; Refresh = ${function:Invoke-DnsRefresh}; SelectZone = ${function:Select-DnsZone}; OpenRow = ${function:Open-DnsRow}; ShowNode = ${function:Show-DnsNode} }
+        foreach ($controlName in $dnsUi.Keys) { $controls[$controlName] = $dnsUi[$controlName] }
+        [Avalonia.Threading.Dispatcher]::UIThread.Post([System.Action] {
+                try { & $OnShown $controls } catch { $onShownState.Error = $_ } finally { $dnsWindow.Close() }
+            })
+    }
+
+    Invoke-OADUCWindowLoop -Window $dnsWindow -KeepOpenOnError:(-not $OnShown)
+
+    if ($onShownState.Error) { throw $onShownState.Error }
+}

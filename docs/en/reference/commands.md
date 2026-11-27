@@ -259,6 +259,7 @@ AD domains alike: the zones of the partitions DomainDnsZones and ForestDnsZones 
 |---|---|
 | [`Get-OADUCDnsZone`](commands/get-oaducdnszone.md) `[-Name] [-All]` `[-Directory] [-Server] [-Credential] [-UseSsl]` | the zones: forward and reverse, where they are, their type, their dynamic updates, the aging of their records; the root hints and the trust anchors with `-All` |
 | [`Get-OADUCDnsRecord`](commands/get-oaducdnsrecord.md) `-Zone [-Name] [-Type]` `[-Directory] [-Server] [-Credential] [-UseSsl]` | the records of a zone: their name, type, data as the DNS console shows it, TTL, time stamp (none: static) |
+| [`Show-OADUCDnsManager`](commands/show-oaducdnsmanager.md) `[-Server] [-Credential] [-UseSsl] [-Directory] [-Zone] [-Language]` | opens the console of the DNS, as the DNS Manager: the tree of the zones and of their folders, the records of the node selected |
 
 ```powershell
 Get-OADUCDnsZone | Format-Table Name, Kind, Partition, DynamicUpdate, AgingEnabled

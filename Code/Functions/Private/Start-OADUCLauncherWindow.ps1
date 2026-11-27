@@ -321,6 +321,12 @@ function Get-OADUCLauncherTool {
         Icon        = 'shield'
     }
     @{
+        Command     = 'Show-OADUCDnsManager'
+        Title       = Get-OADUCText 'DNS Manager'
+        Description = Get-OADUCText 'The DNS zones of the domain integrated in Active Directory and their records'
+        Icon        = 'globe'
+    }
+    @{
         Command     = 'Show-OADUCAuditLog'
         Title       = Get-OADUCText 'Audit Log'
         Description = Get-OADUCText 'What the consoles and the commands changed in the domain: who, when, from where, on which object'

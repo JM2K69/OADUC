@@ -21,11 +21,11 @@ Start-OADUC -Language en-US      # le lanceur et les consoles en anglais
 | [Utilisateurs et ordinateurs](users-and-computers.md) | `Show-OADUCUsersAndComputers` | Les utilisateurs, groupes, ordinateurs et unités d'organisation du domaine, comme Utilisateurs et ordinateurs Active Directory |
 | [Paramètres de mot de passe](password-settings.md) | `Show-OADUCPasswordSettings` | Les stratégies de mot de passe affinées (PSO) du domaine et celles qu'obtient un utilisateur ou un groupe, comme le Centre d'administration Active Directory |
 | [Délégation et rôles](delegation.md) | `Show-OADUCDelegation` | Les rôles du domaine, qui les détient et où, les tâches déléguées et leur dérive |
+| [Gestionnaire DNS](dns.md) | `Show-OADUCDnsManager` | Les zones DNS du domaine intégrées à Active Directory et leurs enregistrements, comme le Gestionnaire DNS |
 | [Journal d'audit](audit-log.md) | `Show-OADUCAuditLog` | Ce que les consoles et les commandes ont modifié dans le domaine : qui, quand, d'où, sur quel objet |
 
-LAPS est dans la console des utilisateurs et des ordinateurs (la page LAPS d'un ordinateur). Le DNS
-et le DHCP arrivent avec les versions suivantes, chacun comme une tuile
-([la feuille de route](../index.md#feuille-de-route)).
+LAPS est dans la console des utilisateurs et des ordinateurs (la page LAPS d'un ordinateur). Le DHCP
+arrive avec les versions suivantes, comme une tuile ([la feuille de route](../index.md#feuille-de-route)).
 
 Une tuile ouvre sa console avec ses paramètres par défaut : le domaine de l'ordinateur. Son
 info-bulle donne sa commande. Pour donner des paramètres à une console (`-Server`, `-Credential`,

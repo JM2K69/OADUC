@@ -27,6 +27,7 @@ nav = [
     "features/users-and-computers.md",
     "features/password-settings.md",
     "features/delegation.md",
+    "features/dns.md",
     { "Outils" = [
       "features/audit-log.md",
     ] },
@@ -105,6 +106,7 @@ nav = [
       "reference/commands/set-oaducobjectowner.md",
       "reference/commands/show-oaducauditlog.md",
       "reference/commands/show-oaducdelegation.md",
+      "reference/commands/show-oaducdnsmanager.md",
       "reference/commands/show-oaducpasswordsettings.md",
       "reference/commands/show-oaducusersandcomputers.md",
       "reference/commands/start-oaduc.md",
