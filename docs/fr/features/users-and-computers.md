@@ -19,6 +19,11 @@ depuis son émulateur PDC. Quand il ne peut pas être lu, la fenêtre dit pourqu
 réessaie. La barre d'état donne cet ordinateur, son domaine, le contrôleur de domaine lu et le
 compte avec lequel il a été lu, et la version d'OADUC.
 
+La même console sur un domaine Windows Server, lue depuis l'un de ses membres avec le ticket
+Kerberos d'un administrateur du domaine :
+
+![La console des utilisateurs et des ordinateurs sur un domaine Windows](../assets/screenshots/28-users-computers-windows.fr.png)
+
 ## L'arborescence et la liste
 
 - **L'arborescence** : le domaine, ses unités d'organisation et ses conteneurs (`CN=Users`,

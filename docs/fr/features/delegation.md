@@ -70,6 +70,12 @@ de la liste la filtre par compte, conteneur, rôle ou tâche.
 
 ![Qui détient quoi](../assets/screenshots/25-delegation-assignments.fr.png)
 
+Sur un domaine Windows Server : les ordinateurs de `CN=Computers` écrivent leur propre mot de passe
+LAPS (la tâche pour SELF, attribuée par OADUC), et les administrateurs de chaque tier gèrent les
+liens de stratégie de groupe de leur unité d'organisation.
+
+![Qui détient quoi sur un domaine Windows](../assets/screenshots/29-delegation-assignments-windows.fr.png)
+
 Un rôle partiel, c'est la **dérive** par rapport au rôle : il a été modifié depuis qu'il a été
 attribué (une tâche ajoutée), ou une entrée a été supprimée à la main. Ce sont les entrées qui sont
 lues, pas un historique : un conteneur qui délègue par l'assistant certaines tâches d'un rôle, et pas

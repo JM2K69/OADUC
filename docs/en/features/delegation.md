@@ -65,6 +65,12 @@ above the list filters it by account, container, role or task.
 
 ![Who holds what](../assets/screenshots/25-delegation-assignments.png)
 
+On a Windows Server domain: the computers of `CN=Computers` write their own LAPS password (the task
+for SELF, granted by OADUC), and the administrators of each tier manage the Group Policy links of
+their organizational unit.
+
+![Who holds what on a Windows domain](../assets/screenshots/29-delegation-assignments-windows.png)
+
 A partial role is the **drift** from the role: it was changed since it was granted (a task added), or
 an entry was removed by hand. The entries are read, not a history: a container that delegates by the
 wizard some tasks of a role, and not the others, shows the role partial too.

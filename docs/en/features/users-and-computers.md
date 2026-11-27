@@ -18,6 +18,11 @@ PDC emulator. When it cannot be read, the window says why, and **Refresh** tries
 bar gives this computer, its domain, the domain controller read and the account it was read with,
 and the version of OADUC.
 
+The same console on a Windows Server domain, read from one of its members with the Kerberos ticket
+of an administrator of the domain:
+
+![The console of the users and computers on a Windows domain](../assets/screenshots/28-users-computers-windows.png)
+
 ## The tree and the list
 
 - **The tree**: the domain, its organizational units and containers (`CN=Users`,
