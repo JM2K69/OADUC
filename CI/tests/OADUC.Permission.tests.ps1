@@ -487,6 +487,23 @@ InModuleScope -ModuleName OADUC {
             $Nothing.Count | Should -Be 0 -Because 'a forest without LAPS has nothing of LAPS to take back'
         }
 
+        It 'Sets for the tasks of LAPS the entries the cmdlets of Windows Server 2025 set, and their equivalents for legacy LAPS' {
+            # As Set-LapsADReadPasswordPermission, Set-LapsADResetPasswordPermission and
+            # Set-LapsADComputerSelfPermission set them on a Windows domain (the lab, 2026-11-27).
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            $Names = $Directory.GetSchemaGuids()
+            $Entries = {
+                param([string]$Task)
+                @(Get-OADUCDelegationAce -Directory $Directory -Task $Task -Sid "$DomainSid-1313" | ForEach-Object {
+                        '{0} 0x{1:X} {2}' -f $(if ($_.Sid -eq 'S-1-5-10') { 'SELF' } else { 'group' }), $_.Mask, (Get-OADUCSchemaGuidText -Names $Names -Guid $_.ObjectType -Kind Attribute, PropertySet)
+                    })
+            }
+            & $Entries 'ReadLapsPasswords' | Should -Be @('group 0x110 msLAPS-Password', 'group 0x110 msLAPS-EncryptedPassword', 'group 0x110 msLAPS-EncryptedPasswordHistory', 'group 0x110 ms-Mcs-AdmPwd', 'group 0x10 msLAPS-CurrentPasswordVersion')
+            & $Entries 'ExpireLapsPasswords' | Should -Be @('group 0x30 msLAPS-PasswordExpirationTime', 'group 0x30 ms-Mcs-AdmPwdExpirationTime')
+            & $Entries 'LapsComputerSelf' | Should -Be @('SELF 0x30 msLAPS-PasswordExpirationTime', 'SELF 0x30 ms-Mcs-AdmPwdExpirationTime', 'SELF 0x20 msLAPS-Password', 'SELF 0x20 ms-Mcs-AdmPwd', 'SELF 0x130 ms-LAPS-Encrypted-Password-Attributes') -Because 'a computer writes its encrypted passwords through their property set'
+            @(Get-OADUCDelegationAce -Directory $Directory -Task LapsComputerSelf -Sid '')[-1].ObjectType | Should -Be ([guid]'f3531ec6-6330-4f8e-8d39-7a671fbac605') -Because 'the property set has the same GUID in every forest'
+        }
+
         It 'Says why the control is not delegated' {
             $Directory = Import-OADUCDirectory -Path $SamplePath
             Grant-OADUCDelegation -Directory $Directory -Identity $LyonUsers -Task ReadUsers -ErrorVariable NoAccount -ErrorAction SilentlyContinue

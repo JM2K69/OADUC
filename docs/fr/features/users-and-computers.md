@@ -107,6 +107,12 @@ journal d'audit.
 
 ![La page LAPS d'un ordinateur](../assets/screenshots/17-users-computers-laps.fr.png)
 
+Sur un domaine Windows Server, le mot de passe qu'un client Windows LAPS a écrit, chiffré pour les
+Domain Admins, une fois lu puis masqué de nouveau : son compte et la date à laquelle il a été défini
+sont connus, le mot de passe n'est pas affiché.
+
+![La page LAPS d'un ordinateur d'un domaine Windows](../assets/screenshots/27-users-computers-laps-windows.fr.png)
+
 ## Sécurité { #securite }
 
 Dans l'affichage avancé (**Fonctionnalités avancées**), les propriétés d'un objet ont une page

@@ -100,6 +100,12 @@ the advanced view: only the LAPS page reads them, so that each read is in the au
 
 ![The LAPS page of a computer](../assets/screenshots/17-users-computers-laps.png)
 
+On a Windows Server domain, the password a Windows LAPS client wrote, encrypted for the Domain
+Admins, once read then hidden again: its account and when it was set are known, the password is
+not shown.
+
+![The LAPS page of a computer of a Windows domain](../assets/screenshots/27-users-computers-laps-windows.png)
+
 ## Security { #security }
 
 In the advanced view (**Advanced Features**), the properties of an object have a **Security** page,

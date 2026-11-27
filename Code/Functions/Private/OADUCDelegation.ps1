@@ -3,7 +3,8 @@
     Directory Users and Computers: common tasks given to users or groups, each one the entries it
     sets on the container (those of the wizard of Windows, delegwiz.inf), and the tasks of LAPS
     (those Set-LapsADReadPasswordPermission, Set-LapsADResetPasswordPermission and
-    Set-LapsADComputerSelfPermission give). The names of the classes, attributes and rights are
+    Set-LapsADComputerSelfPermission of Windows Server 2025 give, checked on a Windows domain, and
+    their equivalents for legacy LAPS). The names of the classes, attributes and rights are
     found in the schema of the forest; an entry for an attribute of LAPS the schema does not have is
     left out. Which tasks a container delegates, and to whom, is read back from its entries: a task
     whose entries are all there is granted, one with some of them is partial.
@@ -12,8 +13,15 @@
 # The tasks: their text, the entries they set ({ rights, objectType, appliesTo,
 # inheritedObjectType }; principal SELF for the computers themselves; optional: left out when the
 # schema has not its attribute), and whether they are of LAPS.
-$script:OADUCLapsSecretNames = @('msLAPS-Password', 'msLAPS-EncryptedPassword', 'msLAPS-EncryptedPasswordHistory', 'msLAPS-EncryptedDSRMPassword', 'msLAPS-EncryptedDSRMPasswordHistory', 'ms-Mcs-AdmPwd')
+# The passwords a reader of LAPS reads (read and control access), the attributes of their
+# expiration, the version of the current password (Windows Server 2025), the property set of the
+# encrypted passwords a computer writes (ms-LAPS-Encrypted-Password-Attributes, the encrypted
+# passwords and those of DSRM, and their history).
+$script:OADUCLapsReadNames = @('msLAPS-Password', 'msLAPS-EncryptedPassword', 'msLAPS-EncryptedPasswordHistory', 'ms-Mcs-AdmPwd')
 $script:OADUCLapsExpirationNames = @('msLAPS-PasswordExpirationTime', 'ms-Mcs-AdmPwdExpirationTime')
+$script:OADUCLapsVersionName = 'msLAPS-CurrentPasswordVersion'
+$script:OADUCLapsEncryptedSet = 'ms-LAPS-Encrypted-Password-Attributes'
+$script:OADUCLapsEncryptedSetGuid = 'f3531ec6-6330-4f8e-8d39-7a671fbac605'
 $script:OADUCDelegationTask = [ordered]@{
     ManageUsers = @{ Text = 'Create, delete, and manage user accounts'; Permissions = @(
             @{ rights = 'CreateChild', 'DeleteChild'; objectType = 'user'; appliesTo = 'ThisAndDescendants' }
@@ -49,12 +57,14 @@ $script:OADUCDelegationTask = [ordered]@{
     ReadInetOrgPersons = @{ Text = 'Read all inetOrgPerson information'; Permissions = @(
             @{ rights = 'ReadProperty'; appliesTo = 'Descendants'; inheritedObjectType = 'inetOrgPerson' }) }
     ReadLapsPasswords = @{ Text = 'Read the LAPS passwords of the computers'; Laps = $true; Permissions = @(
-            foreach ($name in $script:OADUCLapsSecretNames) { @{ rights = 'ReadProperty', 'ControlAccess'; objectType = $name; appliesTo = 'Descendants'; inheritedObjectType = 'computer'; optional = $true } }
-            foreach ($name in $script:OADUCLapsExpirationNames) { @{ rights = 'ReadProperty'; objectType = $name; appliesTo = 'Descendants'; inheritedObjectType = 'computer'; optional = $true } }) }
+            foreach ($name in $script:OADUCLapsReadNames) { @{ rights = 'ReadProperty', 'ControlAccess'; objectType = $name; appliesTo = 'Descendants'; inheritedObjectType = 'computer'; optional = $true } }
+            @{ rights = 'ReadProperty'; objectType = $script:OADUCLapsVersionName; appliesTo = 'Descendants'; inheritedObjectType = 'computer'; optional = $true }) }
     ExpireLapsPasswords = @{ Text = 'Expire the LAPS passwords of the computers'; Laps = $true; Permissions = @(
             foreach ($name in $script:OADUCLapsExpirationNames) { @{ rights = 'ReadProperty', 'WriteProperty'; objectType = $name; appliesTo = 'Descendants'; inheritedObjectType = 'computer'; optional = $true } }) }
     LapsComputerSelf = @{ Text = 'Let the computers write their own LAPS password (SELF)'; Laps = $true; Self = $true; Permissions = @(
-            foreach ($name in @($script:OADUCLapsSecretNames) + @($script:OADUCLapsExpirationNames)) { @{ principal = 'NT AUTHORITY\SELF'; rights = 'WriteProperty'; objectType = $name; appliesTo = 'Descendants'; inheritedObjectType = 'computer'; optional = $true } }) }
+            foreach ($name in $script:OADUCLapsExpirationNames) { @{ principal = 'NT AUTHORITY\SELF'; rights = 'ReadProperty', 'WriteProperty'; objectType = $name; appliesTo = 'Descendants'; inheritedObjectType = 'computer'; optional = $true } }
+            foreach ($name in 'msLAPS-Password', 'ms-Mcs-AdmPwd') { @{ principal = 'NT AUTHORITY\SELF'; rights = 'WriteProperty'; objectType = $name; appliesTo = 'Descendants'; inheritedObjectType = 'computer'; optional = $true } }
+            @{ principal = 'NT AUTHORITY\SELF'; rights = 'ReadProperty', 'WriteProperty', 'ControlAccess'; objectType = $script:OADUCLapsEncryptedSet; appliesTo = 'Descendants'; inheritedObjectType = 'computer'; optional = $true }) }
 }
 
 # The names of a directory in memory: those it knows, and those of the attributes of the LAPS its
@@ -68,12 +78,15 @@ function Get-OADUCMemorySchemaGuid {
     $entries = [System.Collections.Generic.List[object]]::new()
     foreach ($line in $script:OADUCSchemaGuidTable) { $entries.Add($line) }
     $laps = @($Directory.GetLapsSchema())
-    foreach ($name in @($script:OADUCLapsSecretNames) + @($script:OADUCLapsExpirationNames)) {
+    $names = @($script:OADUCLapsSecretAttribute) + @($script:OADUCLapsExpirationNames) + @($script:OADUCLapsVersionName) | Select-Object -Unique
+    foreach ($name in $names) {
         $kind = if ($name -like 'ms-Mcs-*') { 'Legacy' } else { 'Windows' }
         if ($laps -notcontains $kind) { continue }
         $guid = [guid]::new([System.Security.Cryptography.MD5]::HashData([System.Text.Encoding]::UTF8.GetBytes("oaduc memory attribute $name")))
         $entries.Add("$guid|Attribute|$name")
     }
+    # The property set of the encrypted passwords: its GUID is the same in every forest.
+    if ($laps -contains 'Windows') { $entries.Add("$($script:OADUCLapsEncryptedSetGuid)|PropertySet|$($script:OADUCLapsEncryptedSet)") }
     New-OADUCSchemaGuidName -Entry $entries.ToArray()
 }
 

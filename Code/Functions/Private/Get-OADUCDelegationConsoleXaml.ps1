@@ -17,7 +17,7 @@ function Get-OADUCDelegationConsoleXaml {
 <Window xmlns='https://github.com/avaloniaui'
         xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'
         Title='Delegation and Roles'
-        Width='1240' Height='760'
+        Width='1320' Height='760'
         MinWidth='860' MinHeight='520'
         WindowStartupLocation='CenterScreen'
         Background='{DynamicResource BackgroundBrush}'
@@ -230,10 +230,10 @@ $(Get-OADUCWindowResourceXaml)
                             </DataGrid.ContextMenu>
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header='Container' Binding='{Binding Container}' Width='1.8*'/>
-                                <DataGridTextColumn Header='Account' Binding='{Binding Account}' Width='1.3*'/>
-                                <DataGridTextColumn Header='Role or task' Binding='{Binding Granted}' Width='2.2*'/>
+                                <DataGridTextColumn Header='Account' Binding='{Binding Account}' Width='1.4*'/>
+                                <DataGridTextColumn Header='Role or task' Binding='{Binding Granted}' Width='2.6*'/>
                                 <DataGridTextColumn Header='Kind' Binding='{Binding Kind}' Width='0.6*'/>
-                                <DataGridTextColumn Header='State' Binding='{Binding State}' Width='1.6*'/>
+                                <DataGridTextColumn Header='State' Binding='{Binding State}' Width='1.4*'/>
                             </DataGrid.Columns>
                         </DataGrid>
                         <TextBlock Name='assignmentsEmptyTextBlock' IsVisible='False' IsHitTestVisible='False' TextWrapping='Wrap' Margin='24,48,24,24' VerticalAlignment='Top'
