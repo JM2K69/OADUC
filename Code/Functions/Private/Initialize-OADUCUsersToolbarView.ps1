@@ -1,8 +1,8 @@
 <#
     The header and the status bar of the console of the users and computers
     (Start-OADUCUsersWindow): the domain and the account in the subtitle, the banner of the
-    sample, Advanced Features, Refresh (F5) and the theme; the status bar (this computer, the
-    domain, the domain controller and the account, the version of OADUC).
+    sample, Advanced Features, Delegated OUs, Refresh (F5) and the theme; the status bar (this
+    computer, the domain, the domain controller and the account, the version of OADUC).
 #>
 
 function Initialize-OADUCUsersToolbarView {
@@ -47,6 +47,7 @@ function Initialize-OADUCUsersToolbarView {
                 if ($console.Advanced) { $again.ReadAdvancedContainers() }
                 $console.Directory = $again
                 $console.DirectoryError = $null
+                $console.Delegation = $null
                 Use-OADUCDomainConfiguration -Directory $again
             } catch {
                 $message = $_.Exception.GetBaseException().Message
@@ -56,6 +57,8 @@ function Initialize-OADUCUsersToolbarView {
                 return
             }
         }
+        # A directory read from a file: what its containers delegate read again too.
+        $console.Delegation = $null
         Update-ConsoleHeader
         Update-ConsoleTree -Select $selected
     }
@@ -75,6 +78,8 @@ function Initialize-OADUCUsersToolbarView {
         if ($On -and $console.Directory) {
             try {
                 $console.Directory.ReadAdvancedContainers()
+                # The containers of the advanced view: what they delegate read with the others.
+                $console.Delegation = $null
             } catch {
                 Write-OADUCLogEntry -Level Error -Source 'Users and Computers' -Message 'The containers of the advanced view cannot be read.' -ErrorRecord $_
                 $objectStatusTextBlock.Text = Get-OADUCText 'The containers of the advanced view cannot be read: {0}' $_.Exception.GetBaseException().Message
@@ -83,4 +88,13 @@ function Initialize-OADUCUsersToolbarView {
         Update-ConsoleTree -Select $selected
     }
     $advancedToggleButton.add_IsCheckedChanged({ Set-ConsoleAdvanced -On ([bool]$advancedToggleButton.IsChecked) })
+
+    # Delegated OUs: only the containers that delegate in the tree, and the path to them.
+    function Set-ConsoleDelegatedOnly {
+        param([bool]$On)
+        if ($On -eq $console.DelegatedOnly) { return }
+        $console.DelegatedOnly = $On
+        Update-ConsoleTree -Select $(if ($console.Container) { $console.Container.DistinguishedName })
+    }
+    $delegatedToggleButton.add_IsCheckedChanged({ Set-ConsoleDelegatedOnly -On ([bool]$delegatedToggleButton.IsChecked) })
 }

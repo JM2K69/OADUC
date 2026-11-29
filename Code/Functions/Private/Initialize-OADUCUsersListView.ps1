@@ -68,7 +68,7 @@ function Initialize-OADUCUsersListView {
         }
         if ($console.Container -ne $container) { return }
         Read-ConsoleManagedState -Item $objects
-        $rows = [object[]]@(New-OADUCObjectRow -Container @($container.Children) -Object $objects -Advanced:$console.Advanced -HideUnmanaged:(Test-ConsoleHideUnmanaged))
+        $rows = [object[]]@(New-OADUCObjectRow -Container @($container.Children) -Object $objects -Advanced:$console.Advanced -HideUnmanaged:(Test-ConsoleHideUnmanaged) -Delegation $console.Delegation)
         $objectGrid.ItemsSource = $rows
         $objectGrid.IsVisible = $rows.Count -gt 0
         # The widths of the columns given again: those of star width keep the room the column of

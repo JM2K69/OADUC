@@ -631,6 +631,87 @@ InModuleScope -ModuleName OADUC {
         }
     }
 
+    Describe 'Where the delegations are' {
+        BeforeAll {
+            $Lyon = "OU=Lyon,OU=Sites,$Domain"
+            $LyonUsers = "OU=Users,$Lyon"
+            $ParisWorkstations = "OU=Workstations,OU=Paris,OU=Sites,$Domain"
+            $Helpdesk = "$DomainSid-1313"
+        }
+
+        It 'Marks the containers that delegate: the tasks and roles granted or partial, to whom in words' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            # Its roles, not those of the directory of another test.
+            Use-OADUCDomainConfiguration -Directory $Directory
+            $Markers = Get-OADUCDelegationMarker -Directory $Directory
+            @($Markers.Keys | Sort-Object) | Should -Be @($ParisUsers, $ParisWorkstations) -Because 'the sample delegates on the users and the workstations of Paris'
+            $Markers[$ParisUsers].State | Should -Be 'Granted'
+            $Markers[$ParisUsers].Text | Should -Be (@('Delegated to:', 'CORP\GG-Paris-Helpdesk: Reset user passwords and force password change at next logon; Unlock user accounts') -join [System.Environment]::NewLine)
+            $Markers[$ParisWorkstations].State | Should -Be 'Partial'
+            $Markers[$ParisWorkstations].Text | Should -BeLike '*Create, delete, and manage computer accounts (partial: 1 missing)'
+            # A role: said as the role where its tasks are all granted.
+            New-OADUCDelegationRole -Directory $Directory -Name 'Helpdesk' -Task ResetUserPasswords, UnlockUsers
+            Grant-OADUCDelegation -Directory $Directory -Identity $LyonUsers -Principal 'GG-Paris-Helpdesk' -Role 'Helpdesk'
+            $Markers = Get-OADUCDelegationMarker -Directory $Directory
+            @($Markers.Keys | Sort-Object) | Should -Be @($LyonUsers, $ParisUsers, $ParisWorkstations)
+            @($Markers[$LyonUsers].Entries.Kind) | Should -Be @('Role')
+            $Markers[$ParisUsers].Text | Should -BeLike '*CORP\GG-Paris-Helpdesk: Helpdesk (role)'
+            $Markers[$LyonUsers].Text | Should -BeLike '*CORP\GG-Paris-Helpdesk: Helpdesk (role)'
+            @((Get-OADUCDelegationMarker -Directory $Directory -Container @($Directory.FindContainer($ParisUsers))).Keys) | Should -Be @($ParisUsers) -Because 'only the containers given'
+        }
+
+        It 'Marks the other permissions of an account of the domain, not those of a group of the domain nor of a well-known account' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            # Its roles, not those of the directory of another test.
+            Use-OADUCDomainConfiguration -Directory $Directory
+            $Unit = $Directory.FindContainer($Lyon)
+            $Description = @{ rights = 'ReadProperty', 'WriteProperty'; objectType = 'description'; appliesTo = 'Descendants'; inheritedObjectType = 'user' }
+            foreach ($sid in "$DomainSid-512", 'S-1-5-11', 'S-1-5-32-548') {
+                $Directory.AddPermission($Unit, @(ConvertTo-OADUCAce -Directory $Directory -Permission ($Description + @{ principal = $sid })))
+            }
+            (Get-OADUCDelegationMarker -Directory $Directory).ContainsKey($Lyon) | Should -BeFalse -Because 'Domain Admins, Authenticated Users and Account Operators are given containers by default'
+            $Directory.AddPermission($Unit, @(ConvertTo-OADUCAce -Directory $Directory -Permission ($Description + @{ principal = $Helpdesk })))
+            $Marker = (Get-OADUCDelegationMarker -Directory $Directory)[$Lyon]
+            $Marker.State | Should -Be 'Granted'
+            @($Marker.Entries | ForEach-Object { "$($_.Kind) $($_.Principal) $($_.Text)" }) | Should -Be @('Other CORP\GG-Paris-Helpdesk Other permissions')
+            $Marker.Text | Should -BeLike '*CORP\GG-Paris-Helpdesk: Other permissions'
+            (ConvertTo-OADUCAccessRow -Directory $Directory -Entry $Marker.Entries[0]).Kind | Should -Be 'Permissions'
+            # Taken back: its own entries out of the container.
+            $null = $Directory.RemovePermission($Unit, @(Get-OADUCDelegationEntryAce -Directory $Directory -Entry $Marker.Entries[0]))
+            (Get-OADUCDelegationMarker -Directory $Directory).ContainsKey($Lyon) | Should -BeFalse
+            Test-OADUCDelegatedAccountSid -Sid "$DomainSid-1000" | Should -BeTrue
+            Test-OADUCDelegatedAccountSid -Sid "$DomainSid-999" | Should -BeFalse
+            Test-OADUCDelegatedAccountSid -Sid 'S-1-5-10' | Should -BeFalse
+        }
+
+        It 'Shows a shield on the containers that delegate in the tree and the list, and only them and the path to them with -DelegatedOnly' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            # Its roles, not those of the directory of another test.
+            Use-OADUCDomainConfiguration -Directory $Directory
+            $Markers = Get-OADUCDelegationMarker -Directory $Directory
+            $Path = Get-OADUCDelegationPath -Marker $Markers -DomainDistinguishedName $Domain
+            @($Path | Sort-Object) | Should -Be @($Domain, "OU=Paris,OU=Sites,$Domain", "OU=Sites,$Domain", $ParisUsers, $ParisWorkstations)
+            (Get-OADUCDelegationPath -Marker $null -DomainDistinguishedName $Domain).Count | Should -Be 0
+            $Show = { param($Node) $Node.Header; foreach ($child in $Node.Children) { & $Show $child } }
+            $Tree = New-OADUCDirectoryTree -Directory $Directory -Delegation $Markers -DelegatedOnly
+            @(& $Show $Tree) | Should -Be @('corp.contoso.com', 'Sites', 'Paris', 'Users', 'Workstations')
+            $Users = Find-OADUCTreeNode -Root $Tree -DistinguishedName $ParisUsers
+            $Users.HasDelegation | Should -BeTrue
+            $Users.DelegationBrush | Should -Be '#107C10'
+            $Users.ToolTip | Should -BeLike "$ParisUsers*Delegated to:*GG-Paris-Helpdesk*"
+            (Find-OADUCTreeNode -Root $Tree -DistinguishedName $ParisWorkstations).DelegationBrush | Should -Be '#CA5010'
+            (Find-OADUCTreeNode -Root $Tree -DistinguishedName "OU=Paris,OU=Sites,$Domain").HasDelegation | Should -BeFalse -Because 'on the path only'
+            $All = New-OADUCDirectoryTree -Directory $Directory -Delegation $Markers
+            @(& $Show $All).Count | Should -BeGreaterThan 5 -Because 'every container without -DelegatedOnly'
+            (Find-OADUCTreeNode -Root $All -DistinguishedName $ParisUsers).HasDelegation | Should -BeTrue
+            (Find-OADUCTreeNode -Root (New-OADUCDirectoryTree -Directory $Directory) -DistinguishedName $ParisUsers).HasDelegation | Should -BeFalse -Because 'no markers given'
+            $Rows = @(New-OADUCObjectRow -Container @($Directory.FindContainer("OU=Paris,OU=Sites,$Domain").Children) -Delegation $Markers)
+            @($Rows | Where-Object HasDelegation | ForEach-Object Name) | Should -Be @('Users', 'Workstations')
+            @($Rows | Where-Object Name -EQ 'Users')[0].ToolTip | Should -BeLike 'Delegated to:*'
+            @($Rows | Where-Object { -not $_.HasDelegation })[0].ToolTip | Should -BeNullOrEmpty
+        }
+    }
+
     Describe 'What the account manages' {
         BeforeAll {
             $Helpdesk = "$DomainSid-1313"

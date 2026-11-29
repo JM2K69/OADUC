@@ -1311,7 +1311,10 @@ InModuleScope -ModuleName OADUC {
                 @($State.Ui.delegationPrincipalList.ItemsSource) | Should -Be @('CORP\GG-Paris-Helpdesk')
                 Invoke-Click $State.Ui.delegationOkButton
                 $State.Done | Should -BeTrue
+                # The shields read again: the container listed again, then the list says it.
+                Wait-ObjectList $Ui
                 $Ui.objectStatusTextBlock.Text | Should -Be 'The control of Users is delegated.'
+                @($Ui.objectGrid.ItemsSource | Where-Object Name -EQ 'Users')[0].HasDelegation | Should -BeTrue
                 @(Get-OADUCDelegation -Directory $Directory -Identity "OU=Users,OU=Lyon,OU=Sites,$Domain").Task | Should -Be @('ResetUserPasswords', 'UnlockUsers')
 
                 # Not for an object, nor the builtin domain.
@@ -1456,6 +1459,107 @@ InModuleScope -ModuleName OADUC {
                 $State.Roles['Helpdesk'].ContextMenu | Should -BeNullOrEmpty
                 $State.Ui.delegationRoleTextBlock.Text | Should -Be 'The roles of the domain, its administrators define them.'
             }
+        }
+
+        It 'Marks the containers that delegate with a shield, keeps only them with Delegated OUs, and shows what they delegate on their page Delegation' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            $Domain = 'DC=corp,DC=contoso,DC=com'
+            $Workstations = "OU=Workstations,OU=Paris,OU=Sites,$Domain"
+            Start-OADUCUsersWindow -Directory $Directory -OnShown {
+                param($Ui)
+                $Header = { param($Node) $Node.Header; foreach ($child in $Node.Children) { & $Header $child } }
+                $Node = Find-OADUCTreeNode -Root $Ui.Console.Tree -DistinguishedName $Paris
+                $Node.HasDelegation | Should -BeTrue
+                $Node.DelegationBrush | Should -Be '#107C10'
+                $Node.ToolTip | Should -Be ($Paris + [System.Environment]::NewLine + [System.Environment]::NewLine + 'Delegated to:' + [System.Environment]::NewLine +
+                    'CORP\GG-Paris-Helpdesk: Reset user passwords and force password change at next logon; Unlock user accounts')
+                (Find-OADUCTreeNode -Root $Ui.Console.Tree -DistinguishedName $Workstations).DelegationBrush | Should -Be '#CA5010' -Because 'partial'
+                (Find-OADUCTreeNode -Root $Ui.Console.Tree -DistinguishedName "OU=Sites,$Domain").HasDelegation | Should -BeFalse
+                & $Ui.OpenContainer "OU=Paris,OU=Sites,$Domain"
+                Wait-ObjectList $Ui
+                @($Ui.objectGrid.ItemsSource | Where-Object HasDelegation | ForEach-Object Name) | Should -Be @('Users', 'Workstations')
+                @($Ui.objectGrid.ItemsSource | Where-Object Name -EQ 'Workstations')[0].ToolTip | Should -BeLike 'Delegated to:*(partial: 1 missing)'
+
+                # Delegated OUs: the containers that delegate and the path to them, the selection kept.
+                $All = @(& $Header $Ui.Console.Tree).Count
+                $Ui.delegatedToggleButton.IsChecked = $true
+                @(& $Header $Ui.Console.Tree) | Should -Be @('corp.contoso.com', 'Sites', 'Paris', 'Users', 'Workstations')
+                $Ui.Console.Container.DistinguishedName | Should -Be "OU=Paris,OU=Sites,$Domain"
+                $Ui.delegatedToggleButton.IsChecked = $false
+                @(& $Header $Ui.Console.Tree).Count | Should -Be $All
+
+                # The page Delegation of the workstations: the partial task granted again, then taken back.
+                Wait-ObjectList $Ui
+                & $Ui.ShowProperties @($Ui.objectGrid.ItemsSource | Where-Object Name -EQ 'Workstations')[0] 'Delegation'
+                $Properties = @($Ui.Console.PropertyWindows)[-1]
+                $Tabs = Get-OADUCAvaloniaControl $Properties 'propertyTabs'
+                @($Tabs.Items.Header) | Should -Be @('General', 'Managed By', 'Object', 'Delegation', 'Attributes')
+                $State = $Properties.Tag
+                $Page = $State.Delegation
+                $Page.Loaded | Should -BeTrue -Because 'the page shown first'
+                @($Page.Grid.Columns.Header) | Should -Be @('Account', 'Granted', 'Kind', 'State')
+                $Row = @($Page.Grid.ItemsSource)[0]
+                "$($Row.Account) | $($Row.Granted) | $($Row.Kind) | $($Row.State)" | Should -Be 'CORP\GG-Paris-Helpdesk | Create, delete, and manage computer accounts | Task | Partial: 1 entry missing'
+                $Page.Grid.SelectedItem = $Row
+                Update-OADUCPropertiesDelegationMenu -State $State | Should -BeTrue
+                @($Page.RepairMenuItem, $Page.RevokeMenuItem, $Page.DelegateMenuItem | ForEach-Object IsVisible) | Should -Be @($true, $true, $true)
+                Invoke-Click $Page.RepairMenuItem
+                @($Page.Grid.ItemsSource)[0].State | Should -Be 'Granted'
+                (Find-OADUCTreeNode -Root $Ui.Console.Tree -DistinguishedName $Workstations).DelegationBrush | Should -Be '#107C10' -Because 'the console reads its shields again'
+                $Page.Grid.SelectedItem = @($Page.Grid.ItemsSource)[0]
+                $null = Update-OADUCPropertiesDelegationMenu -State $State
+                $Page.RepairMenuItem.IsVisible | Should -BeFalse -Because 'nothing is missing'
+                Invoke-Click $Page.RevokeMenuItem
+                $Page.ActionWindow.Tag.Ui.actionMessageTextBlock.Text | Should -Be 'Take back Create, delete, and manage computer accounts from CORP\GG-Paris-Helpdesk on corp.contoso.com/Sites/Paris/Workstations? Its entries are removed from the container.'
+                Invoke-Click $Page.ActionWindow.Tag.Ui.actionOkButton
+                @($Page.Grid.ItemsSource).Count | Should -Be 0
+                $Page.None.IsVisible | Should -BeTrue
+                $Page.None.Text | Should -Be 'This container delegates nothing.'
+                (Find-OADUCTreeNode -Root $Ui.Console.Tree -DistinguishedName $Workstations).HasDelegation | Should -BeFalse
+                @(Get-OADUCDelegation -Directory $Directory -Identity $Workstations) | Should -BeNullOrEmpty
+
+                # Delegate Control... from the page: the window of the delegation, owned by the properties.
+                $null = Update-OADUCPropertiesDelegationMenu -State $State
+                $Page.DelegateMenuItem.IsVisible | Should -BeTrue
+                Invoke-Click $Page.DelegateMenuItem
+                $Page.DelegationWindow.Owner | Should -Be $Properties
+                $Page.DelegationWindow.Title | Should -Be 'Delegation of Control: Workstations'
+
+                # A user has no page Delegation.
+                & $Ui.OpenContainer $Paris
+                Wait-ObjectList $Ui
+                & $Ui.ShowProperties @($Ui.objectGrid.ItemsSource | Where-Object Name -EQ 'Alice Martin')[0]
+                @((Get-OADUCAvaloniaControl @($Ui.Console.PropertyWindows)[-1] 'propertyTabs').Items.Header) | Should -Not -Contain 'Delegation'
+            }
+            # Read only: what it delegates shown, nothing changed.
+            $Directory.IsReadOnly = $true
+            Start-OADUCUsersWindow -Directory $Directory -OnShown {
+                param($Ui)
+                & $Ui.OpenContainer "OU=Paris,OU=Sites,$Domain"
+                Wait-ObjectList $Ui
+                & $Ui.ShowProperties @($Ui.objectGrid.ItemsSource | Where-Object Name -EQ 'Users')[0] 'Delegation'
+                $State = @($Ui.Console.PropertyWindows)[-1].Tag
+                @($State.Delegation.Grid.ItemsSource).Count | Should -Be 2 -Because 'a row for each task'
+                $State.Delegation.Grid.SelectedItem = @($State.Delegation.Grid.ItemsSource)[0]
+                Update-OADUCPropertiesDelegationMenu -State $State | Should -BeFalse
+            }
+        }
+
+        It 'Speaks French in the shields, Delegated OUs and the page Delegation' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            try {
+                Start-OADUCUsersWindow -Directory $Directory -Language 'fr-FR' -OnShown {
+                    param($Ui)
+                    (Find-OADUCTreeNode -Root $Ui.Console.Tree -DistinguishedName $Paris).ToolTip | Should -BeLike "*D`u{E9}l`u{E9}gu`u{E9} `u{E0} :*CORP\GG-Paris-Helpdesk : *"
+                    @($Ui.delegatedToggleButton.Content.Children)[1].Text | Should -Be "OU d`u{E9}l`u{E9}gu`u{E9}es"
+                    & $Ui.OpenContainer 'OU=Paris,OU=Sites,DC=corp,DC=contoso,DC=com'
+                    Wait-ObjectList $Ui
+                    & $Ui.ShowProperties @($Ui.objectGrid.ItemsSource | Where-Object Name -EQ 'Workstations')[0] 'Delegation'
+                    $Properties = @($Ui.Console.PropertyWindows)[-1]
+                    @((Get-OADUCAvaloniaControl $Properties 'propertyTabs').Items.Header) | Should -Contain "D`u{E9}l`u{E9}gation"
+                    @($Properties.Tag.Delegation.Grid.ItemsSource)[0].Kind | Should -Be "T`u{E2}che"
+                }
+            } finally { $null = Set-OADUCLanguage -Language 'en-US' }
         }
 
         It 'Shows the permissions of an object on its Security page in the advanced view, and changes them from the menu of its list' {

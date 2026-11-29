@@ -1,11 +1,34 @@
 <#
     The tree of the console of the users and computers (Start-OADUCUsersWindow): the domain and its
-    containers (New-OADUCDirectoryTree), built again after Refresh and Advanced Features with the
-    containers open and the one selected kept. The selected container is listed
-    (Show-ContainerObject, the list view).
+    containers (New-OADUCDirectoryTree), built again after Refresh, Advanced Features and Delegated
+    OUs with the containers open and the one selected kept. The containers that delegate have a
+    shield (Get-OADUCDelegationMarker, read once for the directory shown and again after a
+    delegation changes). The selected container is listed (Show-ContainerObject, the list view).
 #>
 
 function Initialize-OADUCUsersTreeView {
+    # What the containers delegate: read once for the directory shown, kept in $console.Delegation
+    # until a delegation changes; no shield when it cannot be read.
+    function Get-ConsoleDelegation {
+        if ($null -eq $console.Delegation -and $console.Directory) {
+            try {
+                $console.Delegation = Get-OADUCDelegationMarker -Directory $console.Directory
+            } catch {
+                Write-OADUCLogEntry -Level Warning -Source 'Users and Computers' -Message 'What the containers delegate cannot be read: no shield is shown.' -ErrorRecord $_
+                $console.Delegation = @{}
+            }
+        }
+        $console.Delegation
+    }
+
+    # A delegation changed: what the containers delegate read again, the tree built again (the
+    # container selected kept).
+    function Update-ConsoleDelegation {
+        $console.Delegation = $null
+        $console.StatusAfterRead = $objectStatusTextBlock.Text
+        Update-ConsoleTree -Select $(if ($console.Container) { $console.Container.DistinguishedName })
+    }
+
     # The DNs of the containers open in the tree.
     function Get-OpenContainer {
         $open = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
@@ -38,7 +61,7 @@ function Initialize-OADUCUsersTreeView {
         # What the account manages: the containers greyed, or hidden, read once.
         try { $console.Directory.ReadManagedState(@($console.Directory.GetContainers())) }
         catch { Write-OADUCLogEntry -Level Warning -Source 'Users and Computers' -Message 'What the account manages cannot be read: nothing is greyed.' -ErrorRecord $_ }
-        $root = New-OADUCDirectoryTree -Directory $console.Directory -Advanced:$console.Advanced -HideUnmanaged:(Test-ConsoleHideUnmanaged)
+        $root = New-OADUCDirectoryTree -Directory $console.Directory -Advanced:$console.Advanced -HideUnmanaged:(Test-ConsoleHideUnmanaged) -Delegation (Get-ConsoleDelegation) -DelegatedOnly:$console.DelegatedOnly
         $stack = [System.Collections.Generic.Stack[AvaloniaTreeNode]]::new()
         $stack.Push($root)
         while ($stack.Count) {

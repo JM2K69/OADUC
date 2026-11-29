@@ -329,6 +329,9 @@ function New-OADUCPropertyPage {
         }
     }
     & $object
+    # What an organizational unit, a container or the domain delegates and to whom: read by the
+    # window when the page is shown (OADUCPropertiesDelegation.ps1); not the builtin domain.
+    if ($classes -contains 'organizationalUnit' -or $classes -contains 'container' -or $classes -contains 'domainDNS') { & $page 'Delegation' }
     # Who may do what on it: read by the window when the page is shown (OADUCPropertiesSecurity.ps1).
     if ($Advanced) { & $page 'Security' }
     # Every attribute that has a value, as the Attribute Editor shows it; not the lists of the

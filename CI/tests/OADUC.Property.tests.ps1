@@ -173,8 +173,12 @@ InModuleScope -ModuleName OADUC {
             @($Contact.Name) | Should -Be @('General', 'Address', 'Telephones', 'Organization', 'Member Of', 'Object', 'Attributes')
             (Get-TestField $Contact 'General' 'First name').Value | Should -Be 'Paul'
             $Unit = @(New-OADUCPropertyPage -Attributes (New-TestAttribute @{ objectClass = @('top', 'organizationalUnit'); description = 'Paris'; l = 'Paris' }) -DomainName 'corp.contoso.com')
-            @($Unit.Name) | Should -Be @('General', 'Managed By', 'Object', 'Attributes')
+            @($Unit.Name) | Should -Be @('General', 'Managed By', 'Object', 'Delegation', 'Attributes')
             (Get-TestField $Unit 'General' 'City').Value | Should -Be 'Paris'
+            # What a container or the domain delegates, not the builtin domain.
+            @((New-OADUCPropertyPage -Attributes (New-TestAttribute @{ objectClass = @('top', 'container') }) -DomainName 'corp.contoso.com').Name) | Should -Be @('General', 'Object', 'Delegation', 'Attributes')
+            @((New-OADUCPropertyPage -Attributes (New-TestAttribute @{ objectClass = @('top', 'domain', 'domainDNS') }) -DomainName 'corp.contoso.com' -Advanced).Name) | Should -Be @('General', 'Object', 'Delegation', 'Security', 'Attributes')
+            @((New-OADUCPropertyPage -Attributes (New-TestAttribute @{ objectClass = @('top', 'builtinDomain') }) -DomainName 'corp.contoso.com').Name) | Should -Be @('General', 'Object', 'Attributes')
             $Other = @(New-OADUCPropertyPage -Attributes (New-TestAttribute @{ objectClass = @('top', 'printQueue'); description = 'Floor 2' }) -DomainName 'corp.contoso.com')
             @($Other.Name) | Should -Be @('General', 'Object', 'Attributes')
             (Get-TestField $Other 'Object' 'Object class').Value | Should -Be 'printQueue'

@@ -15,7 +15,9 @@
     a refusal said under the pages. With the directory, the LAPS page of a computer reads its
     password when it is asked for, and Expire now when it can be changed (OADUCPropertiesLaps.ps1).
     In the advanced view, the Security page reads the permissions of the object when it is first
-    shown, and changes them from the menu of its list (OADUCPropertiesSecurity.ps1).
+    shown, and changes them from the menu of its list (OADUCPropertiesSecurity.ps1). The Delegation
+    page of an organizational unit, a container or the domain says what it delegates and to whom,
+    read when it is first shown, changed from the menu of its list (OADUCPropertiesDelegation.ps1).
     The option Protect object from accidental deletion of the page Object is changed when it is
     checked or cleared, as dsa.msc does once applied; a refusal clears it back and is said.
 #>
@@ -73,7 +75,10 @@ function New-OADUCPropertiesWindow {
         [string]$IconData,
         [string]$IconBrush,
         [OADUCDirectory]$Directory,
-        [string]$SelectPage
+        [string]$SelectPage,
+        # Run once a delegation of the container is changed from its Delegation page (the console
+        # reads its shields again)
+        [scriptblock]$OnDelegationChanged
     )
 
     $xaml = Get-OADUCPropertiesWindowXaml
@@ -105,6 +110,7 @@ function New-OADUCPropertiesWindow {
     $state = @{
         Window = $properties; Ui = $ui; Directory = $Directory; DistinguishedName = $Sheet.DistinguishedName; Name = $Sheet.Name; Lists = @{}; SelectWindow = $null; ActionWindow = $null; Laps = $null; Protection = $null; ProtectionReverting = $false; Security = $null
         Editable = $editable; Sheet = $Sheet; Effective = $effective; Edits = [System.Collections.Generic.List[hashtable]]::new(); AttributePanel = $null; EditorWindow = $null
+        Delegation = $null; OnDelegationChanged = $OnDelegationChanged
     }
     $properties.Tag = $state
     $selected = 0
@@ -238,6 +244,7 @@ function New-OADUCPropertiesWindow {
             Add-OADUCPropertiesLapsPanel -State $state -Panel $panel -Grid $grid -Kind $lapsValues['Type'] -Expiration $lapsValues['Current LAPS password expiration'] -Editable $editable
         }
         if ($page.Name -eq 'Security' -and $Directory) { Add-OADUCPropertiesSecurityPanel -State $state -Panel $panel -Editable $editable }
+        if ($page.Name -eq 'Delegation' -and $Directory) { Add-OADUCPropertiesDelegationPanel -State $state -Panel $panel -Editable $editable }
         if ($SelectPage -and $page.Name -eq $SelectPage) { $selected = $ui.propertyTabs.Items.Count }
         $scroll = [Avalonia.Controls.ScrollViewer]::new()
         $scroll.Content = $panel
@@ -263,10 +270,11 @@ function New-OADUCPropertiesWindow {
     foreach ($button in $ui.propertiesOkButton, $ui.propertiesApplyButton) { $button.Tag = $state }
     $ui.propertiesApplyButton.Add_Click({ param($control) $null = Invoke-OADUCPropertiesApply -State $control.Tag })
     $ui.propertiesOkButton.Add_Click({ param($control) if (Invoke-OADUCPropertiesApply -State $control.Tag) { $control.Tag.Window.Close() } })
-    # The permissions read when their page is first shown.
+    # The permissions, and what a container delegates, read when their page is first shown.
     $ui.propertyTabs.Tag = $state
-    $ui.propertyTabs.add_SelectionChanged({ param($tabs) Update-OADUCPropertiesSecurityShown -State $tabs.Tag })
+    $ui.propertyTabs.add_SelectionChanged({ param($tabs) Update-OADUCPropertiesSecurityShown -State $tabs.Tag; Update-OADUCPropertiesDelegationShown -State $tabs.Tag })
     Update-OADUCPropertiesSecurityShown -State $state
+    Update-OADUCPropertiesDelegationShown -State $state
     $properties
 }
 

@@ -257,8 +257,7 @@ function Start-OADUCDelegationConsole {
     # The entries of a row of who holds what: those of its role or of its task, for its account.
     function Get-RbacEntryAce {
         param([object]$Entry)
-        if ($Entry.Kind -eq 'Role') { Get-OADUCDelegationRoleAce -Directory $rbac.Directory -Role (Get-OADUCDelegationRoleByName -Name $Entry.Name) -Sid $Entry.Sid }
-        else { Get-OADUCDelegationAce -Directory $rbac.Directory -Task $Entry.Name -Sid $Entry.Sid }
+        Get-OADUCDelegationEntryAce -Directory $rbac.Directory -Entry $Entry
     }
 
     # Grant the missing entries again: those of the role or task the container has not (the others are left).

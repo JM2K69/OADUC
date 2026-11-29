@@ -36,6 +36,9 @@ Kerberos d'un administrateur du domaine :
   domaine d'un coup : un domaine de nombreux objets s'ouvre aussi vite qu'un petit.
 - **Fonctionnalités avancées** affiche les conteneurs et les objets réservés à l'affichage avancé
   (`CN=System` et ce qu'il contient, `LostAndFound`...), et la page **Sécurité** des propriétés.
+- Un **bouclier** sur l'icône d'un conteneur indique qu'il délègue ([plus bas](#ou-sont-les-delegations)) ;
+  **OU déléguées** ne garde dans l'arborescence que les conteneurs qui délèguent et le chemin qui y
+  mène.
 - **Actualiser** (F5) relit le domaine, en gardant le conteneur sélectionné et l'affichage avancé.
 
 ## Rechercher { #rechercher }
@@ -294,6 +297,40 @@ un administrateur du domaine crée, modifie et supprime les rôles par un clic d
 la console [Délégation et rôles](delegation.md) indique qui détient quel rôle et où.
 
 ![Délégation de contrôle](../assets/screenshots/21-users-computers-delegation.fr.png)
+
+### Où sont les délégations { #ou-sont-les-delegations }
+
+Une délégation ne se voit pas dans Utilisateurs et ordinateurs Active Directory : ce sont des
+entrées dans les autorisations d'un conteneur. La console la montre :
+
+- **Un bouclier** sur l'icône d'une unité d'organisation, d'un conteneur ou du domaine qui délègue,
+  dans l'arborescence et dans la liste : **vert** quand ce qu'il donne est complet, **orange** quand
+  c'est partiel : des entrées d'un rôle ou d'une tâche manquent (le rôle a été modifié après avoir
+  été donné, ou une entrée a été retirée à la main). Son info-bulle dit à qui et quoi : *Délégué à :
+  CORP\GG-Paris-Helpdesk : Helpdesk (rôle) ; Déverrouiller les comptes d'utilisateurs (partiel :
+  1 manquante(s))*.
+- Ce qu'un conteneur délègue est lu dans ses propres entrées (pas celles qu'il hérite) : les
+  [rôles du domaine](delegation.md), les tâches de l'Assistant Délégation de contrôle, et les
+  **autres autorisations** posées à la main pour un compte (un utilisateur ou un groupe créé dans un
+  domaine, dont le RID vaut 1000 ou plus), qu'aucun rôle ni aucune tâche ne nomme. Les entrées que
+  chaque conteneur a par défaut (Admins du domaine, Opérateurs de compte, Utilisateurs authentifiés,
+  SYSTEM...) ne sont pas des délégations.
+- **OU déléguées**, dans l'en-tête, ne garde dans l'arborescence que les conteneurs qui délèguent
+  et les conteneurs sur le chemin qui y mène.
+- La page **Délégation** des propriétés d'une unité d'organisation, d'un conteneur ou du domaine
+  liste ce qu'il délègue : le compte, le rôle, la tâche ou les autres autorisations, accordé ou
+  partiel (et combien d'entrées manquent). Un clic droit sur la liste : **Attribuer de nouveau les
+  entrées manquantes** (un rôle ou une tâche partiel), **Retirer...** après confirmation (ses
+  entrées hors du conteneur), **Délégation de contrôle...** ; chaque modification est soumise aux
+  add-ons, puis écrite dans le [journal d'audit](audit-log.md), et les boucliers sont relus.
+
+Les conteneurs sont lus une fois à l'ouverture de la console, en une passe (leurs descripteurs de
+sécurité, une recherche par conteneur parent), puis de nouveau après **Actualiser**, une
+délégation, ou un conteneur qui délègue renommé, déplacé ou supprimé.
+
+![OU déléguées : les boucliers des conteneurs qui délèguent](../assets/screenshots/41-users-computers-delegated.fr.png)
+
+![La page Délégation d'une unité d'organisation](../assets/screenshots/42-users-computers-delegation-page.fr.png)
 
 ### Déplacer, supprimer, renommer { #deplacer-supprimer-renommer }
 

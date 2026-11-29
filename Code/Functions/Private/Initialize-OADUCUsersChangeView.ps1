@@ -72,13 +72,14 @@ function Initialize-OADUCUsersChangeView {
     }
 
     # Delegate Control...: the window of the delegation of the control of $Container, beside the
-    # console; once done, the list says it.
+    # console; once done, the list says it and the shields are read again.
     function Show-ConsoleDelegation {
         param([Parameter(Mandatory)] [OADUCContainer]$Container)
         $objectStatusTextBlock.Text = ''
         $delegation = New-OADUCDelegationWindow -Directory $console.Directory -Container $Container -Context $Container -OnDone {
             param($Context)
             $objectStatusTextBlock.Text = Get-OADUCText 'The control of {0} is delegated.' $Context.Name
+            Update-ConsoleDelegation
         }
         $console.DelegationWindow = $delegation
         $delegation.add_Closed({ param($closed) if ([object]::ReferenceEquals($console.DelegationWindow, $closed)) { $console.DelegationWindow = $null } })
@@ -140,6 +141,10 @@ function Initialize-OADUCUsersChangeView {
     # one renamed or moved followed, the parent of one deleted), $Select selected, $Message said.
     function Update-ConsoleAfterChange {
         param([string]$Old, [string]$New, [string]$Select, [string]$Message)
+        # A container that delegates, or holds one, renamed, moved or deleted: its shields read again.
+        if ($Old -and $console.Delegation -and @($console.Delegation.Keys | Where-Object { [string]::Equals($_, $Old, [System.StringComparison]::OrdinalIgnoreCase) -or $_.EndsWith(",$Old", [System.StringComparison]::OrdinalIgnoreCase) }).Count) {
+            $console.Delegation = $null
+        }
         if ($console.Mode -eq 'Search') {
             Start-ConsoleSearch
             $objectStatusTextBlock.Text = $Message

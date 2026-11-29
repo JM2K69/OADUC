@@ -13,8 +13,14 @@ function Show-OADUCUsersAndComputers {
         - The objects of a container are read when it is selected, one level, never the whole
           domain at once (Get-OADUCObject): a domain of many objects opens as fast as a small one.
         - Advanced Features shows the containers and objects kept for the advanced view (CN=System
-          and what is in it, LostAndFound...), read the first time, and the page Attributes of the
+          and what is in it, LostAndFound...), read the first time, and the page Security of the
           properties.
+        - A shield on the icon of a container says that it delegates (green granted, orange
+          partial), its tooltip to whom and what: the roles of the domain, the tasks of the
+          Delegation of Control Wizard, the other permissions set by hand for an account. Delegated
+          OUs keeps in the tree only those containers and the path to them; the page Delegation of
+          their properties lists what they delegate (Grant the missing entries again, Take back,
+          Delegate Control).
         - Refresh (F5) reads the domain again, the container selected and the advanced view kept.
         - The search above the list (Ctrl+F) finds the users, groups, computers and contacts of the
           container and below it whose name begins with the text (Find-OADUCObject), listed with

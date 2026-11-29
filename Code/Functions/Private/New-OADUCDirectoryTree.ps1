@@ -8,16 +8,22 @@
 # The tree of the domain: a node for the domain, each container below its parent, by name; the
 # containers of the advanced view (and those below them) with -Advanced only. The Tag of a node is
 # its OADUCContainer; the domain is expanded. A container the account does not manage is greyed;
-# with -HideUnmanaged, shown only when it holds one it manages (the path to it).
+# with -HideUnmanaged, shown only when it holds one it manages (the path to it). A container that
+# delegates (its marker in -Delegation) has a shield, and says to whom in its tooltip; with
+# -DelegatedOnly, a container is shown only when it delegates or holds one that does (the path to it).
 function New-OADUCDirectoryTree {
     [CmdletBinding()]
     [OutputType([AvaloniaTreeNode])]
     param(
         [Parameter(Mandatory)] [OADUCDirectory]$Directory,
         [switch]$Advanced,
-        [switch]$HideUnmanaged
+        [switch]$HideUnmanaged,
+        # The markers of the containers that delegate, by DN (Get-OADUCDelegationMarker)
+        [hashtable]$Delegation,
+        [switch]$DelegatedOnly
     )
 
+    $path = if ($DelegatedOnly) { Get-OADUCDelegationPath -Marker $Delegation -DomainDistinguishedName $Directory.Domain.DistinguishedName }
     $newNode = {
         param([OADUCContainer]$Container, [AvaloniaTreeNode]$Parent)
         $node = [AvaloniaTreeNode]::new()
@@ -27,9 +33,16 @@ function New-OADUCDirectoryTree {
         $node.ToolTip = $Container.DistinguishedName
         Set-OADUCTreeNodeIcon -Node $node -Name (Get-OADUCContainerIconName -Container $Container)
         if (-not $Container.IsManaged) { $node.Opacity = 0.45 }
+        $marker = if ($Delegation) { $Delegation[$Container.DistinguishedName] }
+        if ($marker) {
+            $node.HasDelegation = $true
+            $node.DelegationBrush = $script:OADUCDelegationBrush[$marker.State]
+            $node.ToolTip = $Container.DistinguishedName + [System.Environment]::NewLine + [System.Environment]::NewLine + $marker.Text
+        }
         foreach ($child in $Container.Children) {
             if ($child.IsAdvanced -and -not $Advanced) { continue }
             if ($HideUnmanaged -and -not (Test-OADUCManagedBelow -Container $child)) { continue }
+            if ($DelegatedOnly -and -not $path.Contains($child.DistinguishedName)) { continue }
             $node.Children.Add((& $newNode $child $node))
         }
         $node
@@ -108,7 +121,10 @@ function New-OADUCObjectRow {
         # Only what the account manages: the objects it manages, the containers that hold one.
         [switch]$HideUnmanaged,
         # The domain of the objects: each row gets its folder (the results of a search).
-        [string]$DomainName
+        [string]$DomainName,
+        # The markers of the containers that delegate, by DN (Get-OADUCDelegationMarker): a shield
+        # on their icon, to whom in their tooltip.
+        [hashtable]$Delegation
     )
 
     foreach ($item in @($Container | Where-Object { $Advanced -or -not $_.IsAdvanced }) + @($Object)) {
@@ -131,6 +147,12 @@ function New-OADUCObjectRow {
         # A contact has no account: its own colour. A disabled account: grey.
         if ($item -is [OADUCContact]) { $row.IconBrush = '#038387' }
         if (($item -is [OADUCUser] -or $item -is [OADUCComputer]) -and $item.IsDisabled) { $row.IconBrush = '#8A8886' }
+        $marker = if ($Delegation -and $row.IsContainer) { $Delegation[$item.DistinguishedName] }
+        if ($marker) {
+            $row.HasDelegation = $true
+            $row.DelegationBrush = $script:OADUCDelegationBrush[$marker.State]
+            $row.ToolTip = $marker.Text
+        }
         $row
     }
 }

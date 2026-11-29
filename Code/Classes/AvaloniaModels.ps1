@@ -21,6 +21,10 @@ class AvaloniaTreeNode {
     [string]$ToolTip
     # Greyed when the account does not manage it
     [double]$Opacity = 1.0
+    # A shield on the icon of a container that delegates (Get-OADUCDelegationMarker): green when
+    # granted, orange when partial
+    [bool]$HasDelegation
+    [string]$DelegationBrush
 
     AvaloniaTreeNode() {
         $this.Children = [System.Collections.ObjectModel.ObservableCollection[object]]::new()
@@ -84,6 +88,10 @@ class AvaloniaObjectRow {
     [object]$Item
     # Greyed when the account does not manage it
     [double]$Opacity = 1.0
+    # A shield on the icon of a container that delegates, and to whom in its tooltip
+    [bool]$HasDelegation
+    [string]$DelegationBrush
+    [string]$ToolTip
 }
 
 # One entry of the permissions of an object on its Security page (the properties, in the advanced

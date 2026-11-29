@@ -67,6 +67,8 @@ function Start-OADUCUsersWindow {
         ActionWindow = $null; ActionItem = $null; SelectWindow = $null
         # The window Delegation of Control open
         DelegationWindow = $null
+        # What the containers delegate, by DN (Get-OADUCDelegationMarker), read once; Delegated OUs
+        Delegation = $null; DelegatedOnly = $false
     }
 
     . Initialize-OADUCUsersTreeView
@@ -89,7 +91,8 @@ function Start-OADUCUsersWindow {
             UpdateAccountMenu = ${function:Update-ConsoleAccountMenu}; ShowNewObject = ${function:Show-ConsoleNewObject}
             UpdateObjectMenu = ${function:Update-ConsoleObjectMenu}; UpdateTreeMenu = ${function:Update-ConsoleTreeMenu}
             ShowDelete = ${function:Show-ConsoleDelete}; ShowRename = ${function:Show-ConsoleRename}; ShowMove = ${function:Show-ConsoleMove}
-            ShowAddToGroup = ${function:Show-ConsoleAddToGroup}; ShowResultantPassword = ${function:Show-ConsoleResultantPassword}; ShowDelegation = ${function:Show-ConsoleDelegation} }
+            ShowAddToGroup = ${function:Show-ConsoleAddToGroup}; ShowResultantPassword = ${function:Show-ConsoleResultantPassword}; ShowDelegation = ${function:Show-ConsoleDelegation}
+            UpdateDelegation = ${function:Update-ConsoleDelegation} }
         foreach ($controlName in $ui.Keys) { $controls[$controlName] = $ui[$controlName] }
         [Avalonia.Threading.Dispatcher]::UIThread.Post([System.Action] {
                 try { & $OnShown $controls } catch { $onShownState.Error = $_ } finally { $window.Close() }

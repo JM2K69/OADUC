@@ -37,12 +37,16 @@ function Read-OADUCDelegationReport {
 function Read-OADUCContainerDelegation {
     [CmdletBinding()]
     [OutputType([pscustomobject])]
-    param([Parameter(Mandatory)] [OADUCDirectory]$Directory, [Parameter(Mandatory)] [object[]]$Container, [hashtable]$NameCache, [System.Collections.IDictionary]$TaskTemplate)
+    param(
+        [Parameter(Mandatory)] [OADUCDirectory]$Directory, [Parameter(Mandatory)] [object[]]$Container, [hashtable]$NameCache, [System.Collections.IDictionary]$TaskTemplate,
+        # Their security descriptors by DN, already read (Get-OADUCDescriptorMap)
+        [hashtable]$DescriptorMap
+    )
 
     # The loop below names its container as the parameter: the list kept apart.
     $containers = $Container
     $Directory.ReadManagedState([object[]]$containers)
-    $descriptors = Get-OADUCDescriptorMap -Directory $Directory -Item $containers
+    $descriptors = if ($DescriptorMap) { $DescriptorMap } else { Get-OADUCDescriptorMap -Directory $Directory -Item $containers }
     $roles = @(Get-OADUCDelegationRoleList)
     $assignments = @(if ($roles.Count) { Find-OADUCRoleAssignment -Directory $Directory -Container $containers -Role $roles -DescriptorMap $descriptors -NameCache $nameCache })
     foreach ($container in $containers) {
@@ -123,7 +127,7 @@ function ConvertTo-OADUCAccessRow {
         Container = Get-OADUCContainerPath -DistinguishedName $Entry.DistinguishedName -DomainName $Directory.DomainName
         Account = $Entry.Principal
         Granted = $Entry.Text
-        Kind = Get-OADUCText $(if ($Entry.Kind -eq 'Role') { 'Role' } else { 'Task' })
+        Kind = Get-OADUCText $(if ($Entry.Kind -eq 'Role') { 'Role' } elseif ($Entry.Kind -eq 'Other') { 'Permissions' } else { 'Task' })
         State = if ($Entry.State -eq 'Granted') { Get-OADUCText 'Granted' } elseif ($Entry.Missing -eq 1) { Get-OADUCText 'Partial: 1 entry missing' } else { Get-OADUCText 'Partial: {0} entries missing' $Entry.Missing }
         Opacity = if ($Entry.IsManaged) { 1 } else { 0.45 }
         Entry = $Entry

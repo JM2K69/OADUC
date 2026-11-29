@@ -1,9 +1,10 @@
 <#
     XAML of the console of the users and computers (Start-OADUCUsersWindow), as Active Directory
     Users and Computers: its header (logo, title, the domain and the account, Advanced Features,
-    Refresh, theme), the tree of the domain on the left, the list of the selected container on the
-    right (its containers and objects: name, type, description), the search of the objects of the
-    selected container and below it (their folder in the list), the status bar at the bottom.
+    Delegated OUs, Refresh, theme), the tree of the domain on the left, the list of the selected
+    container on the right (its containers and objects: name, type, description), a shield on the
+    icon of a container that delegates, the search of the objects of the selected container and below
+    it (their folder in the list), the status bar at the bottom.
 #>
 
 function Get-OADUCUsersWindowXaml {
@@ -25,10 +26,10 @@ $(Get-OADUCWindowResourceXaml)
 
     <Grid RowDefinitions='Auto,*,Auto'>
 
-        <!-- Header: logo, title, the domain and the account, Advanced Features, Refresh, theme -->
+        <!-- Header: logo, title, the domain and the account, Advanced Features, Delegated OUs, Refresh, theme -->
         <Border Grid.Row='0' Background='{DynamicResource BackgroundBrush}' BorderThickness='0,0,0,1'
                 BorderBrush='{DynamicResource BorderBrush}' Padding='20,16'>
-            <Grid ColumnDefinitions='Auto,*,Auto,Auto,Auto'>
+            <Grid ColumnDefinitions='Auto,*,Auto,Auto,Auto,Auto'>
                 <Image Grid.Column='0' Name='logoImage' Width='44' Height='44' VerticalAlignment='Center' Margin='0,0,12,0'
                        RenderOptions.BitmapInterpolationMode='HighQuality'/>
                 <StackPanel Grid.Column='1' VerticalAlignment='Center' Margin='0,0,16,0'>
@@ -44,14 +45,21 @@ $(Get-OADUCWindowResourceXaml)
                         <TextBlock Text='Advanced Features' VerticalAlignment='Center'/>
                     </StackPanel>
                 </ToggleButton>
-                <Button Grid.Column='3' Name='refreshButton' Height='36' VerticalAlignment='Center' Margin='0,0,8,0'
+                <ToggleButton Grid.Column='3' Name='delegatedToggleButton' Height='36' VerticalAlignment='Center' Margin='0,0,8,0'
+                              ToolTip.Tip='Show in the tree only the containers that delegate and the path to them'>
+                    <StackPanel Orientation='Horizontal' Spacing='8'>
+                        <PathIcon Data='{StaticResource Icon.shield}'/>
+                        <TextBlock Text='Delegated OUs' VerticalAlignment='Center'/>
+                    </StackPanel>
+                </ToggleButton>
+                <Button Grid.Column='4' Name='refreshButton' Height='36' VerticalAlignment='Center' Margin='0,0,8,0'
                         ToolTip.Tip='Read the domain again (F5)'>
                     <StackPanel Orientation='Horizontal' Spacing='8'>
                         <PathIcon Data='{StaticResource Icon.arrow-sync}'/>
                         <TextBlock Text='Refresh' VerticalAlignment='Center'/>
                     </StackPanel>
                 </Button>
-                <Button Grid.Column='4' Name='themeToggleButton' Height='36' Width='140' VerticalAlignment='Center'>
+                <Button Grid.Column='5' Name='themeToggleButton' Height='36' Width='140' VerticalAlignment='Center'>
                     <StackPanel Orientation='Horizontal' Spacing='8'>
                         <PathIcon Name='themeToggleIcon' Data='{StaticResource Icon.weather-moon}'/>
                         <TextBlock Name='themeToggleText' Text='Dark mode' VerticalAlignment='Center'/>
@@ -124,7 +132,14 @@ $(Get-OADUCWindowResourceXaml)
                         <TreeView.ItemTemplate>
                             <TreeDataTemplate ItemsSource='{Binding Children}'>
                                 <Grid ColumnDefinitions='Auto,*' ToolTip.Tip='{Binding ToolTip}' Opacity='{Binding Opacity}'>
-                                    <PathIcon Grid.Column='0' Data='{Binding IconData}' Foreground='{Binding IconBrush}' VerticalAlignment='Center' Margin='0,0,6,0'/>
+                                    <!-- A container that delegates: a shield on its icon, green (granted) or orange (partial) -->
+                                    <Panel Grid.Column='0' VerticalAlignment='Center' Margin='0,0,6,0'>
+                                        <PathIcon Data='{Binding IconData}' Foreground='{Binding IconBrush}'/>
+                                        <Border IsVisible='{Binding HasDelegation}' Background='{Binding DelegationBrush}' Width='13' Height='13' CornerRadius='7'
+                                                BorderThickness='1' BorderBrush='{DynamicResource BackgroundBrush}' HorizontalAlignment='Right' VerticalAlignment='Bottom' Margin='0,0,-5,-4'>
+                                            <PathIcon Data='{StaticResource Icon.shield}' Width='8' Height='8' Foreground='White'/>
+                                        </Border>
+                                    </Panel>
                                     <TextBlock Grid.Column='1' Text='{Binding Header}' TextTrimming='CharacterEllipsis'/>
                                 </Grid>
                             </TreeDataTemplate>
@@ -255,8 +270,14 @@ $(Get-OADUCWindowResourceXaml)
                                 <DataGridTemplateColumn Header='Name' Width='2*' SortMemberPath='Name'>
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
-                                            <StackPanel Orientation='Horizontal' Spacing='8' Margin='8,0' VerticalAlignment='Center'>
-                                                <PathIcon Data='{Binding IconData}' Foreground='{Binding IconBrush}'/>
+                                            <StackPanel Orientation='Horizontal' Spacing='8' Margin='8,0' VerticalAlignment='Center' ToolTip.Tip='{Binding ToolTip}'>
+                                                <Panel VerticalAlignment='Center'>
+                                                    <PathIcon Data='{Binding IconData}' Foreground='{Binding IconBrush}'/>
+                                                    <Border IsVisible='{Binding HasDelegation}' Background='{Binding DelegationBrush}' Width='13' Height='13' CornerRadius='7'
+                                                            BorderThickness='1' BorderBrush='{DynamicResource BackgroundBrush}' HorizontalAlignment='Right' VerticalAlignment='Bottom' Margin='0,0,-5,-4'>
+                                                        <PathIcon Data='{StaticResource Icon.shield}' Width='8' Height='8' Foreground='White'/>
+                                                    </Border>
+                                                </Panel>
                                                 <TextBlock Text='{Binding Name}' VerticalAlignment='Center'/>
                                             </StackPanel>
                                         </DataTemplate>

@@ -35,6 +35,8 @@ of an administrator of the domain:
   once: a domain of many objects opens as fast as a small one.
 - **Advanced Features** shows the containers and objects kept for the advanced view (`CN=System`
   and what is in it, `LostAndFound`...), and the page **Security** of the properties.
+- A **shield** on the icon of a container says that it delegates ([below](#where-the-delegations-are));
+  **Delegated OUs** keeps in the tree only the containers that delegate and the path to them.
 - **Refresh** (F5) reads the domain again, the container selected and the advanced view kept.
 
 ## Find { #find }
@@ -273,6 +275,38 @@ administrator of the domain creates, changes and deletes the roles by a right-cl
 the console [Delegation and Roles](delegation.md) says who holds which role where.
 
 ![Delegation of Control](../assets/screenshots/21-users-computers-delegation.png)
+
+### Where the delegations are { #where-the-delegations-are }
+
+A delegation cannot be seen in Active Directory Users and Computers: it is entries in the
+permissions of a container. The console shows it:
+
+- **A shield** on the icon of an organizational unit, a container or the domain that delegates, in
+  the tree and in the list: **green** when what it gives is complete, **orange** when it is
+  partial: some entries of a role or a task are missing (the role was changed after it was given,
+  or an entry was removed by hand). Its tooltip says to whom and what: *Delegated to:
+  CORP\GG-Paris-Helpdesk: Helpdesk (role); Unlock user accounts (partial: 1 missing)*.
+- What a container delegates is read from its own entries (not those it inherits): the
+  [roles of the domain](delegation.md), the tasks of the Delegation of Control Wizard, and the
+  **other permissions** set by hand for an account (a user or a group created in a domain, whose
+  RID is 1000 or more), which no role nor task names. The entries every container has by default
+  (Domain Admins, Account Operators, Authenticated Users, SYSTEM...) are not delegations.
+- **Delegated OUs**, in the header, keeps in the tree only the containers that delegate and the
+  containers on the path to them.
+- The page **Delegation** of the properties of an organizational unit, a container or the domain
+  lists what it delegates: the account, the role, the task or the other permissions, granted or
+  partial (and how many entries are missing). A right-click on the list: **Grant the missing
+  entries again** (a partial role or task), **Take back...** once confirmed (its entries out of the
+  container), **Delegate Control...**; each change is asked first to the add-ons, then written to the
+  [audit log](audit-log.md), and the shields are read again.
+
+The containers are read once when the console opens, in one pass (their security descriptors, a
+search by parent container), and again after **Refresh**, a delegation, or a container that
+delegates renamed, moved or deleted.
+
+![Delegated OUs: the shields of the containers that delegate](../assets/screenshots/41-users-computers-delegated.png)
+
+![The page Delegation of an organizational unit](../assets/screenshots/42-users-computers-delegation-page.png)
 
 ### Move, Delete, Rename { #move-delete-rename }
 
