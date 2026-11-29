@@ -35,10 +35,11 @@ InModuleScope -ModuleName OADUC {
                 if ($Class -eq 'computer') { $Attributes['msLAPS-PasswordExpirationTime'] = [object[]]@('0') }
                 foreach ($Page in New-OADUCPropertyPage -Attributes $Attributes -DomainName 'corp.contoso.com' -Protected $true) {
                     [void]$Keys.Add($Page.Name)
-                    foreach ($Field in $Page.Fields) { [void]$Keys.Add($Field.Label) }
+                    # The page Attributes shows the names of the attributes as they are.
+                    if ($Page.Name -ne 'Attributes') { foreach ($Field in $Page.Fields) { [void]$Keys.Add($Field.Label) } }
                 }
             }
-            foreach ($Key in 'Attributes', 'Global', 'Domain Local', 'Universal', 'Security', 'Distribution', 'Workstation or server', 'Domain controller', 'Read-only domain controller') {
+            foreach ($Key in 'Attribute', 'Value', 'Attributes', 'Global', 'Domain Local', 'Universal', 'Security', 'Distribution', 'Workstation or server', 'Domain controller', 'Read-only domain controller') {
                 [void]$Keys.Add($Key)
             }
         }

@@ -28,7 +28,7 @@ $script:OADUCAuditActionText = [ordered]@{
     SaveConfiguration = 'Configuration saved'; InitializeAuditShare = 'Share of the audit log prepared'; PurgeAuditLog = 'Old months of the audit log archived'
     EnableAccount = 'Account enabled'; DisableAccount = 'Account disabled'; UnlockAccount = 'Account unlocked'; ResetPassword = 'Password reset'
     NewUser = 'User created'; NewGroup = 'Group created'; NewComputer = 'Computer created'; NewContact = 'Contact created'; NewOrganizationalUnit = 'Organizational unit created'
-    RenameObject = 'Object renamed'; MoveObject = 'Object moved'; RemoveObject = 'Object deleted'; SetDeletionProtection = 'Protection from accidental deletion changed'
+    RenameObject = 'Object renamed'; MoveObject = 'Object moved'; RemoveObject = 'Object deleted'; SetDeletionProtection = 'Protection from accidental deletion changed'; SetAttributes = 'Attributes changed'
     AddGroupMember = 'Members added to a group'; RemoveGroupMember = 'Members removed from a group'
     NewPasswordPolicy = 'Password policy created'; SetPasswordPolicy = 'Password policy changed'; RemovePasswordPolicy = 'Password policy deleted'
     ReadLapsPassword = 'LAPS password read'; SetLapsPasswordExpiration = 'LAPS password expiration changed'

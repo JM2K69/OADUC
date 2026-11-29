@@ -147,6 +147,14 @@ class AvaloniaSettingRow {
     [string]$Value
 }
 
+# One attribute of the page Attributes of the properties of an object, as the Attribute Editor of
+# dsa.msc shows it: its name as the schema writes it, its values in words, <not set> without one
+class AvaloniaAttributeRow {
+    [string]$Name
+    [string]$Value
+    [bool]$IsSet
+}
+
 # One PSO of the Password Settings view (Show-OADUCPasswordSettings)
 class AvaloniaPasswordPolicyRow {
     [string]$Precedence

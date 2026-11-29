@@ -35,7 +35,7 @@ Kerberos d'un administrateur du domaine :
 - Les objets d'un conteneur sont lus quand il est sélectionné, sur un niveau, jamais tout le
   domaine d'un coup : un domaine de nombreux objets s'ouvre aussi vite qu'un petit.
 - **Fonctionnalités avancées** affiche les conteneurs et les objets réservés à l'affichage avancé
-  (`CN=System` et ce qu'il contient, `LostAndFound`...), et la page **Attributs** des propriétés.
+  (`CN=System` et ce qu'il contient, `LostAndFound`...), et la page **Sécurité** des propriétés.
 - **Actualiser** (F5) relit le domaine, en gardant le conteneur sélectionné et l'affichage avancé.
 
 ## Rechercher { #rechercher }
@@ -58,10 +58,44 @@ fenêtre à elles, à côté de la console, ses pages listées à gauche, comme 
 d'Utilisateurs et ordinateurs Active Directory pour son type : Général, Adresse, Compte (ses noms
 d'ouverture de session et ses options), Profil, Téléphones, Organisation, Membre de (son groupe
 principal indiqué dessous), Membres, Géré par, Système d'exploitation, Emplacement, [LAPS](#laps), Objet, et
-[Sécurité](#securite) et Attributs, chaque attribut et ses valeurs, dans l'affichage avancé. Elles sont lues à l'ouverture
-de la fenêtre ; plusieurs peuvent être ouvertes à la fois, et elles se ferment avec la console.
+[Sécurité](#securite) dans l'affichage avancé, et [Attributs](#attributs). Elles sont lues à
+l'ouverture de la fenêtre ; plusieurs peuvent être ouvertes à la fois, et elles se ferment avec la
+console.
 
 ![Les propriétés d'un utilisateur](../assets/screenshots/07-users-computers-properties.fr.png)
+
+Les champs s'y modifient, comme dans Utilisateurs et ordinateurs Active Directory : les noms,
+l'adresse, les noms d'ouverture de session (le nom de compte après le nom NetBIOS du domaine), les
+options du compte (Le mot de passe n'expire jamais, Le compte est désactivé... les bits de
+`userAccountControl` ; L'utilisateur doit changer le mot de passe à la prochaine ouverture de
+session ; Déverrouiller le compte, quand il est verrouillé), **Le compte expire** (Jamais, ou une
+date), le profil, les téléphones, l'organisation, et **Gestionnaire** et **Géré par**
+(**Modifier...** choisit l'utilisateur ou le contact dans la fenêtre Sélectionner, **Effacer**).
+**Appliquer** écrit ce qui a changé en une seule modification du domaine (les modules
+complémentaires, puis le [journal d'audit](audit-log.md), `SetAttributes` : chaque attribut, ses
+valeurs avant et après), **OK** écrit et ferme, **Annuler** l'oublie ; un refus du contrôleur de
+domaine (un nom de compte déjà pris, un droit que le compte n'a pas) est dit sous les pages, les
+champs gardés. Ce que le compte ne peut pas écrire (le contrôleur de domaine le dit :
+`allowedAttributesEffective`), ce que garde le contrôleur de domaine (le GUID, le SID, les dates),
+les noms (Renommer), les groupes (Membre de) et l'étendue d'un groupe restent en lecture seule.
+
+![La page Général en cours de modification](../assets/screenshots/38-users-computers-edit.fr.png)
+
+### Attributs { #attributs }
+
+La page **Attributs**, comme l'Éditeur d'attributs d'Utilisateurs et ordinateurs Active Directory :
+chaque attribut de l'objet, son nom tel que l'écrit le schéma, ses valeurs en mots (une date en heure
+locale, `(jamais)`, les drapeaux de `userAccountControl` et de `groupType`) ; le texte au-dessus les
+filtre, **Afficher uniquement les attributs qui ont des valeurs** décoché liste aussi ceux qu'il
+peut avoir (`<non défini>`). Un double-clic ou **Modifier...** ouvre l'éditeur d'un attribut : une
+valeur (Éditeur d'attributs de chaîne : **Effacer**) ou plusieurs (Éditeur de chaînes à valeurs
+multiples : **Ajouter**, **Supprimer**), les valeurs vérifiées selon sa syntaxe (un nombre, TRUE ou
+FALSE, un nom unique, une date au format généralisé) et écrites aussitôt. Un attribut en octets (un
+SID, un descripteur de sécurité...) est affiché, pas modifié.
+
+![La page Attributs](../assets/screenshots/39-users-computers-attributes.fr.png)
+
+![L'éditeur d'un attribut](../assets/screenshots/40-users-computers-attribute-editor.fr.png)
 
 Les pages **Membres** d'un groupe et **Membre de** d'un objet ont **Ajouter...** et
 **Supprimer** : Ajouter choisit les objets, ou les groupes, dans la fenêtre Sélectionner (leur nom
@@ -107,8 +141,7 @@ garde pas) et quand le mot de passe a été posé.
   déchiffré) est indiquée sous les pages.
 
 Les mots de passe ne figurent jamais parmi les attributs des propriétés, pas même dans la page
-Attributs de l'affichage avancé : seule la page LAPS les lit, pour que chaque lecture soit dans le
-journal d'audit.
+Attributs : seule la page LAPS les lit, pour que chaque lecture soit dans le journal d'audit.
 
 ![La page LAPS d'un ordinateur](../assets/screenshots/17-users-computers-laps.fr.png)
 

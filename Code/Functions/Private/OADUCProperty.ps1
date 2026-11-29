@@ -3,9 +3,9 @@
     them: read when they are asked for (one base search of the object, every attribute), then
     turned into pages by the kind of the object (New-OADUCPropertyPage): General, Address, Account,
     Profile, Telephones, Organization, Member Of, Members, Managed By, Operating System, Location,
-    LAPS, Object, and Security and Attributes in the advanced view. The attributes that hold a LAPS password are
-    never read with the others: the LAPS page reads the password when it is asked for. Read only: the window of the properties changes the
-    members (Add, Remove of the pages Members and Member Of) through the directory. The
+    LAPS, Object, Security in the advanced view, and Attributes. The attributes that hold a LAPS password are
+    never read with the others: the LAPS page reads the password when it is asked for. Each field says
+    the attribute it changes: the window of the properties changes them through the directory. The
     labels are the English texts, translated by the window; the values that are words (Never,
     Global...) are in the language of the interface.
     The pages are kept free of any Avalonia type, so that they can be tested without a window.
@@ -52,7 +52,7 @@ function Read-OADUCObjectAttribute {
     $connection = New-OADUCDirectoryConnection -Directory $Directory
     try {
         $entry = @(Invoke-OADUCLdapSearch -Connection $connection -SearchBase $DistinguishedName -Scope Base `
-                -Attribute '*', 'canonicalName', 'msDS-User-Account-Control-Computed', 'allowedAttributesEffective' `
+                -Attribute '*', 'canonicalName', 'msDS-User-Account-Control-Computed', 'allowedAttributes', 'allowedAttributesEffective' `
                 -BinaryAttribute ($script:OADUCBinaryAttribute + $script:OADUCLapsSecretAttribute) -AllowMissing)[0]
         if (-not $entry) { throw "$DistinguishedName is not in the directory." }
         $ranges = [System.Collections.Generic.List[object]]::new()
@@ -129,9 +129,11 @@ function Format-OADUCAttributeTime {
 }
 
 # The pages of the properties of an object, from its attributes, as dsa.msc shows them for its
-# kind. $PrimaryGroup: the DN of the primary group of an account (Member Of); $Protected: whether it
-# is protected from accidental deletion (its DACL, read apart), the option of the page Object when
-# it is known; -Advanced adds the page of every attribute.
+# kind; each field says the attribute it changes, and how (OADUCPropertyField). $PrimaryGroup: the DN
+# of the primary group of an account (Member Of); $Protected: whether it is protected from accidental
+# deletion (its DACL, read apart), the option of the page Object when it is known; -Advanced adds the
+# page Security. The page Attributes is always there: every attribute that has a value, its name as
+# the schema writes it, its value in words.
 function New-OADUCPropertyPage {
     [CmdletBinding()]
     [OutputType([OADUCPropertyPage])]
@@ -152,13 +154,22 @@ function New-OADUCPropertyPage {
     $kind = if ($classes -contains 'computer') { 'Computer' } elseif ($classes -contains 'group') { 'Group' } elseif ($classes -contains 'user') { 'User' }
     elseif ($classes -contains 'contact') { 'Contact' } elseif ($classes -contains 'organizationalUnit') { 'OrganizationalUnit' } else { 'Other' }
     $page = { param([string]$Name) [OADUCPropertyPage]::new($Name) }
+    # A field read only, or the value of an attribute (its text).
     $field = {
-        param([OADUCPropertyPage]$Page, [string]$Label, [string]$Value)
-        $Page.Fields.Add([OADUCPropertyField]@{ Label = $Label; Value = $Value })
+        param([OADUCPropertyPage]$Page, [string]$Label, [string]$Value, [string]$Attribute)
+        $Page.Fields.Add([OADUCPropertyField]@{ Label = $Label; Value = $Value; Attribute = $Attribute })
     }
+    $textField = { param([OADUCPropertyPage]$Page, [string]$Label, [string]$Attribute) & $field $Page $Label (& $text $Attribute) $Attribute }
+    # An option of the account: a bit of an attribute, or how an attribute is set (MustChange, Unlock).
     $flag = {
-        param([OADUCPropertyPage]$Page, [string]$Label, [bool]$Checked)
-        $Page.Fields.Add([OADUCPropertyField]@{ Label = $Label; IsFlag = $true; Checked = $Checked })
+        param([OADUCPropertyPage]$Page, [string]$Label, [bool]$Checked, [string]$Attribute, [long]$Bit, [string]$Kind = 'Flag')
+        $Page.Fields.Add([OADUCPropertyField]@{ Label = $Label; IsFlag = $true; Checked = $Checked; Attribute = $Attribute; Bit = $Bit; Kind = $(if ($Attribute) { $Kind } else { 'Text' }) })
+    }
+    # An object an attribute names (manager, managedBy): its name, its DN kept.
+    $reference = {
+        param([OADUCPropertyPage]$Page, [string]$Label, [string]$Attribute)
+        $dn = & $text $Attribute
+        $Page.Fields.Add([OADUCPropertyField]@{ Label = $Label; Value = $(if ($dn) { [OADUCDirectory]::GetRdnValue($dn) } else { '' }); Attribute = $Attribute; Kind = 'Reference'; Raw = $dn })
     }
     $list = {
         param([string]$Name, [string[]]$DistinguishedName, [string]$Primary)
@@ -172,30 +183,29 @@ function New-OADUCPropertyPage {
     }
     $managedBy = {
         $result = & $page 'Managed By'
+        & $reference $result 'Name' 'managedBy'
         $manager = & $text 'managedBy'
-        & $field $result 'Name' $(if ($manager) { [OADUCDirectory]::GetRdnValue($manager) } else { '' })
         & $field $result 'Folder' $(if ($manager) { Get-OADUCObjectFolder -DistinguishedName $manager -DomainName $DomainName } else { '' })
         $result
     }
     $address = {
         $result = & $page 'Address'
         foreach ($pair in @(@('Street', 'streetAddress'), @('P.O. Box', 'postOfficeBox'), @('City', 'l'), @('State/province', 'st'), @('Zip/Postal Code', 'postalCode'), @('Country/region', 'co'))) {
-            & $field $result $pair[0] (& $text $pair[1])
+            & $textField $result $pair[0] $pair[1]
         }
         $result
     }
     $telephones = {
         $result = & $page 'Telephones'
         foreach ($pair in @(@('Home', 'homePhone'), @('Pager', 'pager'), @('Mobile', 'mobile'), @('Fax', 'facsimileTelephoneNumber'), @('IP phone', 'ipPhone'), @('Notes', 'info'))) {
-            & $field $result $pair[0] (& $text $pair[1])
+            & $textField $result $pair[0] $pair[1]
         }
         $result
     }
     $organization = {
         $result = & $page 'Organization'
-        foreach ($pair in @(@('Job Title', 'title'), @('Department', 'department'), @('Company', 'company'))) { & $field $result $pair[0] (& $text $pair[1]) }
-        $manager = & $text 'manager'
-        & $field $result 'Manager' $(if ($manager) { [OADUCDirectory]::GetRdnValue($manager) } else { '' })
+        foreach ($pair in @(@('Job Title', 'title'), @('Department', 'department'), @('Company', 'company'))) { & $textField $result $pair[0] $pair[1] }
+        & $reference $result 'Manager' 'manager'
         $reports = & $list 'Direct reports' (& $all 'directReports') ''
         foreach ($item in $reports.Items) { $result.Items.Add($item) }
         $result
@@ -204,7 +214,7 @@ function New-OADUCPropertyPage {
         $result = & $page 'General'
         foreach ($pair in @(@('First name', 'givenName'), @('Initials', 'initials'), @('Last name', 'sn'), @('Display name', 'displayName'), @('Description', 'description'),
                 @('Office', 'physicalDeliveryOfficeName'), @('Telephone number', 'telephoneNumber'), @('E-mail', 'mail'), @('Web page', 'wWWHomePage'))) {
-            & $field $result $pair[0] (& $text $pair[1])
+            & $textField $result $pair[0] $pair[1]
         }
         $result
     }
@@ -232,25 +242,23 @@ function New-OADUCPropertyPage {
             & $person
             & $address
             $account = & $page 'Account'
-            & $field $account 'User logon name' (& $text 'userPrincipalName')
-            & $field $account 'User logon name (pre-Windows 2000)' $(if ($NetBiosName) { "$NetBiosName\$(& $text 'sAMAccountName')" } else { & $text 'sAMAccountName' })
+            & $textField $account 'User logon name' 'userPrincipalName'
+            $account.Fields.Add([OADUCPropertyField]@{ Label = 'User logon name (pre-Windows 2000)'; Value = (& $text 'sAMAccountName'); Attribute = 'sAMAccountName'; Prefix = $(if ($NetBiosName) { "$NetBiosName\" } else { '' }) })
             $computed = & $number 'msDS-User-Account-Control-Computed'
             $locked = if ($Attributes.ContainsKey('msDS-User-Account-Control-Computed')) { ($computed -band 0x10) -ne 0 } else { (& $number 'lockoutTime') -gt 0 }
-            & $flag $account 'Unlock account. This account is currently locked out' $locked
-            & $flag $account 'User must change password at next logon' ($Attributes.ContainsKey('pwdLastSet') -and (& $number 'pwdLastSet') -eq 0)
-            & $flag $account 'Password never expires' (($control -band 0x10000) -ne 0)
-            & $flag $account 'Store password using reversible encryption' (($control -band 0x80) -ne 0)
-            & $flag $account 'Account is disabled' (($control -band 0x2) -ne 0)
-            & $flag $account 'Smart card is required for interactive logon' (($control -band 0x40000) -ne 0)
-            & $flag $account 'Account is sensitive and cannot be delegated' (($control -band 0x100000) -ne 0)
-            & $flag $account 'Do not require Kerberos preauthentication' (($control -band 0x400000) -ne 0)
+            & $flag $account 'Unlock account. This account is currently locked out' $locked 'lockoutTime' 0 'Unlock'
+            & $flag $account 'User must change password at next logon' ($Attributes.ContainsKey('pwdLastSet') -and (& $number 'pwdLastSet') -eq 0) 'pwdLastSet' 0 'MustChange'
+            foreach ($option in @(@('Password never expires', 0x10000), @('Store password using reversible encryption', 0x80), @('Account is disabled', 0x2),
+                    @('Smart card is required for interactive logon', 0x40000), @('Account is sensitive and cannot be delegated', 0x100000), @('Do not require Kerberos preauthentication', 0x400000))) {
+                & $flag $account $option[0] (($control -band $option[1]) -ne 0) 'userAccountControl' $option[1]
+            }
             $expires = Format-OADUCAttributeTime (& $text 'accountExpires')
-            & $field $account 'Account expires' $(if ($expires) { $expires } else { Get-OADUCText 'Never' })
+            $account.Fields.Add([OADUCPropertyField]@{ Label = 'Account expires'; Value = $(if ($expires) { $expires } else { Get-OADUCText 'Never' }); Attribute = 'accountExpires'; Kind = 'Expires'; Raw = (& $text 'accountExpires') })
             & $field $account 'Password last set' (Format-OADUCAttributeTime (& $text 'pwdLastSet'))
             & $field $account 'Last logon' (Format-OADUCAttributeTime (& $text 'lastLogonTimestamp'))
             $account
             $profilePage = & $page 'Profile'
-            foreach ($pair in @(@('Profile path', 'profilePath'), @('Logon script', 'scriptPath'), @('Home folder', 'homeDirectory'), @('Home drive', 'homeDrive'))) { & $field $profilePage $pair[0] (& $text $pair[1]) }
+            foreach ($pair in @(@('Profile path', 'profilePath'), @('Logon script', 'scriptPath'), @('Home folder', 'homeDirectory'), @('Home drive', 'homeDrive'))) { & $textField $profilePage $pair[0] $pair[1] }
             $profilePage
             & $telephones
             & $organization
@@ -265,14 +273,14 @@ function New-OADUCPropertyPage {
         }
         'Group' {
             $general = & $page 'General'
-            & $field $general 'Group name (pre-Windows 2000)' (& $text 'sAMAccountName')
-            & $field $general 'Description' (& $text 'description')
-            & $field $general 'E-mail' (& $text 'mail')
+            & $textField $general 'Group name (pre-Windows 2000)' 'sAMAccountName'
+            & $textField $general 'Description' 'description'
+            & $textField $general 'E-mail' 'mail'
             $type = [int](& $number 'groupType')
             $scope = if ($type -band 0x8) { 'Universal' } elseif ($type -band 0x2) { 'Global' } else { 'Domain Local' }
             & $field $general 'Group scope' (Get-OADUCText $scope)
             & $field $general 'Group type' (Get-OADUCText $(if ($type -band 0x80000000) { 'Security' } else { 'Distribution' }))
-            & $field $general 'Notes' (& $text 'info')
+            & $textField $general 'Notes' 'info'
             $general
             & $list 'Members' (& $all 'member') ''
             & $list 'Member Of' (& $all 'memberOf') ''
@@ -285,15 +293,15 @@ function New-OADUCPropertyPage {
             & $field $general 'DNS name' (& $text 'dNSHostName')
             $role = if ($control -band 0x4000000) { 'Read-only domain controller' } elseif ($control -band 0x2000) { 'Domain controller' } else { 'Workstation or server' }
             & $field $general 'Role' (Get-OADUCText $role)
-            & $field $general 'Description' (& $text 'description')
-            & $flag $general 'Account is disabled' (($control -band 0x2) -ne 0)
+            & $textField $general 'Description' 'description'
+            & $flag $general 'Account is disabled' (($control -band 0x2) -ne 0) 'userAccountControl' 0x2
             $general
             $system = & $page 'Operating System'
             foreach ($pair in @(@('Name', 'operatingSystem'), @('Version', 'operatingSystemVersion'), @('Service pack', 'operatingSystemServicePack'))) { & $field $system $pair[0] (& $text $pair[1]) }
             $system
             & $list 'Member Of' (& $all 'memberOf') $PrimaryGroup
             $location = & $page 'Location'
-            & $field $location 'Location' (& $text 'location')
+            & $textField $location 'Location' 'location'
             $location
             & $managedBy
             # LAPS, when the computer has a password of Windows LAPS (first) or of legacy LAPS: its
@@ -309,27 +317,29 @@ function New-OADUCPropertyPage {
         }
         'OrganizationalUnit' {
             $general = & $page 'General'
-            & $field $general 'Description' (& $text 'description')
-            foreach ($pair in @(@('Street', 'street'), @('City', 'l'), @('State/province', 'st'), @('Zip/Postal Code', 'postalCode'), @('Country/region', 'co'))) { & $field $general $pair[0] (& $text $pair[1]) }
+            & $textField $general 'Description' 'description'
+            foreach ($pair in @(@('Street', 'street'), @('City', 'l'), @('State/province', 'st'), @('Zip/Postal Code', 'postalCode'), @('Country/region', 'co'))) { & $textField $general $pair[0] $pair[1] }
             $general
             & $managedBy
         }
         default {
             $general = & $page 'General'
-            & $field $general 'Description' (& $text 'description')
+            & $textField $general 'Description' 'description'
             $general
         }
     }
     & $object
-    if ($Advanced) {
-        # Who may do what on it: read by the window when the page is shown (OADUCPropertiesSecurity.ps1).
-        & $page 'Security'
-        $editor = & $page 'Attributes'
-        foreach ($name in @($Attributes.Keys | Sort-Object)) {
-            & $field $editor $name ((& $all $name) -join '; ')
-        }
-        $editor
+    # Who may do what on it: read by the window when the page is shown (OADUCPropertiesSecurity.ps1).
+    if ($Advanced) { & $page 'Security' }
+    # Every attribute that has a value, as the Attribute Editor shows it; not the lists of the
+    # attributes it may have, which only say what can be changed.
+    $editor = & $page 'Attributes'
+    $names = Get-OADUCAttributeNameMap -Attributes $Attributes
+    foreach ($name in @($Attributes.Keys | Where-Object { $_ -notin 'allowedAttributes', 'allowedAttributesEffective' } | Sort-Object)) {
+        $shown = if ($names.ContainsKey($name)) { $names[$name] } else { $name }
+        & $field $editor $shown (@((& $all $name) | ForEach-Object { Format-OADUCAttributeValue -Name $shown -Value $_ }) -join '; ') $shown
     }
+    $editor
 }
 
 # The properties of an object of a directory: its attributes read, its primary group found by its

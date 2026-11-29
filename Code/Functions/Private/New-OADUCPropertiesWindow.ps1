@@ -1,7 +1,9 @@
 <#
     The window of the properties of an object (the console of the users and computers), as the
     property sheet of Active Directory Users and Computers: its name and type, a page for each tab
-    of its properties (New-OADUCPropertySheet), read only. The pages are listed on the left, not as
+    of its properties (New-OADUCPropertySheet); with a directory that can be changed, the fields that
+    say their attribute are changed there, and the page Attributes edits every attribute (OK, Cancel,
+    Apply: OADUCPropertiesEdit.ps1). The pages are listed on the left, not as
     tabs above: an account has eight or nine, wider in French, which would wrap on several rows. The fields of a page: a label and its
     value, which can be selected and copied; an option of an account: a check box; the objects a
     page lists (Members, Member Of, the direct reports): their name and folder, the primary group
@@ -27,7 +29,7 @@ function Get-OADUCPropertiesWindowXaml {
 <Window xmlns='https://github.com/avaloniaui'
         xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'
         Title='Properties'
-        Width='820' Height='620'
+        Width='820' Height='700'
         MinWidth='600' MinHeight='420'
         WindowStartupLocation='CenterOwner'
         Background='{DynamicResource BackgroundBrush}'
@@ -48,7 +50,11 @@ $(Get-OADUCWindowResourceXaml)
         <TabControl Grid.Row='1' Name='propertyTabs' TabStripPlacement='Left'/>
         <Grid Grid.Row='2' ColumnDefinitions='*,Auto' Margin='0,12,0,0'>
             <TextBlock Grid.Column='0' Name='propertiesErrorTextBlock' TextWrapping='Wrap' VerticalAlignment='Center' Margin='0,0,12,0' Foreground='#C42B1C' IsVisible='False'/>
-            <Button Grid.Column='1' Name='propertiesCloseButton' Content='Close' MinWidth='96' HorizontalContentAlignment='Center'/>
+            <StackPanel Grid.Column='1' Orientation='Horizontal' Spacing='8'>
+                <Button Name='propertiesOkButton' Content='OK' MinWidth='96' HorizontalContentAlignment='Center' IsVisible='False'/>
+                <Button Name='propertiesCloseButton' Content='Close' MinWidth='96' HorizontalContentAlignment='Center'/>
+                <Button Name='propertiesApplyButton' Content='Apply' MinWidth='96' HorizontalContentAlignment='Center' IsVisible='False' IsEnabled='False'/>
+            </StackPanel>
         </Grid>
     </Grid>
 </Window>
@@ -89,19 +95,37 @@ function New-OADUCPropertiesWindow {
     $secondary = [Avalonia.Controls.ResourceNodeExtensions]::GetResourceObservable($properties, 'SecondaryTextBrush', $null)
     # The state of the window in its Tag and in that of its buttons (no closure): the pages that can
     # be changed, their lists.
-    $state = @{ Window = $properties; Ui = $ui; Directory = $Directory; DistinguishedName = $Sheet.DistinguishedName; Name = $Sheet.Name; Lists = @{}; SelectWindow = $null; ActionWindow = $null; Laps = $null; Protection = $null; ProtectionReverting = $false; Security = $null }
+    $editable = [bool]($Directory -and -not $Directory.IsReadOnly)
+    # What the account may write: the domain controller says it (allowedAttributesEffective); in memory, all.
+    $effective = $null
+    if ($Directory -is [OADUCLdapDirectory]) {
+        $effective = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+        if ($Sheet.Attributes -and $Sheet.Attributes.ContainsKey('allowedAttributesEffective')) { foreach ($name in $Sheet.Attributes['allowedAttributesEffective']) { $null = $effective.Add("$name") } }
+    }
+    $state = @{
+        Window = $properties; Ui = $ui; Directory = $Directory; DistinguishedName = $Sheet.DistinguishedName; Name = $Sheet.Name; Lists = @{}; SelectWindow = $null; ActionWindow = $null; Laps = $null; Protection = $null; ProtectionReverting = $false; Security = $null
+        Editable = $editable; Sheet = $Sheet; Effective = $effective; Edits = [System.Collections.Generic.List[hashtable]]::new(); AttributePanel = $null; EditorWindow = $null
+    }
     $properties.Tag = $state
-    $editable = $Directory -and -not $Directory.IsReadOnly
     $selected = 0
     foreach ($page in $Sheet.Pages) {
         # The values of the LAPS page said again once its password is read or expired; its grid.
         $lapsValues = @{}
         $grid = $null
-        $panel = [Avalonia.Controls.StackPanel]::new()
-        $panel.Spacing = 10
+        # The page Attributes: its list fills the page and scrolls itself, the page does not.
+        $attributesPage = $page.Name -eq 'Attributes' -and $Directory
+        if ($attributesPage) {
+            $panel = [Avalonia.Controls.Grid]::new()
+            $panel.RowDefinitions = [Avalonia.Controls.RowDefinitions]::new('Auto,*')
+        } else {
+            $panel = [Avalonia.Controls.StackPanel]::new()
+            $panel.Spacing = 10
+        }
         $panel.Margin = [Avalonia.Thickness]::new(4, 12, 4, 4)
+        # The page Attributes: the Attribute Editor.
+        if ($page.Name -eq 'Attributes' -and $Directory) { Add-OADUCPropertiesAttributePanel -State $state -Panel $panel }
         # The fields: a label and its value, the options as check boxes.
-        if ($page.Fields.Count) {
+        elseif ($page.Fields.Count) {
             $grid = [Avalonia.Controls.Grid]::new()
             $grid.ColumnDefinitions = [Avalonia.Controls.ColumnDefinitions]::new('Auto,*')
             $row = 0
@@ -121,6 +145,9 @@ function New-OADUCPropertiesWindow {
                         $box.Tag = $state
                         $state.Protection = $box
                         $box.add_IsCheckedChanged({ param($control) Invoke-OADUCPropertiesProtection -State $control.Tag })
+                    } elseif ($field.Kind -ne 'Text' -and (Test-OADUCPropertiesAttributeEditable -State $state -Attribute $field.Attribute) -and -not ($field.Kind -eq 'Unlock' -and -not $field.Checked)) {
+                        # An option of the account changed by Apply; Unlock only when it is locked out.
+                        Add-OADUCPropertiesFlagEditor -State $state -Page $page.Name -Field $field -Box $box
                     }
                     [Avalonia.Controls.Grid]::SetColumnSpan($box, 2)
                     [Avalonia.Controls.Grid]::SetRow($box, $row)
@@ -136,14 +163,19 @@ function New-OADUCPropertiesWindow {
                     $null = $name.Bind([Avalonia.Controls.TextBlock]::ForegroundProperty, $secondary)
                     [Avalonia.Controls.Grid]::SetRow($name, $row)
                     $grid.Children.Add($name)
-                    $value = [Avalonia.Controls.SelectableTextBlock]::new()
-                    $value.Text = $field.Value
-                    $value.TextWrapping = [Avalonia.Media.TextWrapping]::Wrap
-                    $value.Margin = [Avalonia.Thickness]::new(0, 4, 0, 4)
-                    [Avalonia.Controls.Grid]::SetRow($value, $row)
-                    [Avalonia.Controls.Grid]::SetColumn($value, 1)
-                    $grid.Children.Add($value)
-                    $lapsValues[$field.Label] = $value
+                    if (Test-OADUCPropertiesAttributeEditable -State $state -Attribute $field.Attribute) {
+                        Add-OADUCPropertiesFieldEditor -State $state -Grid $grid -Row $row -Page $page.Name -Field $field
+                        $name.VerticalAlignment = [Avalonia.Layout.VerticalAlignment]::Center
+                    } else {
+                        $value = [Avalonia.Controls.SelectableTextBlock]::new()
+                        $value.Text = $(if ($field.Prefix) { "$($field.Prefix)$($field.Value)" } else { $field.Value })
+                        $value.TextWrapping = [Avalonia.Media.TextWrapping]::Wrap
+                        $value.Margin = [Avalonia.Thickness]::new(0, 4, 0, 4)
+                        [Avalonia.Controls.Grid]::SetRow($value, $row)
+                        [Avalonia.Controls.Grid]::SetColumn($value, 1)
+                        $grid.Children.Add($value)
+                        $lapsValues[$field.Label] = $value
+                    }
                 }
                 $row++
             }
@@ -209,6 +241,7 @@ function New-OADUCPropertiesWindow {
         if ($SelectPage -and $page.Name -eq $SelectPage) { $selected = $ui.propertyTabs.Items.Count }
         $scroll = [Avalonia.Controls.ScrollViewer]::new()
         $scroll.Content = $panel
+        if ($attributesPage) { $scroll.VerticalScrollBarVisibility = [Avalonia.Controls.Primitives.ScrollBarVisibility]::Disabled }
         $tab = [Avalonia.Controls.TabItem]::new()
         $tab.Header = Get-OADUCText $page.Name
         # The size of a text of the window: a tab of Fluent is written large.
@@ -221,6 +254,15 @@ function New-OADUCPropertiesWindow {
         $null = $ui.propertyTabs.Items.Add($tab)
     }
     $ui.propertyTabs.SelectedIndex = $selected
+    # OK, Cancel and Apply when a field can be changed.
+    if ($state.Edits.Count) {
+        $ui.propertiesOkButton.IsVisible = $true
+        $ui.propertiesApplyButton.IsVisible = $true
+        $ui.propertiesCloseButton.Content = Get-OADUCText 'Cancel'
+    }
+    foreach ($button in $ui.propertiesOkButton, $ui.propertiesApplyButton) { $button.Tag = $state }
+    $ui.propertiesApplyButton.Add_Click({ param($control) $null = Invoke-OADUCPropertiesApply -State $control.Tag })
+    $ui.propertiesOkButton.Add_Click({ param($control) if (Invoke-OADUCPropertiesApply -State $control.Tag) { $control.Tag.Window.Close() } })
     # The permissions read when their page is first shown.
     $ui.propertyTabs.Tag = $state
     $ui.propertyTabs.add_SelectionChanged({ param($tabs) Update-OADUCPropertiesSecurityShown -State $tabs.Tag })

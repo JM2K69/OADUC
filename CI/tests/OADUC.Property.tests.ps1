@@ -54,12 +54,13 @@ InModuleScope -ModuleName OADUC {
                 canonicalName = 'corp.contoso.com/Paris/Users/Zoe Martin'
             }
             $Pages = @(New-OADUCPropertyPage -Attributes $Attributes -DomainName 'corp.contoso.com' -NetBiosName 'CORP' -PrimaryGroup "CN=Domain Users,CN=Users,$Domain")
-            @($Pages.Name) | Should -Be @('General', 'Address', 'Account', 'Profile', 'Telephones', 'Organization', 'Member Of', 'Object')
+            @($Pages.Name) | Should -Be @('General', 'Address', 'Account', 'Profile', 'Telephones', 'Organization', 'Member Of', 'Object', 'Attributes')
             (Get-TestField $Pages 'General' 'Display name').Value | Should -Be 'Zoe Martin'
             (Get-TestField $Pages 'General' 'Telephone number').Value | Should -Be '+33 1 23 45 67 89'
             (Get-TestField $Pages 'Address' 'Country/region').Value | Should -Be 'France'
             (Get-TestField $Pages 'Account' 'User logon name').Value | Should -Be 'zmartin@corp.contoso.com'
-            (Get-TestField $Pages 'Account' 'User logon name (pre-Windows 2000)').Value | Should -Be 'CORP\zmartin'
+            $Logon = Get-TestField $Pages 'Account' 'User logon name (pre-Windows 2000)'
+            "$($Logon.Prefix)$($Logon.Value)" | Should -Be 'CORP\zmartin' -Because 'the account, after the NetBIOS name of the domain'
             $Flags = @((Get-TestPage $Pages 'Account').Fields | Where-Object IsFlag)
             $Flags.Count | Should -Be 8
             @($Flags | Where-Object Checked).Label | Should -Be @(
@@ -109,7 +110,7 @@ InModuleScope -ModuleName OADUC {
                 member = @("CN=Zoe Martin,OU=Users,OU=Paris,$Domain", "CN=Alice Martin,OU=Users,OU=Paris,$Domain"); managedBy = "CN=Alice Martin,OU=Users,OU=Paris,$Domain"
             }
             $Pages = @(New-OADUCPropertyPage -Attributes $Attributes -DomainName 'corp.contoso.com')
-            @($Pages.Name) | Should -Be @('General', 'Members', 'Member Of', 'Managed By', 'Object')
+            @($Pages.Name) | Should -Be @('General', 'Members', 'Member Of', 'Managed By', 'Object', 'Attributes')
             (Get-TestField $Pages 'General' 'Group scope').Value | Should -Be $Scope
             (Get-TestField $Pages 'General' 'Group type').Value | Should -Be $Type
             (Get-TestField $Pages 'General' 'Notes').Value | Should -Be 'A note'
@@ -131,7 +132,7 @@ InModuleScope -ModuleName OADUC {
                 operatingSystemVersion = '10.0 (26100)'; location = 'Paris, floor 2'
             }
             $Pages = @(New-OADUCPropertyPage -Attributes $Attributes -DomainName 'corp.contoso.com' -PrimaryGroup "CN=Domain Computers,CN=Users,$Domain")
-            @($Pages.Name) | Should -Be @('General', 'Operating System', 'Member Of', 'Location', 'Managed By', 'Object')
+            @($Pages.Name) | Should -Be @('General', 'Operating System', 'Member Of', 'Location', 'Managed By', 'Object', 'Attributes')
             (Get-TestField $Pages 'General' 'Computer name (pre-Windows 2000)').Value | Should -Be 'PAR-WS-001'
             (Get-TestField $Pages 'General' 'Role').Value | Should -Be $Role
             (Get-TestField $Pages 'General' 'Account is disabled').Checked | Should -BeFalse
@@ -146,7 +147,7 @@ InModuleScope -ModuleName OADUC {
             $Expires = [datetime]::new(2026, 12, 18, 7, 45, 10, [DateTimeKind]::Utc)
             $Computer = @{ objectClass = @('top', 'person', 'organizationalPerson', 'user', 'computer'); name = 'PAR-WS-001'; userAccountControl = '4096' }
             $Pages = @(New-OADUCPropertyPage -Attributes (New-TestAttribute ($Computer + @{ 'msLAPS-PasswordExpirationTime' = "$($Expires.ToFileTimeUtc())"; 'ms-Mcs-AdmPwdExpirationTime' = '0' })) -DomainName 'corp.contoso.com')
-            @($Pages.Name) | Should -Be @('General', 'Operating System', 'Member Of', 'Location', 'Managed By', 'LAPS', 'Object')
+            @($Pages.Name) | Should -Be @('General', 'Operating System', 'Member Of', 'Location', 'Managed By', 'LAPS', 'Object', 'Attributes')
             (Get-TestField $Pages 'LAPS' 'Type').Value | Should -Be 'Windows LAPS'
             (Get-TestField $Pages 'LAPS' 'Current LAPS password expiration').Value | Should -Be (& $Time '2026-12-18 07:45:10')
             @((Get-TestPage $Pages 'LAPS').Fields.Label) | Should -Not -Contain 'LAPS password' -Because 'the password is read when it is asked for, by the window'
@@ -169,13 +170,13 @@ InModuleScope -ModuleName OADUC {
 
         It 'Shows a contact, an organizational unit and another object as their kind' {
             $Contact = @(New-OADUCPropertyPage -Attributes (New-TestAttribute @{ objectClass = @('top', 'person', 'organizationalPerson', 'contact'); givenName = 'Paul' }) -DomainName 'corp.contoso.com')
-            @($Contact.Name) | Should -Be @('General', 'Address', 'Telephones', 'Organization', 'Member Of', 'Object')
+            @($Contact.Name) | Should -Be @('General', 'Address', 'Telephones', 'Organization', 'Member Of', 'Object', 'Attributes')
             (Get-TestField $Contact 'General' 'First name').Value | Should -Be 'Paul'
             $Unit = @(New-OADUCPropertyPage -Attributes (New-TestAttribute @{ objectClass = @('top', 'organizationalUnit'); description = 'Paris'; l = 'Paris' }) -DomainName 'corp.contoso.com')
-            @($Unit.Name) | Should -Be @('General', 'Managed By', 'Object')
+            @($Unit.Name) | Should -Be @('General', 'Managed By', 'Object', 'Attributes')
             (Get-TestField $Unit 'General' 'City').Value | Should -Be 'Paris'
             $Other = @(New-OADUCPropertyPage -Attributes (New-TestAttribute @{ objectClass = @('top', 'printQueue'); description = 'Floor 2' }) -DomainName 'corp.contoso.com')
-            @($Other.Name) | Should -Be @('General', 'Object')
+            @($Other.Name) | Should -Be @('General', 'Object', 'Attributes')
             (Get-TestField $Other 'Object' 'Object class').Value | Should -Be 'printQueue'
         }
 
@@ -185,14 +186,41 @@ InModuleScope -ModuleName OADUC {
             (Get-TestField $Pages 'Account' 'User logon name (pre-Windows 2000)').Value | Should -Be '' -Because 'neither the account nor the NetBIOS name is known'
         }
 
-        It 'Adds the page of every attribute in the advanced view: by name, the values joined' {
-            $Attributes = New-TestAttribute @{ objectClass = @('top', 'group'); name = 'Admins'; member = @('CN=B', 'CN=A'); groupType = '-2147483646' }
-            @(New-OADUCPropertyPage -Attributes $Attributes -DomainName 'corp.contoso.com').Name | Should -Not -Contain 'Attributes'
+        It 'Adds the page of every attribute, Security in the advanced view: their names as the schema writes them, their values in words' {
+            $Attributes = New-TestAttribute @{
+                objectClass = @('top', 'group'); name = 'Admins'; member = @('CN=B', 'CN=A'); grouptype = '-2147483646'; whencreated = '20261127102324.0Z'
+                allowedAttributes = @('groupType', 'member', 'name', 'objectClass', 'whenCreated', 'info'); allowedAttributesEffective = @('member', 'info')
+            }
+            @(New-OADUCPropertyPage -Attributes $Attributes -DomainName 'corp.contoso.com').Name | Should -Not -Contain 'Security'
             $Pages = @(New-OADUCPropertyPage -Attributes $Attributes -DomainName 'corp.contoso.com' -Advanced)
-            $Pages[-1].Name | Should -Be 'Attributes'
-            @($Pages[-1].Fields.Label) | Should -Be @('groupType', 'member', 'name', 'objectClass')
+            @($Pages[-2].Name, $Pages[-1].Name) | Should -Be @('Security', 'Attributes')
+            @($Pages[-1].Fields.Label) | Should -Be @('groupType', 'member', 'name', 'objectClass', 'whenCreated') -Because 'as the schema writes them, not the lists of what it may have'
             (Get-TestField $Pages 'Attributes' 'member').Value | Should -Be 'CN=B; CN=A' -Because 'as the domain controller gives them'
             (Get-TestField $Pages 'Attributes' 'objectClass').ToString() | Should -Be 'objectClass: top; group'
+            (Get-TestField $Pages 'Attributes' 'groupType').Value | Should -Be '0x80000002 = ( ACCOUNT_GROUP | SECURITY_ENABLED )'
+            (Get-TestField $Pages 'Attributes' 'whenCreated').Value | Should -Be ([datetime]::new(2026, 11, 27, 10, 23, 24, [DateTimeKind]::Utc).ToLocalTime().ToString('yyyy-MM-dd HH:mm:ss'))
+        }
+
+        It 'Says the values of the Attribute Editor in words: <Name> <Value>' -ForEach @(
+            @{ Name = 'accountExpires'; Value = '9223372036854775807'; Shown = '(never)' }
+            @{ Name = 'accountExpires'; Value = '0'; Shown = '(never)' }
+            @{ Name = 'lockoutTime'; Value = '0'; Shown = '0' }
+            @{ Name = 'userAccountControl'; Value = '66050'; Shown = '0x10202 = ( ACCOUNTDISABLE | NORMAL_ACCOUNT | DONT_EXPIRE_PASSWORD )' }
+            @{ Name = 'description'; Value = 'Helpdesk'; Shown = 'Helpdesk' }
+        ) {
+            Format-OADUCAttributeValue -Name $Name -Value $Value | Should -Be $Shown
+        }
+
+        It 'Says what each field changes: its attribute, and how' {
+            $Pages = @(New-OADUCPropertyPage -Attributes (New-TestAttribute @{ objectClass = @('top', 'user'); sAMAccountName = 'zmartin'; userAccountControl = '512'; manager = "CN=Bob Durand,OU=Users,$Domain" }) -DomainName 'corp.contoso.com' -NetBiosName 'CORP')
+            $Logon = Get-TestField $Pages 'Account' 'User logon name (pre-Windows 2000)'
+            @($Logon.Prefix, $Logon.Value, $Logon.Attribute) | Should -Be @('CORP\', 'zmartin', 'sAMAccountName')
+            $Disabled = Get-TestField $Pages 'Account' 'Account is disabled'
+            @($Disabled.Attribute, $Disabled.Kind, $Disabled.Bit) | Should -Be @('userAccountControl', 'Flag', 2)
+            @((Get-TestField $Pages 'Account' 'User must change password at next logon').Kind, (Get-TestField $Pages 'Account' 'Account expires').Kind) | Should -Be @('MustChange', 'Expires')
+            $Manager = Get-TestField $Pages 'Organization' 'Manager'
+            @($Manager.Kind, $Manager.Value, $Manager.Raw) | Should -Be @('Reference', 'Bob Durand', "CN=Bob Durand,OU=Users,$Domain")
+            (Get-TestField $Pages 'Object' 'GUID').Attribute | Should -BeNullOrEmpty -Because 'read only'
         }
 
         It 'Shows a time as the pages do, in local time, and no time for 0 or never' {
@@ -230,11 +258,13 @@ InModuleScope -ModuleName OADUC {
             "$Sheet" | Should -Be 'Alice Martin'
             $Sheet.ObjectClass | Should -Be 'user'
             $Sheet.Attributes['SAMACCOUNTNAME'] | Should -Be @('amartin') -Because 'the attributes by their name, whatever its case'
-            (Get-TestField $Sheet.Pages 'Account' 'User logon name (pre-Windows 2000)').Value | Should -Be 'CORP\amartin'
+            $Logon = Get-TestField $Sheet.Pages 'Account' 'User logon name (pre-Windows 2000)'
+            "$($Logon.Prefix)$($Logon.Value)" | Should -Be 'CORP\amartin'
             $MemberOf = $Sheet.GetPage('Member Of')
             @($MemberOf.Items.Name) | Should -Be @('Domain Users', 'GL-Paris-Share-RW')
             @($MemberOf.Items | Where-Object IsPrimary).Name | Should -Be @('Domain Users') -Because 'the RID of its primaryGroupID in the domain of its SID'
-            $Sheet.GetPage('Attributes') | Should -BeNullOrEmpty
+            $Sheet.GetPage('Security') | Should -BeNullOrEmpty -Because 'the advanced view only'
+            $Sheet.Pages[-1].Name | Should -Be 'Attributes'
             $Group = Get-OADUCObjectProperty -Directory $Directory -DistinguishedName "CN=GL-Paris-Share-RW,OU=Groups,OU=Paris,OU=Sites,$Domain" -Advanced
             @($Group.GetPage('Members').Items.Name) | Should -Contain 'Alice Martin' -Because 'the objects whose memberOf has it'
             $Group.Pages[-1].Name | Should -Be 'Attributes'
@@ -341,6 +371,88 @@ InModuleScope -ModuleName OADUC {
             Should -Invoke Write-OADUCLogEntry -Times 1 -Exactly -ParameterFilter { $Level -eq 'Error' -and $Message -eq "The attributes of CN=Zoe Martin,$Users cannot be read from dc1.corp.contoso.com." }
             Mock Invoke-OADUCLdapSearch { }
             { Get-OADUCObjectProperty -Directory $Ldap -DistinguishedName "CN=Nobody,$Domain" } | Should -Throw '*not in the directory*'
+        }
+    }
+
+    Describe 'Attributes changed' {
+        BeforeAll { $Alice = "CN=Alice Martin,OU=Users,OU=Paris,OU=Sites,$Domain" }
+
+        It 'Replaces, adds, removes and clears values in memory, the properties of the object with them, then the audit log' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            Mock Write-OADUCAuditEntry { }
+            Set-OADUCObject -Directory $Directory -Identity amartin -Replace @{ title = 'Accountant'; otherTelephone = '01', '02'; displayName = 'Alice M.' }
+            Set-OADUCObject -Directory $Directory -Identity amartin -Add @{ otherTelephone = '03', '01' } -Remove @{ otherTelephone = '02' }
+            $Read = $Directory.ReadAttributes($Alice)
+            @($Read['title'][0], $Read['displayName'][0]) | Should -Be @('Accountant', 'Alice M.')
+            $Read['otherTelephone'] | Should -Be @('01', '03') -Because 'a value there already is not added twice'
+            $Directory.FindObject('amartin').DisplayName | Should -Be 'Alice M.' -Because 'the property of the object'
+            Set-OADUCObject -Directory $Directory -Identity amartin -Clear title, otherTelephone
+            $Read = $Directory.ReadAttributes($Alice)
+            @($Read.ContainsKey('title'), $Read.ContainsKey('otherTelephone')) | Should -Be @($false, $false)
+            Set-OADUCObject -Directory $Directory -Identity amartin -Replace @{ userAccountControl = '514' }
+            $Directory.FindObject('amartin').IsDisabled | Should -BeTrue
+            Should -Invoke Write-OADUCAuditEntry -Times 1 -ParameterFilter { $Action -eq 'SetAttributes' -and $ObjectName -eq 'Alice Martin' -and $Details.title.After -eq 'Accountant' -and $Details.title.Before -eq '' }
+        }
+
+        It 'Refuses <Case>' -ForEach @(
+            @{ Case = 'the name of the object'; Replace = @{ name = 'Alice' }; Message = "*'name' is the name of the object: Rename-OADUCObject*" }
+            @{ Case = 'its groups'; Replace = @{ memberOf = 'CN=X' }; Message = "*'memberOf' is kept by the domain controller from the members of the groups*" }
+            @{ Case = 'a password'; Replace = @{ unicodePwd = 'x' }; Message = "*'unicodePwd' is a password: Set-OADUCAccountPassword*" }
+            @{ Case = 'what the domain controller keeps'; Replace = @{ objectGUID = 'x' }; Message = "*'objectGUID' is kept by the domain controller*" }
+            @{ Case = 'an account name used twice'; Replace = @{ sAMAccountName = 'bdurand' }; Message = "*'bdurand' is the one of Bob Durand already*" }
+            @{ Case = 'a number that is not one'; Replace = @{ userAccountControl = 'many' }; Message = '*userAccountControl is a number*' }
+        ) {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            Set-OADUCObject -Directory $Directory -Identity amartin -Replace $Replace -ErrorVariable Refused -ErrorAction SilentlyContinue
+            $Refused[0].Exception.Message | Should -BeLike $Message
+        }
+
+        It 'Changes nothing with -WhatIf, says what changes, and refuses nothing to change' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            Set-OADUCObject -Directory $Directory -Identity amartin -Replace @{ title = 'Accountant' } -WhatIf
+            $Directory.ReadAttributes($Alice).ContainsKey('title') | Should -BeFalse
+            Set-OADUCObject -Directory $Directory -Identity amartin -ErrorVariable Nothing -ErrorAction SilentlyContinue
+            $Nothing[0].Exception.Message | Should -BeLike 'Give what changes*'
+        }
+
+        It 'Sends one modify request over LDAP: values replaced, added, deleted, an attribute cleared only when it has values; then the audit log' {
+            $Ldap = [OADUCLdapDirectory]::new('corp.contoso.com', $Domain, 'dc1.corp.contoso.com', 'Active Directory')
+            $script:Requests = [System.Collections.Generic.List[object]]::new()
+            Mock New-OADUCDirectoryConnection { [pscustomobject]@{} | Add-Member -MemberType ScriptMethod -Name Dispose -Value { } -PassThru | Add-Member -MemberType ScriptMethod -Name SendRequest -Value { param($Request) $script:Requests.Add($Request) } -PassThru }
+            Mock Invoke-OADUCLdapSearch -ParameterFilter { $Attribute -contains '*' } { New-TestEntry $SearchBase @{ objectClass = [object[]]@('top', 'user'); name = [object[]]@('Alice Martin'); title = [object[]]@('Clerk'); otherTelephone = [object[]]@('01') } }
+            Mock Write-OADUCAuditEntry { }
+            $Item = [OADUCObject]@{ Name = 'Alice Martin'; DistinguishedName = $Alice; ObjectClass = 'user' }
+            $Ldap.SetAttributes($Item, @{ title = 'Accountant'; pager = @(); department = @() }, @{ otherTelephone = '02' }, @{ otherTelephone = '01' })
+            $script:Requests.Count | Should -Be 1
+            @($script:Requests[0].Modifications | ForEach-Object { "$($_.Operation) $($_.Name) $(@($_.GetValues([string])) -join ',')" } | Sort-Object) | Should -Be @('Add otherTelephone 02', 'Delete otherTelephone 01', 'Replace title Accountant') -Because 'pager and department have no value to clear'
+            Should -Invoke Write-OADUCAuditEntry -Times 1 -Exactly -ParameterFilter { $Action -eq 'SetAttributes' -and $Details.title.Before -eq 'Clerk' -and $Details.title.After -eq 'Accountant' -and $Details.otherTelephone.After -eq '02' }
+        }
+
+        It 'Says why the domain controller refused a change of attributes, and writes nothing to the audit log' {
+            $Ldap = [OADUCLdapDirectory]::new('corp.contoso.com', $Domain, 'dc1.corp.contoso.com', 'Active Directory')
+            Mock New-OADUCDirectoryConnection {
+                [pscustomobject]@{} | Add-Member -MemberType ScriptMethod -Name Dispose -Value { } -PassThru | Add-Member -MemberType ScriptMethod -Name SendRequest -Value {
+                    $Problem = [System.Exception]::new('Refused')
+                    $Problem | Add-Member -NotePropertyName Response -NotePropertyValue ([pscustomobject]@{ ResultCode = 'InsufficientAccessRights'; ErrorMessage = '00002098: SecErr' })
+                    throw $Problem
+                } -PassThru
+            }
+            Mock Invoke-OADUCLdapSearch -ParameterFilter { $Attribute -contains '*' } { New-TestEntry $SearchBase @{ objectClass = [object[]]@('top', 'user'); name = [object[]]@('Alice Martin') } }
+            Mock Write-OADUCAuditEntry { }
+            Mock Write-OADUCLogEntry { }
+            $Item = [OADUCObject]@{ Name = 'Alice Martin'; DistinguishedName = $Alice; ObjectClass = 'user' }
+            { $Ldap.SetAttributes($Item, @{ title = 'Accountant' }, @{}, @{}) } | Should -Throw '*The change of Alice Martin (title)*'
+            Should -Invoke Write-OADUCAuditEntry -Times 0 -Exactly
+        }
+
+        It 'Checks the values typed for the syntax of an attribute' {
+            Test-OADUCAttributeValue -Schema @{ Name = 'badPwdCount'; IsSingleValued = $true; Syntax = '2.5.5.9' } -Value 'x' | Should -BeLike '*is a number*'
+            Test-OADUCAttributeValue -Schema @{ Name = 'flag'; IsSingleValued = $true; Syntax = '2.5.5.8' } -Value 'yes' | Should -BeLike '*TRUE or FALSE*'
+            Test-OADUCAttributeValue -Schema @{ Name = 'manager'; IsSingleValued = $true; Syntax = '2.5.5.1' } -Value 'Bob' | Should -BeLike '*distinguished name*'
+            Test-OADUCAttributeValue -Schema @{ Name = 'title'; IsSingleValued = $true; Syntax = '2.5.5.12' } -Value 'a', 'b' | Should -Be 'title has one value.'
+            Test-OADUCAttributeValue -Schema @{ Name = 'url'; IsSingleValued = $false; Syntax = '2.5.5.12' } -Value 'a', 'b' | Should -BeNullOrEmpty
+            Test-OADUCBinaryAttributeSyntax -Schema @{ Syntax = '2.5.5.10' } | Should -BeTrue
+            (Get-OADUCAttributeSchema -Directory (Import-OADUCDirectory -Path $SamplePath) -Name 'otherTelephone').IsSingleValued | Should -BeFalse
         }
     }
 }

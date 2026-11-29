@@ -1,17 +1,19 @@
 # Set-OADUCObject
 
-Changes an object or a container: its protection from accidental deletion.
+Changes an object or a container: its attributes, its protection from accidental deletion.
 
 _L'aide de la commande, telle que `Get-Help Set-OADUCObject -Full` la donne (en anglais)._
 
 ## Syntaxe
 
 ```powershell
-Set-OADUCObject [-Identity] <string> -ProtectedFromAccidentalDeletion <bool> [-PassThru] [-Server <string>] [-Credential <pscredential>] [-UseSsl] [-WhatIf] [-Confirm] [<CommonParameters>]
-Set-OADUCObject [-Identity] <string> -ProtectedFromAccidentalDeletion <bool> -Directory <OADUCDirectory> [-PassThru] [-WhatIf] [-Confirm] [<CommonParameters>]
+Set-OADUCObject [-Identity] <string> [-Replace <hashtable>] [-Add <hashtable>] [-Remove <hashtable>] [-Clear <string[]>] [-ProtectedFromAccidentalDeletion <bool>] [-PassThru] [-Server <string>] [-Credential <pscredential>] [-UseSsl] [-WhatIf] [-Confirm] [<CommonParameters>]
+Set-OADUCObject [-Identity] <string> -Directory <OADUCDirectory> [-Replace <hashtable>] [-Add <hashtable>] [-Remove <hashtable>] [-Clear <string[]>] [-ProtectedFromAccidentalDeletion <bool>] [-PassThru] [-WhatIf] [-Confirm] [<CommonParameters>]
 ```
 
 ## Description
+
+Changes its attributes, as its property pages and the Attribute Editor of Active Directory Users and Computers do, and as Set-ADObject: -Replace gives an attribute its values (an empty one clears it), -Add and -Remove add values to an attribute of several values or remove some, -Clear clears attributes. Over LDAP in one request, the domain controller checking each value; the names, the groups, the passwords and what the domain controller keeps are not changed here (Rename-OADUCObject, Add-OADUCGroupMember, Set-OADUCAccountPassword).
 
 Protects an object or a container from accidental deletion, or no longer, as "Protect object from accidental deletion" of its properties in Active Directory Users and Computers: an explicit ACE denies Everyone to delete it (and the objects of its container). Written to the domain controller the domain is read from, then to the audit log; an add-on may refuse it (BeforeChange).
 
@@ -25,13 +27,45 @@ The object: distinguished name, account name (DOMAIN\name too), user principal n
 |---|---|---|---|---|
 | `String` | Oui | 1 | Aucune | Oui |
 
+### -Replace
+
+The attributes and their new values: @{ description = 'Helpdesk'; otherTelephone = '01 02', '03 04' }.
+
+| Type | Obligatoire | Position | Valeur par défaut | Accepte le pipeline |
+|---|---|---|---|---|
+| `Hashtable` | Non | Nommé | Aucune | Non |
+
+### -Add
+
+Values added to attributes of several values: @{ otherTelephone = '05 06' }.
+
+| Type | Obligatoire | Position | Valeur par défaut | Accepte le pipeline |
+|---|---|---|---|---|
+| `Hashtable` | Non | Nommé | Aucune | Non |
+
+### -Remove
+
+Values removed from attributes of several values.
+
+| Type | Obligatoire | Position | Valeur par défaut | Accepte le pipeline |
+|---|---|---|---|---|
+| `Hashtable` | Non | Nommé | Aucune | Non |
+
+### -Clear
+
+The attributes cleared: their values removed.
+
+| Type | Obligatoire | Position | Valeur par défaut | Accepte le pipeline |
+|---|---|---|---|---|
+| `String[]` | Non | Nommé | Aucune | Non |
+
 ### -ProtectedFromAccidentalDeletion
 
 $true: protected from accidental deletion; $false: no longer.
 
 | Type | Obligatoire | Position | Valeur par défaut | Accepte le pipeline |
 |---|---|---|---|---|
-| `Boolean` | Oui | Nommé | Aucune | Non |
+| `Boolean` | Non | Nommé | Aucune | Non |
 
 ### -PassThru
 
@@ -91,6 +125,18 @@ LDAPS (port 636): the certificate of the server must be trusted by the system.
 
 ```powershell
 Set-OADUCObject -Identity "OU=Staging,$($domain.Domain.DistinguishedName)" -ProtectedFromAccidentalDeletion $false
+```
+
+### Exemple 2
+
+```powershell
+Set-OADUCObject -Identity amartin -Replace @{ title = 'Accountant'; department = 'Finance' } -Clear pager
+```
+
+### Exemple 3
+
+```powershell
+Get-OADUCObject -Container 'OU=Users,OU=Paris,OU=Sites,DC=corp,DC=contoso,DC=com' -Type User | Set-OADUCObject -Replace @{ company = 'Contoso' } -WhatIf
 ```
 
 ## Sorties

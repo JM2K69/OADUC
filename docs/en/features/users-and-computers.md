@@ -34,7 +34,7 @@ of an administrator of the domain:
 - The objects of a container are read when it is selected, one level, never the whole domain at
   once: a domain of many objects opens as fast as a small one.
 - **Advanced Features** shows the containers and objects kept for the advanced view (`CN=System`
-  and what is in it, `LostAndFound`...), and the page **Attributes** of the properties.
+  and what is in it, `LostAndFound`...), and the page **Security** of the properties.
 - **Refresh** (F5) reads the domain again, the container selected and the advanced view kept.
 
 ## Find { #find }
@@ -56,11 +56,41 @@ A double-click on an object, or **Properties** in its menu, opens its properties
 their own, beside the console, its pages listed on the left, as the property pages of Active
 Directory Users and Computers for its kind: General, Address, Account (its logon names and its
 options), Profile, Telephones, Organization, Member Of (its primary group said under it), Members,
-Managed By, Operating System, Location, [LAPS](#laps), Object, and [Security](#security) and Attributes, every attribute and its values, in
-the advanced view. They are read when the window opens; several can be open at once, and they
-close with the console.
+Managed By, Operating System, Location, [LAPS](#laps), Object, [Security](#security) in the
+advanced view, and [Attributes](#attributes). They are read when the window opens; several can be
+open at once, and they close with the console.
 
 ![The properties of a user](../assets/screenshots/07-users-computers-properties.png)
+
+The fields are changed there, as in Active Directory Users and Computers: the names, the address,
+the logon names (the account name after the NetBIOS name of the domain), the options of the account
+(Password never expires, Account is disabled... the bits of `userAccountControl`; User must change
+password at next logon; Unlock account, when it is locked out), **Account expires** (Never, or a
+date), the profile, the telephones, the organization, and **Manager** and **Managed By**
+(**Change...** chooses the user or contact in the window Select, **Clear**). **Apply** writes what
+changed in one change of the domain (the add-ons, then the [audit log](audit-log.md), `SetAttributes`:
+each attribute, its values before and after), **OK** writes and closes, **Cancel** forgets it; a
+refusal of the domain controller (an account name used twice, a right the account has not) is said
+under the pages, the fields kept. What the account may not write (the domain controller says it:
+`allowedAttributesEffective`), what the domain controller keeps (the GUID, the SID, the times), the
+names (Rename), the groups (Member Of) and the scope of a group stay read only.
+
+![The page General being changed](../assets/screenshots/38-users-computers-edit.png)
+
+### Attributes { #attributes }
+
+The page **Attributes**, as the Attribute Editor of Active Directory Users and Computers: every
+attribute of the object, its name as the schema writes it, its values in words (a time in local
+time, `(never)`, the flags of `userAccountControl` and `groupType`); the text above filters them,
+**Show only attributes that have values** cleared lists those it may have too (`<not set>`). A
+double-click or **Edit...** opens the editor of an attribute: one value (String Attribute Editor:
+**Clear**) or several (Multi-valued String Editor: **Add**, **Remove**), the values checked against
+its syntax (a number, TRUE or FALSE, a distinguished name, a generalized time) and written at once.
+An attribute in bytes (a SID, a security descriptor...) is shown, not changed.
+
+![The page Attributes](../assets/screenshots/39-users-computers-attributes.png)
+
+![The editor of an attribute](../assets/screenshots/40-users-computers-attribute-editor.png)
 
 The pages **Members** of a group and **Member Of** of an object have **Add...** and **Remove**:
 Add chooses the objects, or the groups, in the window Select (their name begins with the text, the
@@ -100,8 +130,8 @@ account (legacy LAPS does not keep it) and when the password was set.
   only.
 - Why a password is not read (the account may not, it is not decrypted) is said under the pages.
 
-The passwords are never among the attributes of the properties, not even on the page Attributes of
-the advanced view: only the LAPS page reads them, so that each read is in the audit log.
+The passwords are never among the attributes of the properties, not even on the page Attributes:
+only the LAPS page reads them, so that each read is in the audit log.
 
 ![The LAPS page of a computer](../assets/screenshots/17-users-computers-laps.png)
 

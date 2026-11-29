@@ -61,11 +61,12 @@ déplacé.
 | [`Rename-OADUCObject`](commands/rename-oaducobject.md) `-Identity -NewName [-PassThru]` `[-Directory] [-Server] [-Credential] [-UseSsl] [-WhatIf] [-Confirm]` | renomme un objet ou un conteneur (son CN ou son OU) |
 | [`Move-OADUCObject`](commands/move-oaducobject.md) `-Identity -TargetPath [-PassThru]` `[-Directory] [-Server] [-Credential] [-UseSsl] [-WhatIf] [-Confirm]` | déplace un objet ou un conteneur vers un conteneur de l'arborescence, pas un conteneur sous lui-même |
 | [`Remove-OADUCObject`](commands/remove-oaducobject.md) `-Identity [-Recursive]` `[-Directory] [-Server] [-Credential] [-UseSsl] [-WhatIf] [-Confirm]` | supprime un objet ou un conteneur (avec ce qu'il contient : `-Recursive`) ; un objet protégé contre la suppression accidentelle est refusé ; demande confirmation |
-| [`Set-OADUCObject`](commands/set-oaducobject.md) `-Identity -ProtectedFromAccidentalDeletion [-PassThru]` `[-Directory] [-Server] [-Credential] [-UseSsl] [-WhatIf] [-Confirm]` | protège un objet contre la suppression accidentelle, ou plus |
+| [`Set-OADUCObject`](commands/set-oaducobject.md) `-Identity [-Replace] [-Add] [-Remove] [-Clear] [-ProtectedFromAccidentalDeletion] [-PassThru]` `[-Directory] [-Server] [-Credential] [-UseSsl] [-WhatIf] [-Confirm]` | modifie les attributs d'un objet (valeurs remplacées, ajoutées, retirées, effacées), comme ses propriétés et l'Éditeur d'attributs ; le protège contre la suppression accidentelle, ou plus |
 
 ```powershell
 Move-OADUCObject -Directory $Directory -Identity amartin -TargetPath "OU=Disabled Objects,$($Directory.Domain.DistinguishedName)"
 Set-OADUCObject -Directory $Directory -Identity "OU=Staging,$($Directory.Domain.DistinguishedName)" -ProtectedFromAccidentalDeletion $false
+Set-OADUCObject -Directory $Directory -Identity amartin -Replace @{ title = 'Comptable'; department = 'Finance' } -Add @{ otherTelephone = '05 49 00 00 02' } -Clear pager
 Remove-OADUCObject -Directory $Directory -Identity "OU=Staging,$($Directory.Domain.DistinguishedName)" -Recursive
 ```
 

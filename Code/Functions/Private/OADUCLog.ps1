@@ -27,7 +27,7 @@ $script:OADUCAuditEventId = @{
     # The users and computers, from 1100: numbers HGPM does not use.
     EnableAccount = 1101; DisableAccount = 1102; UnlockAccount = 1103; ResetPassword = 1104
     NewUser = 1111; NewGroup = 1112; NewComputer = 1113; NewContact = 1114; NewOrganizationalUnit = 1115
-    RenameObject = 1121; MoveObject = 1122; RemoveObject = 1123; SetDeletionProtection = 1124
+    RenameObject = 1121; MoveObject = 1122; RemoveObject = 1123; SetDeletionProtection = 1124; SetAttributes = 1125
     AddGroupMember = 1131; RemoveGroupMember = 1132
     # LAPS: a password read, its expiration changed.
     ReadLapsPassword = 1141; SetLapsPasswordExpiration = 1142

@@ -414,7 +414,8 @@ InModuleScope -ModuleName OADUC {
             $Sheet.ObjectClass | Should -Be 'user'
             $Sheet.Attributes['objectSid'] | Should -Be @($Administrator.ObjectSid) -Because 'read as bytes, shown as its text'
             $Sheet.Attributes['objectGUID'] | Should -Be @($Administrator.ObjectGuid)
-            & $Field $Sheet 'Account' 'User logon name (pre-Windows 2000)' | Should -Be "$($Directory.NetBiosName)\$($Administrator.SamAccountName)"
+            $Logon = @($Sheet.GetPage('Account').Fields | Where-Object Label -EQ 'User logon name (pre-Windows 2000)')[0]
+            "$($Logon.Prefix)$($Logon.Value)" | Should -Be "$($Directory.NetBiosName)\$($Administrator.SamAccountName)" -Because 'the account after the NetBIOS name of the domain'
             & $Field $Sheet 'Object' 'Canonical name of object' | Should -Be "$($Directory.DomainName)/Users/$($Administrator.Name)"
             & $Field $Sheet 'Object' 'Created' | Should -Match '^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$'
             & $Field $Sheet 'Account' 'Password last set' | Should -Match '^\d{4}-' -Because 'a FILETIME'
@@ -1031,6 +1032,58 @@ InModuleScope -ModuleName OADUC {
                 @($Sheet.GetPage('LAPS').Fields | Where-Object Label -EQ 'Type')[0].Value | Should -Be 'Windows LAPS'
                 # Its protection from accidental deletion, read from its DACL: its unit was made without.
                 @((Get-OADUCObjectProperty -Directory $Read -DistinguishedName $Unit).GetPage('Object').Fields | Where-Object Label -EQ 'Protect object from accidental deletion')[0].Checked | Should -BeFalse
+            } finally {
+                $Connection = New-OADUCDirectoryConnection -Directory $Read
+                try {
+                    if (Invoke-OADUCLdapSearch -Connection $Connection -SearchBase $Unit -Scope Base -Attribute 'ou' -AllowMissing) {
+                        $Request = [System.DirectoryServices.Protocols.DeleteRequest]::new($Unit)
+                        [void]$Request.Controls.Add([System.DirectoryServices.Protocols.TreeDeleteControl]::new())
+                        [void]$Connection.SendRequest($Request)
+                    }
+                } finally {
+                    $Connection.Dispose()
+                }
+            }
+        }
+
+        It 'Changes the attributes of a user of the test OU as its properties do: replaced, added, removed, cleared; its manager, its options' {
+            # A unit of its own below OU=OADUC Tests (never Tier 0), with a user and its manager, deleted after.
+            $Tests = "OU=OADUC Tests,$($Directory.Domain.DistinguishedName)"
+            $Connection = New-OADUCDirectoryConnection -Directory $Directory
+            try {
+                if (-not (Invoke-OADUCLdapSearch -Connection $Connection -SearchBase $Tests -Scope Base -Attribute 'ou' -AllowMissing)) {
+                    [void]$Connection.SendRequest([System.DirectoryServices.Protocols.AddRequest]::new($Tests, 'organizationalUnit'))
+                }
+            } finally {
+                $Connection.Dispose()
+            }
+            $Read = Get-OADUCDirectory -Server $env:OADUC_TEST_LDAP_SERVER
+            $Unit = "OU=oaduc-test-attributes,$Tests"
+            try {
+                $null = New-OADUCOrganizationalUnit -Directory $Read -Path $Tests -Name 'oaduc-test-attributes' -ProtectedFromAccidentalDeletion $false
+                $User = New-OADUCUser -Directory $Read -Path $Unit -Name 'OADUC Test Attributes' -SamAccountName 'oaduc-test-attr'
+                $Boss = New-OADUCUser -Directory $Read -Path $Unit -Name 'OADUC Test Boss' -SamAccountName 'oaduc-test-boss'
+                Set-OADUCObject -Directory $Read -Identity $User.DistinguishedName -Replace @{ title = 'Tester'; department = 'Quality'; otherTelephone = '01 02', '03 04'; manager = $Boss.DistinguishedName }
+                Set-OADUCObject -Directory $Read -Identity $User.DistinguishedName -Add @{ otherTelephone = '05 06' } -Remove @{ otherTelephone = '01 02' } -Clear department
+                $Again = Get-OADUCDirectory -Server $env:OADUC_TEST_LDAP_SERVER
+                $Attributes = $Again.ReadAttributes($User.DistinguishedName)
+                $Attributes['title'] | Should -Be @('Tester')
+                @($Attributes['otherTelephone'] | Sort-Object) | Should -Be @('03 04', '05 06')
+                $Attributes.ContainsKey('department') | Should -BeFalse
+                $Attributes['manager'] | Should -Be @($Boss.DistinguishedName)
+                # The pages as the window shows them: the fields read back, what the account may write, the names of the schema.
+                $Sheet = Get-OADUCObjectProperty -Directory $Again -DistinguishedName $User.DistinguishedName
+                (@($Sheet.GetPage('Organization').Fields | Where-Object Label -EQ 'Manager')[0]).Value | Should -Be 'OADUC Test Boss'
+                @($Attributes['allowedAttributesEffective']) | Should -Contain 'title' -Because 'an administrator of the domain may write it'
+                @($Sheet.GetPage('Attributes').Fields.Label) | Should -Contain 'otherTelephone' -Because 'its name as the schema writes it, whatever the case the domain controller gives'
+                (Get-OADUCAttributeSchema -Directory $Again -Name 'otherTelephone').IsSingleValued | Should -BeFalse
+                (Get-OADUCAttributeSchema -Directory $Again -Name 'title').IsSingleValued | Should -BeTrue
+                # An option of the account (Password never expires), and a refusal of the domain controller in words.
+                $Control = [int]$Attributes['userAccountControl'][0]
+                Set-OADUCObject -Directory $Read -Identity $User.DistinguishedName -Replace @{ userAccountControl = "$($Control -bor 0x10000)" }
+                ([int]$Read.ReadAttributes($User.DistinguishedName)['userAccountControl'][0] -band 0x10000) | Should -Be 0x10000
+                Set-OADUCObject -Directory $Read -Identity $User.DistinguishedName -Replace @{ manager = 'CN=Nobody,DC=nowhere' } -ErrorVariable Refused -ErrorAction SilentlyContinue
+                "$Refused" | Should -BeLike '*The change of OADUC Test Attributes (manager)*'
             } finally {
                 $Connection = New-OADUCDirectoryConnection -Directory $Read
                 try {

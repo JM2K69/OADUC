@@ -581,14 +581,14 @@ InModuleScope -ModuleName OADUC {
                 (Get-OADUCAvaloniaControl $Properties 'propertiesTypeTextBlock').Text | Should -Be 'User'
                 $Tabs = Get-OADUCAvaloniaControl $Properties 'propertyTabs'
                 $Tabs.TabStripPlacement | Should -Be ([Avalonia.Controls.Dock]::Left) -Because 'the pages of an account would wrap on several rows above'
-                @($Tabs.Items.Header) | Should -Be @('General', 'Address', 'Account', 'Profile', 'Telephones', 'Organization', 'Member Of', 'Object')
+                @($Tabs.Items.Header) | Should -Be @('General', 'Address', 'Account', 'Profile', 'Telephones', 'Organization', 'Member Of', 'Object', 'Attributes')
                 $Tabs.SelectedIndex | Should -Be 0
                 $Fields = (Get-TestPageControl $Tabs.Items[0])[0]
                 @($Fields.Children | Where-Object { $_ -is [Avalonia.Controls.TextBlock] -and $_ -isnot [Avalonia.Controls.SelectableTextBlock] } | ForEach-Object Text) | Should -Contain 'First name:'
-                @($Fields.Children | Where-Object { $_ -is [Avalonia.Controls.SelectableTextBlock] } | ForEach-Object Text) | Should -Contain 'alice.martin@contoso.com'
+                @($Fields.Children | Where-Object { $_ -is [Avalonia.Controls.Grid] } | ForEach-Object { $_.Children } | Where-Object { $_ -is [Avalonia.Controls.TextBox] } | ForEach-Object Text) | Should -Contain 'alice.martin@contoso.com' -Because 'a field that can be changed'
                 $Options = @((Get-TestPageControl $Tabs.Items[2])[0].Children | Where-Object { $_ -is [Avalonia.Controls.CheckBox] })
                 $Options.Count | Should -Be 8
-                @($Options | Where-Object { -not $_.IsHitTestVisible }).Count | Should -Be 8 -Because 'read only'
+                @($Options | Where-Object { -not $_.IsHitTestVisible } | ForEach-Object Content) | Should -Be @('Unlock account. This account is currently locked out') -Because 'Unlock only when the account is locked out'
                 $MemberOf = Get-TestPageControl $Tabs.Items[6]
                 $MemberOf[0] | Should -BeOfType ([Avalonia.Controls.DataGrid])
                 @($MemberOf[0].ItemsSource.Name) | Should -Be @('Domain Users', 'GL-Paris-Share-RW')
@@ -626,13 +626,94 @@ InModuleScope -ModuleName OADUC {
                     $General = @((Get-TestPageControl $Tabs.Items[0])[0].Children | ForEach-Object Text)
                     $General | Should -Contain ("Nom du groupe (ant$([char]0xE9)rieur $([char]0xE0) Windows 2000) :")
                     $General | Should -Contain ("S$([char]0xE9)curit$([char]0xE9)")
-                    $Attributes = @((Get-TestPageControl $Tabs.Items[6])[0].Children | ForEach-Object Text)
-                    $Attributes | Should -Contain 'objectClass :' -Because 'the names of the attributes as they are'
-                    $Attributes | Should -Contain 'top; group'
+                    $Editor = $Properties.Tag.AttributePanel
+                    @($Editor.Grid.Columns.Header) | Should -Be @('Attribut', 'Valeur')
+                    @($Editor.Grid.ItemsSource | Where-Object Name -EQ 'objectClass').Value | Should -Be 'top; group' -Because 'the names of the attributes as they are'
+                    @($Editor.Grid.ItemsSource | Where-Object Name -EQ 'groupType').Value | Should -Be '0x80000002 = ( ACCOUNT_GROUP | SECURITY_ENABLED )'
+                    $Editor.Only.Content | Should -Be 'Afficher uniquement les attributs qui ont des valeurs'
                     (Get-TestPageControl $Tabs.Items[1])[2].Text | Should -Be 'Aucun' -Because 'Domain Admins has no member in the sample'
                     (Get-TestPageControl $Tabs.Items[1])[2].IsVisible | Should -BeTrue
                 }
             } finally { $null = Set-OADUCLanguage -Language 'en-US' }
+        }
+
+        It 'Changes the fields of the properties: Apply writes them, a refusal is said, OK writes and closes; the Attribute Editor' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            Start-OADUCUsersWindow -Directory $Directory -OnShown {
+                param($Ui)
+                & $Ui.OpenContainer $Paris
+                Wait-ObjectList $Ui
+                & $Ui.ShowProperties @($Ui.objectGrid.ItemsSource | Where-Object Name -EQ 'Alice Martin')[0]
+                $Properties = $Ui.Console.PropertyWindows[0]
+                $State = $Properties.Tag
+                $Apply = Get-OADUCAvaloniaControl $Properties 'propertiesApplyButton'
+                @($Apply.IsVisible, $Apply.IsEnabled, (Get-OADUCAvaloniaControl $Properties 'propertiesCloseButton').Content) | Should -Be @($true, $false, 'Cancel')
+                $Edit = { param($Label) @($State.Edits | Where-Object Label -EQ $Label)[0] }
+                (& $Edit 'Job Title').Control.Text = 'Accountant'
+                (& $Edit 'Office').Control.Text = 'Paris 2'
+                (& $Edit 'Password never expires').Control.IsChecked = $true
+                (& $Edit 'User must change password at next logon').Control.IsChecked = $true
+                (& $Edit 'User logon name (pre-Windows 2000)').Control.Text = 'amartin2'
+                (& $Edit 'Account expires').Control.Text = '2030-06-30'
+                $Apply.IsEnabled | Should -BeTrue
+                Invoke-Click $Apply
+                $Read = $Directory.ReadAttributes($State.DistinguishedName)
+                @($Read['title'][0], $Read['physicalDeliveryOfficeName'][0], $Read['sAMAccountName'][0], $Read['pwdLastSet'][0]) | Should -Be @('Accountant', 'Paris 2', 'amartin2', '0')
+                ([int]$Read['userAccountControl'][0] -band 0x10000) | Should -Be 0x10000 -Because 'Password never expires'
+                [datetime]::FromFileTimeUtc([long]$Read['accountExpires'][0]).ToLocalTime().Date | Should -Be ([datetime]::new(2030, 6, 30))
+                $Apply.IsEnabled | Should -BeFalse -Because 'written, the fields read again'
+
+                # A refusal is said under the pages: an account name used twice.
+                (& $Edit 'User logon name (pre-Windows 2000)').Control.Text = 'bdurand'
+                Invoke-Click $Apply
+                (Get-OADUCAvaloniaControl $Properties 'propertiesErrorTextBlock').Text | Should -BeLike "*bdurand*is the one of Bob Durand*"
+                (& $Edit 'User logon name (pre-Windows 2000)').Control.Text = 'amartin2'
+
+                # The manager chosen in the window Select; OK writes and closes.
+                Invoke-Click @((& $Edit 'Manager').Name.Parent.Children | Where-Object { $_ -is [Avalonia.Controls.Button] })[0]
+                $Select = $State.SelectWindow.Tag
+                $Select.Ui.selectSearchTextBox.Text = 'Bob'
+                Invoke-OADUCSelectObjectFind -State $Select
+                $Select.Ui.selectGrid.SelectedItems.Add(@($Select.Ui.selectGrid.ItemsSource)[0])
+                Invoke-Click $Select.Ui.selectOkButton
+                (& $Edit 'Manager').Name.Text | Should -Be 'Bob Durand'
+                Invoke-Click (Get-OADUCAvaloniaControl $Properties 'propertiesOkButton')
+                Invoke-UiLoop -Until { -not $Properties.IsVisible }
+                $Properties.IsVisible | Should -BeFalse
+                $Directory.ReadAttributes($State.DistinguishedName)['manager'] | Should -Be @("CN=Bob Durand,OU=Users,OU=Paris,OU=Sites,DC=corp,DC=contoso,DC=com")
+
+                # The Attribute Editor: an attribute of several values added, one the domain controller keeps refused.
+                & $Ui.ShowProperties @($Ui.objectGrid.ItemsSource | Where-Object Name -EQ 'Alice Martin')[0]
+                $Properties = @($Ui.Console.PropertyWindows)[-1]
+                $State = $Properties.Tag
+                $Editor = $State.AttributePanel
+                @($Editor.Grid.ItemsSource | Where-Object Name -EQ 'title').Value | Should -Be 'Accountant'
+                $Editor.Only.IsChecked = $false
+                @($Editor.Grid.ItemsSource | Where-Object Name -EQ 'pager').Value | Should -Be '<not set>' -Because 'an attribute it may have, shown without a value'
+                $Editor.Filter.Text = 'other'
+                $Editor.Grid.SelectedItem = $null
+                $Editor.Filter.Text = ''
+                $Editor.Grid.SelectedItem = @($Editor.Grid.ItemsSource | Where-Object Name -EQ 'objectGUID')[0]
+                Invoke-Click $Editor.Edit
+                (Get-OADUCAvaloniaControl $Properties 'propertiesErrorTextBlock').Text | Should -Be "'objectGUID' is kept by the domain controller."
+                $Directory.AttributeSchema = @{ otherTelephone = @{ Name = 'otherTelephone'; IsSingleValued = $false; Syntax = '2.5.5.12'; SystemOnly = $false } }
+                $Editor.Only.IsChecked = $true
+                $null = Set-OADUCObject -Directory $Directory -Identity $State.DistinguishedName -Replace @{ otherTelephone = '01 02' }
+                & $Ui.ShowProperties @($Ui.objectGrid.ItemsSource | Where-Object Name -EQ 'Alice Martin')[0]
+                $Properties = @($Ui.Console.PropertyWindows)[-1]
+                $State = $Properties.Tag
+                $State.AttributePanel.Grid.SelectedItem = @($State.AttributePanel.Grid.ItemsSource | Where-Object Name -EQ 'otherTelephone')[0]
+                Invoke-Click $State.AttributePanel.Edit
+                $Values = $State.EditorWindow.Tag
+                @($Values.Ui.editorMultiPanel.IsVisible, $Values.Window.Title) | Should -Be @($true, 'Multi-valued String Editor')
+                @($Values.Ui.editorValuesList.ItemsSource) | Should -Be @('01 02')
+                $Values.Ui.editorAddTextBox.Text = '03 04'
+                Invoke-Click $Values.Ui.editorAddButton
+                Invoke-Click $Values.Ui.editorOkButton
+                $Values.Window.IsVisible | Should -BeFalse
+                $Directory.ReadAttributes($State.DistinguishedName)['otherTelephone'] | Should -Be @('01 02', '03 04')
+                @($State.AttributePanel.Grid.ItemsSource | Where-Object Name -EQ 'otherTelephone').Value | Should -Be '01 02; 03 04' -Because 'the page read again'
+            }
         }
 
         It 'Says why the properties of an object cannot be read, in the list and the technical log' {

@@ -30,6 +30,8 @@ class OADUCContainer {
     # In memory: its permissions (Owner, InheritanceDisabled, Permissions as described, Aces once
     # read); a domain controller keeps them in its security descriptor
     hidden [hashtable]$MemorySecurity
+    # In memory: the attributes changed that are not its properties (SetAttributes), by name
+    hidden [hashtable]$MemoryAttributes
     # The account manages it, or an object below it (ReadManagedState of the directory)
     [bool]$IsManaged = $true
     hidden [bool]$ManagedKnown
@@ -72,6 +74,8 @@ class OADUCObject {
     # In memory: its permissions (Owner, InheritanceDisabled, Permissions as described, Aces once
     # read); a domain controller keeps them in its security descriptor
     hidden [hashtable]$MemorySecurity
+    # In memory: the attributes changed that are not its properties (SetAttributes), by name
+    hidden [hashtable]$MemoryAttributes
     # The account may change it (ReadManagedState of the directory)
     [bool]$IsManaged = $true
     hidden [bool]$ManagedKnown
@@ -175,12 +179,20 @@ class OADUCContact : OADUCObject {
 }
 
 # A field of a page of the properties of an object: its label (the English text, translated by
-# the window) and its value; an option of the account is a check box of dsa.msc (IsFlag).
+# the window) and its value; an option of the account is a check box of dsa.msc (IsFlag). The
+# attribute it shows, when it can be changed there, and how: Text (its value), Flag (a bit of
+# Attribute, Bit), MustChange (pwdLastSet), Unlock (lockoutTime), Expires (accountExpires),
+# Reference (a DN, Raw: the DN, Value its name); Prefix: shown before the value (DOMAIN\).
 class OADUCPropertyField {
     [string]$Label
     [string]$Value
     [bool]$IsFlag
     [bool]$Checked
+    [string]$Attribute
+    [string]$Kind = 'Text'
+    [long]$Bit
+    [string]$Prefix
+    [string]$Raw
 
     [string] ToString() { return "$($this.Label): $($this.Value)" }
 }
@@ -324,6 +336,8 @@ class OADUCDirectory {
     # description), and the objects of the DNS a permission is read or set on, by DN, made once.
     hidden [hashtable]$DnsMemorySecurity
     hidden [hashtable]$DnsSecurityItems
+    # What the schema says of the attributes edited (Get-OADUCAttributeSchema), read once, by name.
+    hidden [hashtable]$AttributeSchema
 
     # The DNS zones of the domain: forward and reverse, and those of the root hints and of the
     # trust anchors (their Kind).
@@ -732,6 +746,15 @@ class OADUCDirectory {
         $Item.IsProtected = $Protected
     }
 
+    # Changes attributes of an object or a container, as its property pages and the Attribute Editor
+    # of dsa.msc do: Replace (an attribute and its values; none: cleared), Add and Remove (values of an
+    # attribute of several values).
+    [void] SetAttributes([object]$Item, [hashtable]$Replace, [hashtable]$Add, [hashtable]$Remove) {
+        if ($null -eq $Item) { throw 'The object is required.' }
+        $this.AssertWritable()
+        $this.SaveAttributes($Item, $(if ($Replace) { $Replace } else { @{} }), $(if ($Add) { $Add } else { @{} }), $(if ($Remove) { $Remove } else { @{} }))
+    }
+
     # The object or the container is protected from accidental deletion.
     [bool] TestDeletionProtection([object]$Item) {
         return $this.LoadProtection($Item)
@@ -789,6 +812,7 @@ class OADUCDirectory {
         if ($Item -is [OADUCContainer]) {
             $Class = switch ($Item.Kind) { 'Domain' { 'domainDNS' } 'OrganizationalUnit' { 'organizationalUnit' } 'Builtin' { 'builtinDomain' } default { 'container' } }
             $Values['objectClass'] = [object[]]@('top', $Class)
+            $this.AddMemoryAttributes($Item, $Values)
             return $Values
         }
         $Values['objectClass'] = [object[]]@('top', $Item.ObjectClass)
@@ -823,7 +847,17 @@ class OADUCDirectory {
             }
             if ($Members.Count) { $Values['member'] = $Members.ToArray() }
         }
+        $this.AddMemoryAttributes($Item, $Values)
         return $Values
+    }
+
+    # The attributes changed in memory that are not properties: set, or cleared (no value).
+    hidden [void] AddMemoryAttributes([object]$Item, [System.Collections.Generic.Dictionary[string, object[]]]$Values) {
+        if (-not $Item.MemoryAttributes) { return }
+        foreach ($Name in @($Item.MemoryAttributes.Keys)) {
+            $Set = @($Item.MemoryAttributes[$Name])
+            if ($Set.Count) { $Values[$Name] = [object[]]$Set } else { $null = $Values.Remove($Name) }
+        }
     }
 
     # The accounts in memory: by DN, account name, user principal name or name.
@@ -882,6 +916,9 @@ class OADUCDirectory {
         $Exact = @($Found | Where-Object { [string]::Equals($_.DistinguishedName, $Name, [System.StringComparison]::OrdinalIgnoreCase) -or ($_.PSObject.Properties['SamAccountName'] -and [string]::Equals($_.SamAccountName, $Name, [System.StringComparison]::OrdinalIgnoreCase)) })
         if ($Exact.Count -eq 1) { return [OADUCObject[]]$Exact }
         return $Found.ToArray()
+    }
+    hidden [void] SaveAttributes([object]$Item, [hashtable]$Replace, [hashtable]$Add, [hashtable]$Remove) {
+        Set-OADUCMemoryAttribute -Directory $this -Item $Item -Replace $Replace -Add $Add -Remove $Remove
     }
     hidden [void] SaveMove([object]$Item, [string]$NewDistinguishedName, [string]$Action) {
         foreach ($List in @(if ($this.MemoryObjects) { $this.MemoryObjects.Values })) {
@@ -1060,6 +1097,9 @@ class OADUCLdapDirectory : OADUCDirectory {
     }
     hidden [OADUCObject[]] LoadObjectsByIdentity([string]$Identity) {
         return [OADUCObject[]]@(Find-OADUCLdapObjectByIdentity -Directory $this -Identity $Identity)
+    }
+    hidden [void] SaveAttributes([object]$Item, [hashtable]$Replace, [hashtable]$Add, [hashtable]$Remove) {
+        Set-OADUCLdapAttribute -Directory $this -Item $Item -Replace $Replace -Add $Add -Remove $Remove
     }
     hidden [void] SaveMove([object]$Item, [string]$NewDistinguishedName, [string]$Action) {
         Move-OADUCLdapObject -Directory $this -Item $Item -NewDistinguishedName $NewDistinguishedName -Action $Action
