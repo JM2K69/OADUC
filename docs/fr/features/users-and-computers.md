@@ -197,6 +197,7 @@ relisté, l'objet sélectionné, et la liste le dit dessous ; un refus y est dit
 
 | Menu | De | Fait |
 |---|---|---|
+| **Déléguer un rôle** | une unité d'organisation, un conteneur, le domaine | les rôles du domaine : celui choisi coché dans la fenêtre Délégation de contrôle ([plus bas](#delegation-de-controle)) |
 | **Délégation de contrôle...** | une unité d'organisation, un conteneur, le domaine | les utilisateurs ou groupes, les tâches ([plus bas](#delegation-de-controle)) |
 | **Nouveau** | un conteneur de l'arborescence ; dans la liste, une unité d'organisation, sinon le conteneur listé | Utilisateur, Groupe, Ordinateur, Contact, Unité d'organisation : ceux que le compte peut y créer (aucun dans `Builtin`) |
 | **Propriétés** | un objet, un conteneur | ses propriétés |
@@ -295,6 +296,11 @@ conteneur délègue, et à qui (accordée, ou partielle quand certaines de ses e
 rôle, ce sont des tâches et des autorisations propres sous un nom, défini une fois pour le domaine :
 un administrateur du domaine crée, modifie et supprime les rôles par un clic droit sur leur liste ;
 la console [Délégation et rôles](delegation.md) indique qui détient quel rôle et où.
+
+**Déléguer un rôle**, à côté dans les mêmes menus, liste les rôles du domaine (leur description en
+info-bulle) : celui choisi ouvre la fenêtre avec ce rôle coché, il ne reste qu'à ajouter les
+utilisateurs ou groupes. Quand le domaine n'a pas encore de rôle, il indique que la console
+Délégation et rôles les définit.
 
 ![Délégation de contrôle](../assets/screenshots/21-users-computers-delegation.fr.png)
 

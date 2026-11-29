@@ -889,4 +889,6 @@
     'The roles, tasks and other permissions this container gives to accounts.' = 'Les rôles, tâches et autres autorisations que ce conteneur donne à des comptes.'
     'This container delegates nothing.' = 'Ce conteneur ne délègue rien.'
     'What {0} delegates cannot be read: {1}' = 'Ce que {0} délègue ne peut pas être lu : {1}'
+    'Delegate a role' = 'Déléguer un rôle'
+    'No role is defined in the domain: Delegation and Roles defines them.' = 'Aucun rôle n''est défini dans le domaine : la console Délégation et rôles les définit.'
 }

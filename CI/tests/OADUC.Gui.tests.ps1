@@ -1340,6 +1340,63 @@ InModuleScope -ModuleName OADUC {
             }
         }
 
+        It 'Delegates a role of the domain from the menus of the tree and of the list, the role checked in the window' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            $Domain = 'DC=corp,DC=contoso,DC=com'
+            # No role yet: said in the menu.
+            Start-OADUCUsersWindow -Directory $Directory -OnShown {
+                param($Ui)
+                & $Ui.OpenContainer "OU=Lyon,OU=Sites,$Domain"
+                Wait-ObjectList $Ui
+                $Ui.objectGrid.SelectedItem = @($Ui.objectGrid.ItemsSource | Where-Object Name -EQ 'Users')[0]
+                $null = & $Ui.UpdateObjectMenu
+                $Ui.objectDelegateRoleMenuItem.IsVisible | Should -BeTrue
+                $Items = @($Ui.objectDelegateRoleMenuItem.Items)
+                $Items.Count | Should -Be 1
+                $Items[0].Header | Should -Be 'No role is defined in the domain: Delegation and Roles defines them.'
+                $Items[0].IsEnabled | Should -BeFalse
+            }
+            New-OADUCDelegationRole -Directory $Directory -Name 'Helpdesk' -Description 'Passwords and lockouts' -Task ResetUserPasswords, UnlockUsers
+            New-OADUCDelegationRole -Directory $Directory -Name 'Readers' -Task ReadUsers
+            Start-OADUCUsersWindow -Directory $Directory -OnShown {
+                param($Ui)
+                & $Ui.OpenContainer "OU=Lyon,OU=Sites,$Domain"
+                Wait-ObjectList $Ui
+                $Ui.objectGrid.SelectedItem = @($Ui.objectGrid.ItemsSource | Where-Object Name -EQ 'Users')[0]
+                $null = & $Ui.UpdateObjectMenu
+                @($Ui.objectDelegateRoleMenuItem.Items.Header) | Should -Be @('Helpdesk', 'Readers')
+                [Avalonia.Controls.ToolTip]::GetTip(@($Ui.objectDelegateRoleMenuItem.Items)[0]) | Should -Be 'Passwords and lockouts'
+                Invoke-Click @($Ui.objectDelegateRoleMenuItem.Items)[0]
+                $State = $Ui.Console.DelegationWindow.Tag
+                $Ui.Console.DelegationWindow.Title | Should -Be 'Delegation of Control: Users'
+                @($State.Roles.Keys | Where-Object { $State.Roles[$_].IsChecked }) | Should -Be @('Helpdesk')
+                $State.Container.DistinguishedName | Should -Be "OU=Users,OU=Lyon,OU=Sites,$Domain"
+                $Ui.Console.DelegationWindow.Close()
+                # The tree: the container selected there.
+                $null = & $Ui.UpdateTreeMenu
+                @($Ui.treeDelegateRoleMenuItem.Items.Header) | Should -Be @('Helpdesk', 'Readers')
+                Invoke-Click @($Ui.treeDelegateRoleMenuItem.Items)[1]
+                $State = $Ui.Console.DelegationWindow.Tag
+                $State.Container.DistinguishedName | Should -Be "OU=Lyon,OU=Sites,$Domain"
+                @($State.Roles.Keys | Where-Object { $State.Roles[$_].IsChecked }) | Should -Be @('Readers')
+                # Not for an object, nor the builtin domain.
+                & $Ui.OpenContainer $Domain
+                Wait-ObjectList $Ui
+                $Ui.objectGrid.SelectedItem = @($Ui.objectGrid.ItemsSource | Where-Object Name -EQ 'Builtin')[0]
+                $null = & $Ui.UpdateObjectMenu
+                $Ui.objectDelegateRoleMenuItem.IsVisible | Should -BeFalse
+            }
+            $Directory.IsReadOnly = $true
+            Start-OADUCUsersWindow -Directory $Directory -OnShown {
+                param($Ui)
+                & $Ui.OpenContainer "OU=Lyon,OU=Sites,$Domain"
+                Wait-ObjectList $Ui
+                $Ui.objectGrid.SelectedItem = @($Ui.objectGrid.ItemsSource | Where-Object Name -EQ 'Users')[0]
+                $null = & $Ui.UpdateObjectMenu
+                $Ui.objectDelegateRoleMenuItem.IsVisible | Should -BeFalse -Because 'nothing is changed in a directory read only'
+            }
+        }
+
         It 'Defines the roles of the domain in the window Delegation of Control, and delegates them' {
             $Directory = Import-OADUCDirectory -Path $SamplePath
             $Domain = 'DC=corp,DC=contoso,DC=com'

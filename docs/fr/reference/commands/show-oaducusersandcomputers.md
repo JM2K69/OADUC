@@ -34,7 +34,9 @@ their folder; Open the folder opens the container of one.
 (Get-OADUCObjectProperty); the pages Members and Member Of have Add and Remove.
 - The actions are in the menu of a right-click on a container of the tree or an object of
 the list, as in Active Directory Users and Computers: New (User, Group, Computer, Contact,
-Organizational unit, those the account may create there), Enable Account, Disable
+Organizational unit, those the account may create there), Delegate a role (the roles of
+the domain, the one chosen checked in the window Delegation of Control), Delegate
+Control, Enable Account, Disable
 Account, Reset Password (a password generated as long as the policy of the user asks),
 Add to a group, Move, Delete (once confirmed; the protection from accidental deletion),
 Rename. Each change goes to the audit log; a directory read only shows none.

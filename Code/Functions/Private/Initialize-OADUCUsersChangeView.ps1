@@ -56,12 +56,39 @@ function Initialize-OADUCUsersChangeView {
         $select.Show($window)
     }
 
-    # Delegate Control... of a menu (tree, object) for $Container: an organizational unit, a
-    # container or the domain, not the builtin domain, for a directory that can be changed.
+    # Delegate a role and Delegate Control... of a menu (tree, object) for $Container: an
+    # organizational unit, a container or the domain, not the builtin domain, for a directory that
+    # can be changed. Delegate a role lists the roles of the domain (Delegation and Roles defines
+    # them), or says there is none.
     function Update-ConsoleDelegateMenu {
         param([Parameter(Mandatory)] [string]$Prefix, [AllowNull()] [object]$Container)
         $writable = $console.Directory -and -not $console.Directory.IsReadOnly
-        (Get-Variable -Name "$($Prefix)DelegateMenuItem" -ValueOnly).IsVisible = [bool]($writable -and $Container -is [OADUCContainer] -and $Container.Kind -ne [OADUCContainerKind]::Builtin)
+        $shown = [bool]($writable -and $Container -is [OADUCContainer] -and $Container.Kind -ne [OADUCContainerKind]::Builtin)
+        (Get-Variable -Name "$($Prefix)DelegateMenuItem" -ValueOnly).IsVisible = $shown
+        $roleMenu = Get-Variable -Name "$($Prefix)DelegateRoleMenuItem" -ValueOnly
+        $roleMenu.IsVisible = $shown
+        $roleMenu.Items.Clear()
+        if (-not $shown) { return }
+        $roles = @(try { Get-OADUCDelegationRoleList } catch { Write-OADUCLogEntry -Level Warning -Source 'Users and Computers' -Message 'The roles of the domain cannot be read.' -ErrorRecord $_ })
+        foreach ($role in $roles) {
+            $item = [Avalonia.Controls.MenuItem]::new()
+            $item.Header = $role.Name
+            if ($role.Description) { [Avalonia.Controls.ToolTip]::SetTip($item, $role.Description) }
+            $item.Tag = @{ Prefix = $Prefix; Role = $role.Name }
+            # No closure: the click runs while the console runs, and finds its functions.
+            $item.Add_Click({
+                    param($control)
+                    $target = if ($control.Tag.Prefix -eq 'tree') { Get-ConsoleTreeNewContainer } else { Get-ConsoleListDelegateContainer }
+                    if ($target) { Show-ConsoleDelegation -Container $target -Role @($control.Tag.Role) }
+                })
+            $null = $roleMenu.Items.Add($item)
+        }
+        if (-not $roles.Count) {
+            $none = [Avalonia.Controls.MenuItem]::new()
+            $none.Header = Get-OADUCText 'No role is defined in the domain: Delegation and Roles defines them.'
+            $none.IsEnabled = $false
+            $null = $roleMenu.Items.Add($none)
+        }
     }
 
     # The container of a row of the list, for Delegate Control...: the row of a container only.
@@ -71,12 +98,13 @@ function Initialize-OADUCUsersChangeView {
         $null
     }
 
-    # Delegate Control...: the window of the delegation of the control of $Container, beside the
-    # console; once done, the list says it and the shields are read again.
+    # Delegate Control... (or a role of Delegate a role, checked): the window of the delegation of
+    # the control of $Container, beside the console; once done, the list says it and the shields are
+    # read again.
     function Show-ConsoleDelegation {
-        param([Parameter(Mandatory)] [OADUCContainer]$Container)
+        param([Parameter(Mandatory)] [OADUCContainer]$Container, [string[]]$Role = @())
         $objectStatusTextBlock.Text = ''
-        $delegation = New-OADUCDelegationWindow -Directory $console.Directory -Container $Container -Context $Container -OnDone {
+        $delegation = New-OADUCDelegationWindow -Directory $console.Directory -Container $Container -Context $Container -CheckedRole $Role -OnDone {
             param($Context)
             $objectStatusTextBlock.Text = Get-OADUCText 'The control of {0} is delegated.' $Context.Name
             Update-ConsoleDelegation

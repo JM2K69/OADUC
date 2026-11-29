@@ -184,6 +184,7 @@ selected, and the list says it under it; a refusal is said there too, and in the
 
 | Menu | Of | Does |
 |---|---|---|
+| **Delegate a role** | an organizational unit, a container, the domain | the roles of the domain: the one chosen checked in the window Delegation of Control ([below](#delegate-control)) |
 | **Delegate Control...** | an organizational unit, a container, the domain | the users or groups, the tasks ([below](#delegate-control)) |
 | **New** | a container of the tree; in the list, an organizational unit, else the container listed | User, Group, Computer, Contact, Organizational unit: those the account may create there (none in `Builtin`) |
 | **Properties** | an object, a container | its properties |
@@ -273,6 +274,11 @@ tasks a container delegates, and to whom (granted, or partial when some of their
 missing). A role is tasks and permissions of its own under a name, defined once for the domain: an
 administrator of the domain creates, changes and deletes the roles by a right-click on their list;
 the console [Delegation and Roles](delegation.md) says who holds which role where.
+
+**Delegate a role**, beside it in the same menus, lists the roles of the domain (their description
+in the tooltip): the one chosen opens the window with that role checked, so that only the users or
+groups remain to add. When the domain has no role yet, it says that the console Delegation and
+Roles defines them.
 
 ![Delegation of Control](../assets/screenshots/21-users-computers-delegation.png)
 
