@@ -185,7 +185,9 @@ function Get-OADUCIscHost {
     $hosts = [ordered]@{}
     foreach ($each in $Configuration.Hosts) { $hosts[$each.Name] = $each }
     if ($DhcpServer.LeasesPath -and (Test-Path -LiteralPath $DhcpServer.LeasesPath)) {
-        foreach ($statement in @(Read-OADUCIscFile -Path $DhcpServer.LeasesPath -What 'leases (dhcpd.leases)')) {
+        # Read-OADUCIscFile gives its array as one object: @() around it would hold one item.
+        $statements = Read-OADUCIscFile -Path $DhcpServer.LeasesPath -What 'leases (dhcpd.leases)'
+        foreach ($statement in $statements) {
             if ($statement.Words[0] -ne 'host' -or $statement.Words.Count -lt 2) { continue }
             $entry = ConvertFrom-OADUCIscHost -Name $statement.Words[1] -Block $statement.Block
             if ($entry.Deleted) { $hosts.Remove($entry.Name) } else { $hosts[$entry.Name] = $entry }
@@ -282,7 +284,8 @@ function Get-OADUCIscDhcpLease {
     $leases = [ordered]@{}
     if ($DhcpServer.LeasesPath) {
         $now = [datetime]::Now
-        foreach ($statement in @(Read-OADUCIscFile -Path $DhcpServer.LeasesPath -What 'leases (dhcpd.leases)')) {
+        $statements = Read-OADUCIscFile -Path $DhcpServer.LeasesPath -What 'leases (dhcpd.leases)'
+        foreach ($statement in $statements) {
             if ($statement.Words[0] -ne 'lease' -or $statement.Words.Count -lt 2 -or -not (Test-OADUCDhcpAddressInScope -Address $statement.Words[1] -Scope $Scope)) { continue }
             $lease = [OADUCDhcpLease]::new()
             $lease.IPAddress = $statement.Words[1]
@@ -328,7 +331,8 @@ function Get-OADUCIscDhcpOption {
     $statements = if ($ReservationAddress) {
         # The options of a host are in its block: read again for this one.
         $found = @()
-        foreach ($statement in @(Read-OADUCIscFile -Path $DhcpServer.ConfigurationPath -What 'configuration (dhcpd.conf)')) { $found += @(Find-OADUCIscHostOption -Statement $statement -Address $ReservationAddress) }
+        $all = Read-OADUCIscFile -Path $DhcpServer.ConfigurationPath -What 'configuration (dhcpd.conf)'
+        foreach ($statement in $all) { $found += @(Find-OADUCIscHostOption -Statement $statement -Address $ReservationAddress) }
         $found
     } elseif ($Scope) { (Find-OADUCIscSubnet -Configuration $configuration -Scope $Scope).Options } else { $configuration.Options }
     foreach ($statement in @($statements)) {
@@ -401,6 +405,8 @@ function ConvertTo-OADUCOmapiNumber {
     [OutputType([byte[]])]
     param([Parameter(Mandatory)] [long]$Value, [ValidateSet(2, 4)] [int]$Size = 4)
 
+    # A negative number as the protocol writes it (two's complement): 0xC0A8FA00 is an Int32 < 0.
+    if ($Value -lt 0) { $Value += [long]1 -shl ($Size * 8) }
     $bytes = [byte[]]::new($Size)
     for ($i = $Size - 1; $i -ge 0; $i--) {
         $bytes[$i] = [byte]($Value % 256)

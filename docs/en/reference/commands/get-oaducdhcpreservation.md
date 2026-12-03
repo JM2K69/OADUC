@@ -26,7 +26,7 @@ The scope (Get-OADUCDhcpScope).
 
 ### -IPAddress
 
-Only these reservations, by their address.
+Only these reservations, by their address; an error for each one the scope does not have.
 
 | Type | Required | Position | Default value | Accepts pipeline input |
 |---|---|---|---|---|

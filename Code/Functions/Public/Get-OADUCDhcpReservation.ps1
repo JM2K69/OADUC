@@ -11,7 +11,7 @@ function Get-OADUCDhcpReservation {
     .PARAMETER Scope
         The scope (Get-OADUCDhcpScope).
     .PARAMETER IPAddress
-        Only these reservations, by their address.
+        Only these reservations, by their address; an error for each one the scope does not have.
     .EXAMPLE
         Get-OADUCDhcpServer -ComputerName dhcp1.contoso.com | Get-OADUCDhcpScope | Get-OADUCDhcpReservation
     .EXAMPLE
@@ -36,9 +36,15 @@ function Get-OADUCDhcpReservation {
     process {
         try {
             $server = Get-OADUCDhcpObjectServer -InputObject $Scope
+            $found = [System.Collections.Generic.HashSet[string]]::new()
             foreach ($reservation in $server.ReadReservations($Scope)) {
                 if ($IPAddress -and $reservation.IPAddress -notin $IPAddress) { continue }
+                $null = $found.Add($reservation.IPAddress)
                 $reservation
+            }
+            foreach ($each in @($IPAddress)) {
+                if (-not $each -or $found.Contains($each)) { continue }
+                $PSCmdlet.WriteError([System.Management.Automation.ErrorRecord]::new([System.Management.Automation.ItemNotFoundException]::new("The scope $($Scope.ScopeId) of $($server.Name) has no reservation $each."), 'OADUCGetDhcpReservationNotFound', 'ObjectNotFound', $each))
             }
         } catch {
             $PSCmdlet.WriteError([System.Management.Automation.ErrorRecord]::new([System.InvalidOperationException]::new($_.Exception.GetBaseException().Message, $_.Exception), 'OADUCGetDhcpReservation', 'ReadError', $Scope))

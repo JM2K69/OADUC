@@ -26,7 +26,7 @@ The DHCP server (Get-OADUCDhcpServer).
 
 ### -ScopeId
 
-Only these scopes, by their network (192.168.250.0).
+Only these scopes, by their network (192.168.250.0); an error for each one the server does not have.
 
 | Type | Obligatoire | Position | Valeur par défaut | Accepte le pipeline |
 |---|---|---|---|---|

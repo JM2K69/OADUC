@@ -11,7 +11,8 @@ function Get-OADUCDhcpScope {
     .PARAMETER DhcpServer
         The DHCP server (Get-OADUCDhcpServer).
     .PARAMETER ScopeId
-        Only these scopes, by their network (192.168.250.0).
+        Only these scopes, by their network (192.168.250.0); an error for each one the server does
+        not have.
     .EXAMPLE
         Get-OADUCDhcpServer -ComputerName dhcp1.contoso.com | Get-OADUCDhcpScope
     .EXAMPLE
@@ -39,9 +40,15 @@ function Get-OADUCDhcpScope {
 
     process {
         try {
+            $found = [System.Collections.Generic.HashSet[string]]::new()
             foreach ($scope in $DhcpServer.GetScopes()) {
                 if ($ScopeId -and $scope.ScopeId -notin $ScopeId) { continue }
+                $null = $found.Add($scope.ScopeId)
                 $scope
+            }
+            foreach ($each in @($ScopeId)) {
+                if (-not $each -or $found.Contains($each)) { continue }
+                $PSCmdlet.WriteError([System.Management.Automation.ErrorRecord]::new([System.Management.Automation.ItemNotFoundException]::new("The DHCP server $($DhcpServer.Name) has no scope $each."), 'OADUCGetDhcpScopeNotFound', 'ObjectNotFound', $each))
             }
         } catch {
             $PSCmdlet.WriteError([System.Management.Automation.ErrorRecord]::new([System.InvalidOperationException]::new($_.Exception.GetBaseException().Message, $_.Exception), 'OADUCGetDhcpScope', 'ReadError', $DhcpServer))
