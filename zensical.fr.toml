@@ -135,10 +135,11 @@ extra_css = ["assets/stylesheets/mermaid-zoom.css"]
 [project.plugins.glightbox]
 
 # Les auteurs de chaque page, lus dans l'historique de git (git blame, inclus dans Zensical 0.1.5) :
-# .github/workflows/docs.yml récupère tout l'historique. Le nom mène au profil GitHub, pas à une
-# adresse e-mail. La page Historique des versions est faite par le workflow : pas d'historique.
+# .github/workflows/docs.yml récupère tout l'historique. Le nom seul : sinon le thème le lie à
+# l'adresse e-mail des commits (mailto:, quoi que dise href). La page Historique des versions est
+# faite par le workflow : pas d'historique.
 [project.plugins.git-authors]
-href = "https://github.com/{name}"
+show_email_address = false
 exclude = ["changelog.md"]
 
 # La date de la dernière modification de chaque page et de sa création, lues dans l'historique de git.
