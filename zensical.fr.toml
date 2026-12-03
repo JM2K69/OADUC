@@ -111,6 +111,7 @@ nav = [
       "reference/commands/set-oaducobject.md",
       "reference/commands/set-oaducobjectowner.md",
       "reference/commands/show-oaducauditlog.md",
+      "reference/commands/show-oaducconfiguration.md",
       "reference/commands/show-oaducdelegation.md",
       "reference/commands/show-oaducdnsmanager.md",
       "reference/commands/show-oaducpasswordsettings.md",

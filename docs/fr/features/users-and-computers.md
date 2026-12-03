@@ -412,6 +412,13 @@ domaine](../reference/configuration.md#view), chaque compte ne voit que ce qu'il
 conteneurs au-dessus de ce qu'il gère sont affichés grisés, comme le chemin qui y mène, les autres
 non ; les objets qu'il ne gère pas ne sont pas listés.
 
+Le compte peut faire de même lui-même : **Ce que je gère**, dans l'en-tête de la console, masque ce
+qu'il ne gère pas au lieu de le griser, et est gardé pour son prochain démarrage. Pour les membres
+des groupes de **`View.HideUnmanagedFor`** (le tiers 1, les groupes auxquels les rôles sont
+délégués), ou chaque compte avec `View.ShowUnmanaged` à `$false`, le domaine l'impose : le bouton
+est enfoncé et ne peut pas être relâché. La [fenêtre de la
+configuration](../reference/configuration.md#fenetre-configuration) choisit ces groupes.
+
 ![Seulement ce qu'il gère](../assets/screenshots/23-users-computers-managed-only.fr.png)
 
 ## Le journal d'audit

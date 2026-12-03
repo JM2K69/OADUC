@@ -155,6 +155,18 @@ class AvaloniaSettingRow {
     [string]$Value
 }
 
+# One setting of the configuration of the domain (Show-OADUCConfiguration): its key, its value and
+# its default in words, where its value comes from (the domain, or the default) and its colour
+class AvaloniaConfigurationRow {
+    [string]$Key
+    [string]$Value
+    [string]$Default
+    [string]$Source
+    [string]$SourceBrush
+    # The setting (Get-OADUCConfigurationSetting)
+    [object]$Setting
+}
+
 # One attribute of the page Attributes of the properties of an object, as the Attribute Editor of
 # dsa.msc shows it: its name as the schema writes it, its values in words, <not set> without one
 class AvaloniaAttributeRow {

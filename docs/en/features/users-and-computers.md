@@ -385,6 +385,13 @@ domain](../reference/configuration.md#view), each account sees only what it mana
 containers above what it manages are shown greyed, as the path to it, the others not; the objects
 it does not manage are not listed.
 
+The account can do the same itself: **What I manage**, in the header of the console, hides what it
+does not manage instead of greying it, and is kept for its next start. For the members of the groups
+of **`View.HideUnmanagedFor`** (Tier 1, the groups the roles are delegated to), or every account
+with `View.ShowUnmanaged` set to `$false`, the domain imposes it: the button is pressed and cannot
+be released. The [window of the configuration](../reference/configuration.md#configuration-window)
+chooses these groups.
+
 ![Only what it manages](../assets/screenshots/23-users-computers-managed-only.png)
 
 ## The audit log

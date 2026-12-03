@@ -65,8 +65,9 @@ d'audit sur le même partage ([à côté de HGPM](features/audit-log.md#a-cote-d
 
     Une configuration pour toutes les consoles du domaine, dans son SYSVOL
     (`SYSVOL\<domaine>\OADUC\Configuration.psd1`) : seuls ses administrateurs l'écrivent, et elle
-    est lue comme des données, jamais exécutée.
-    [Configuration](reference/configuration.md)
+    est lue comme des données, jamais exécutée ; modifiée dans une fenêtre, les groupes du tiers 1
+    qui ne voient que ce qu'ils gèrent parmi ses paramètres.
+    [Configuration](reference/configuration.md#fenetre-configuration)
 
 - **Journaux**
 

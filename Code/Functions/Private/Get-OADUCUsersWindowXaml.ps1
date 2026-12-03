@@ -26,10 +26,11 @@ $(Get-OADUCWindowResourceXaml)
 
     <Grid RowDefinitions='Auto,*,Auto'>
 
-        <!-- Header: logo, title, the domain and the account, Advanced Features, Delegated OUs, Refresh, theme -->
+        <!-- Header: logo, title, the domain and the account, Advanced Features, Delegated OUs, What I manage
+             (an account that is not an administrator of the domain), Refresh, theme -->
         <Border Grid.Row='0' Background='{DynamicResource BackgroundBrush}' BorderThickness='0,0,0,1'
                 BorderBrush='{DynamicResource BorderBrush}' Padding='20,16'>
-            <Grid ColumnDefinitions='Auto,*,Auto,Auto,Auto,Auto'>
+            <Grid ColumnDefinitions='Auto,*,Auto,Auto,Auto,Auto,Auto'>
                 <Image Grid.Column='0' Name='logoImage' Width='44' Height='44' VerticalAlignment='Center' Margin='0,0,12,0'
                        RenderOptions.BitmapInterpolationMode='HighQuality'/>
                 <StackPanel Grid.Column='1' VerticalAlignment='Center' Margin='0,0,16,0'>
@@ -52,14 +53,21 @@ $(Get-OADUCWindowResourceXaml)
                         <TextBlock Text='Delegated OUs' VerticalAlignment='Center'/>
                     </StackPanel>
                 </ToggleButton>
-                <Button Grid.Column='4' Name='refreshButton' Height='36' VerticalAlignment='Center' Margin='0,0,8,0'
+                <!-- Its tooltip is set by the code: why it is pressed -->
+                <ToggleButton Grid.Column='4' Name='managedToggleButton' Height='36' VerticalAlignment='Center' Margin='0,0,8,0' IsVisible='False'>
+                    <StackPanel Orientation='Horizontal' Spacing='8'>
+                        <PathIcon Data='{StaticResource Icon.filter}'/>
+                        <TextBlock Text='What I manage' VerticalAlignment='Center'/>
+                    </StackPanel>
+                </ToggleButton>
+                <Button Grid.Column='5' Name='refreshButton' Height='36' VerticalAlignment='Center' Margin='0,0,8,0'
                         ToolTip.Tip='Read the domain again (F5)'>
                     <StackPanel Orientation='Horizontal' Spacing='8'>
                         <PathIcon Data='{StaticResource Icon.arrow-sync}'/>
                         <TextBlock Text='Refresh' VerticalAlignment='Center'/>
                     </StackPanel>
                 </Button>
-                <Button Grid.Column='5' Name='themeToggleButton' Height='36' Width='140' VerticalAlignment='Center'>
+                <Button Grid.Column='6' Name='themeToggleButton' Height='36' Width='140' VerticalAlignment='Center'>
                     <StackPanel Orientation='Horizontal' Spacing='8'>
                         <PathIcon Name='themeToggleIcon' Data='{StaticResource Icon.weather-moon}'/>
                         <TextBlock Name='themeToggleText' Text='Dark mode' VerticalAlignment='Center'/>

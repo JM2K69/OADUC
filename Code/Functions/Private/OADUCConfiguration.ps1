@@ -176,6 +176,7 @@ function Test-OADUCConfiguration {
     param([Parameter(Mandatory)] [hashtable]$Configuration)
 
     if ($Configuration.View.ShowUnmanaged -isnot [bool]) { 'View.ShowUnmanaged must be $true or $false.' }
+    if ("$($Configuration.View.HideUnmanagedFor)" -match '[";|=+*?<>]') { 'View.HideUnmanagedFor holds names of groups separated by commas.' }
     $audit = "$($Configuration.Audit.Path)".Trim()
     # A share (\\server\share, //server/share on Linux too) or a folder of the computer.
     if ($audit -and $audit -notmatch '^(\\\\|//)[^\\/]+[\\/][^\\/]+' -and -not [System.IO.Path]::IsPathRooted($audit)) { "Audit.Path must be a full path (a share: \\server\ad-audit), not '$audit'." }
@@ -234,10 +235,34 @@ function Test-OADUCUnmanagedShown {
     [bool](Get-OADUCConfigurationData).View.ShowUnmanaged
 }
 
+# Whether the configuration of the domain shows the account of $Directory only what it manages: an
+# account that is not an administrator of the domain, with View.ShowUnmanaged $false, or a member
+# of a group of View.HideUnmanagedFor (its groups read with the account, Directory.ManagerSids).
+function Test-OADUCUnmanagedHidden {
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([AllowNull()] [OADUCDirectory]$Directory)
+
+    if (-not $Directory -or $null -eq $Directory.ManagerSids) { return $false }
+    $configuration = Get-OADUCConfigurationData
+    if (-not $configuration.View.ShowUnmanaged) { return $true }
+    $groups = @("$($configuration.View.HideUnmanagedFor)" -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    foreach ($group in $groups) {
+        $sid = try { Resolve-OADUCPrincipalSid -Directory $Directory -Principal $group } catch { Write-Verbose "The group $group of View.HideUnmanagedFor is not found: $($_.Exception.Message)"; $null }
+        if ($sid -and @($Directory.ManagerSids) -contains $sid) { return $true }
+    }
+    $false
+}
+
 # The values a setting can take, for the settings whose values are a list.
 $script:OADUCConfigurationChoices = @{
     'Log.Level' = @('Error', 'Warning', 'Information', 'Verbose')
+    'Password.Kind' = @('Password', 'Passphrase')
 }
+
+# The settings that hold names of groups, separated by commas: the window of the configuration
+# chooses them in the domain.
+$script:OADUCConfigurationGroupSetting = @('Audit.Purgers', 'Audit.Readers', 'Audit.TierReaders.Tier1', 'Audit.TierReaders.Tier2', 'Audit.Tiers.Tier1', 'Audit.Tiers.Tier2', 'View.HideUnmanagedFor')
 
 # The settings one by one (Audit.Tiers.Tier1...): their default, their value
 # in the configuration of the domain if it sets it, their kind (Bool, Choice, Text) and the
@@ -279,6 +304,7 @@ function Get-OADUCConfigurationSetting {
             IsSet = $Override.ContainsKey($key)
             Kind = if ($default -is [bool]) { 'Bool' } elseif ($script:OADUCConfigurationChoices.ContainsKey($key)) { 'Choice' } else { 'Text' }
             Choices = $script:OADUCConfigurationChoices[$key]
+            IsGroupList = $script:OADUCConfigurationGroupSetting -contains $key
             Description = $comments[$key]
         }
     }
@@ -363,7 +389,7 @@ function Save-OADUCDomainConfiguration {
         [Parameter(Mandatory)] [OADUCDirectory]$Directory,
         [Parameter(Mandatory)] [AllowEmptyCollection()] [hashtable]$Values,
         # The settings of the add-ons (AddOns, a table per add-on); those of the domain are kept
-        # when it is not given (the Settings window does not show them).
+        # when it is not given (the window of the configuration does not show them).
         [hashtable]$AddOns
     )
 
@@ -410,7 +436,7 @@ function Save-OADUCDomainConfiguration {
 
 # The configuration of the domain created at the first start of the console, empty (every setting
 # with its default), when the account is an administrator of the domain: from then on it is the
-# file every console of the domain reads, and the Settings window changes. Returns whether it was
+# file every console of the domain reads, and the window of the configuration changes. Returns whether it was
 # created; a domain whose configuration cannot be read is left as it is.
 function Initialize-OADUCDomainConfiguration {
     [CmdletBinding()]

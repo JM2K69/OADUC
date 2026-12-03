@@ -332,4 +332,10 @@ function Get-OADUCLauncherTool {
         Description = Get-OADUCText 'What the consoles and the commands changed in the domain: who, when, from where, on which object'
         Icon        = 'book'
     }
+    @{
+        Command     = 'Show-OADUCConfiguration'
+        Title       = Get-OADUCText 'Configuration'
+        Description = Get-OADUCText 'The settings of OADUC for the domain: the audit log, the passwords, what the accounts that manage a part of it see'
+        Icon        = 'settings'
+    }
 }

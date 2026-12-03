@@ -10,6 +10,27 @@ Both files are read as data (`Import-PowerShellDataFile`), never run. A configur
 that cannot be read, holds a wrong value or needs a newer console (`Console.MinimumVersion`) is
 reported and left out: the defaults apply.
 
+## The window of the configuration { #configuration-window }
+
+The tile **Configuration** of the [launcher](../features/launcher.md), or `Show-OADUCConfiguration`,
+shows the configuration of the domain: each setting with its value, its default and where the value
+comes from (**Set for the domain**, or **Default**). The setting selected has its description and
+its value in a check box, a list of its values or a text:
+
+- **Add groups...** chooses groups of the domain for a setting that holds names of groups (the
+  tiers of the audit log, `View.HideUnmanagedFor`), added to the names already there;
+- **Set the value** keeps the value, once the whole configuration is checked: a wrong value is said
+  under the list, not kept;
+- **Use the default** takes the setting out of the configuration of the domain;
+- **Save** writes the file in SYSVOL. Closing with changes not saved asks once more.
+
+Only the administrators of the domain save it; the other accounts see it. The roles
+(`Delegation.Roles`, defined by the console [Delegation and Roles](../features/delegation.md)) and
+the settings of the add-ons are not listed, and are kept as they are. The consoles open take the
+configuration saved when they read the domain again (**Refresh**).
+
+![The configuration of the domain](../assets/screenshots/43-configuration.png)
+
 ## Audit
 
 The [audit log](../features/audit-log.md): each change the consoles and the commands make in the
@@ -61,11 +82,22 @@ first, then set `Console.MinimumVersion`.
 | Setting | Default | |
 |---|---|---|
 | `View.ShowUnmanaged` | `$true` | every account sees the whole domain, as Active Directory Users and Computers: what it does not manage (its delegations) is greyed, read only; `$false`: it sees only what it manages |
+| `View.HideUnmanagedFor` | empty | groups whose members see only what they manage, the rest of the domain hidden, even when the other accounts see it greyed (Tier 1, the groups the roles are delegated to), separated by commas |
 
-The console of the users and computers reads it for an account that is not an administrator of
+The console of the users and computers reads them for an account that is not an administrator of
 the domain: what it manages is read from the permissions (see
-[Who may do what](../features/users-and-computers.md#who-may-do-what)). The domain controller
-refuses anyway what the account may not change.
+[What the account manages](../features/users-and-computers.md#what-the-account-manages)). The domain
+controller refuses anyway what the account may not change. An account that sees the rest greyed can
+hide it itself, with **What I manage** in the header of the console; for a member of a group of
+`View.HideUnmanagedFor`, or every account with `View.ShowUnmanaged = $false`, it is pressed and
+cannot be released. The groups are names of the domain, as those of the audit log; a group the
+domain does not know is left out. An administrator of the domain always sees it all.
+
+```powershell
+View = @{
+    HideUnmanagedFor = 'AD-Tier1-Admins, GG-Paris-Helpdesk'
+}
+```
 
 ## Password
 

@@ -11,6 +11,29 @@ Les deux fichiers sont lus comme des données (`Import-PowerShellDataFile`), jam
 configuration du domaine illisible, qui contient une valeur fausse ou qui demande une console plus
 récente (`Console.MinimumVersion`) est signalée et ignorée : les valeurs par défaut s'appliquent.
 
+## La fenêtre de la configuration { #fenetre-configuration }
+
+La tuile **Configuration** du [lanceur](../features/launcher.md), ou `Show-OADUCConfiguration`,
+montre la configuration du domaine : chaque paramètre avec sa valeur, sa valeur par défaut et
+l'origine de la valeur (**Défini pour le domaine**, ou **Par défaut**). Le paramètre sélectionné a
+sa description et sa valeur dans une case à cocher, une liste de ses valeurs ou un texte :
+
+- **Ajouter des groupes...** choisit des groupes du domaine pour un paramètre qui contient des noms
+  de groupes (les tiers du journal d'audit, `View.HideUnmanagedFor`), ajoutés aux noms déjà là ;
+- **Définir la valeur** garde la valeur, une fois toute la configuration vérifiée : une valeur
+  fausse est signalée sous la liste, pas gardée ;
+- **Valeur par défaut** retire le paramètre de la configuration du domaine ;
+- **Enregistrer** écrit le fichier dans SYSVOL. Fermer avec des modifications non enregistrées
+  demande une fois de plus.
+
+Seuls les administrateurs du domaine l'enregistrent ; les autres comptes la voient. Les rôles
+(`Delegation.Roles`, définis par la console [Délégation et rôles](../features/delegation.md)) et
+les paramètres des modules complémentaires ne sont pas listés, et sont gardés tels quels. Les
+consoles ouvertes prennent la configuration enregistrée quand elles relisent le domaine
+(**Actualiser**).
+
+![La configuration du domaine](../assets/screenshots/43-configuration.fr.png)
+
 ## Audit
 
 Le [journal d'audit](../features/audit-log.md) : chaque modification que les consoles et les
@@ -63,11 +86,23 @@ de nouveau. Mettez d'abord toutes les consoles à jour, puis réglez `Console.Mi
 | Réglage | Par défaut | |
 |---|---|---|
 | `View.ShowUnmanaged` | `$true` | chaque compte voit tout le domaine, comme Utilisateurs et ordinateurs Active Directory : ce qu'il ne gère pas (ses délégations) est grisé, en lecture seule ; `$false` : il ne voit que ce qu'il gère |
+| `View.HideUnmanagedFor` | vide | groupes dont les membres ne voient que ce qu'ils gèrent, le reste du domaine masqué, même quand les autres comptes le voient grisé (tiers 1, les groupes auxquels les rôles sont délégués), séparés par des virgules |
 
-La console des utilisateurs et des ordinateurs le lit pour un compte qui n'est pas administrateur
+La console des utilisateurs et des ordinateurs les lit pour un compte qui n'est pas administrateur
 du domaine : ce qu'il gère est lu dans les autorisations (voir
-[Qui peut faire quoi](../features/users-and-computers.md#qui-peut-faire-quoi)). Le contrôleur de
-domaine refuse de toute façon ce que le compte ne peut pas modifier.
+[Ce que le compte gère](../features/users-and-computers.md#ce-que-le-compte-gere)). Le contrôleur
+de domaine refuse de toute façon ce que le compte ne peut pas modifier. Un compte qui voit le reste
+grisé peut le masquer lui-même, avec **Ce que je gère** dans l'en-tête de la console ; pour un
+membre d'un groupe de `View.HideUnmanagedFor`, ou chaque compte avec `View.ShowUnmanaged = $false`,
+il est enfoncé et ne peut pas être relâché. Les groupes sont des noms du domaine, comme ceux du
+journal d'audit ; un groupe que le domaine ne connaît pas est ignoré. Un administrateur du domaine
+voit toujours tout.
+
+```powershell
+View = @{
+    HideUnmanagedFor = 'AD-Tier1-Admins, GG-Paris-Helpdesk'
+}
+```
 
 ## Password
 

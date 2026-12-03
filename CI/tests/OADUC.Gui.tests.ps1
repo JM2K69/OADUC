@@ -53,19 +53,20 @@ InModuleScope -ModuleName OADUC {
 
     Describe 'Launcher window' -Skip:$AvaloniaMissing {
         It 'Shows a tile for each console, and a click opens it in a process of its own, in the language of the launcher' {
-            @(Get-OADUCLauncherTool).Command | Should -Be @('Show-OADUCUsersAndComputers', 'Show-OADUCPasswordSettings', 'Show-OADUCDelegation', 'Show-OADUCDnsManager', 'Show-OADUCAuditLog') -Because 'the console of the users and computers first'
+            @(Get-OADUCLauncherTool).Command | Should -Be @('Show-OADUCUsersAndComputers', 'Show-OADUCPasswordSettings', 'Show-OADUCDelegation', 'Show-OADUCDnsManager', 'Show-OADUCAuditLog', 'Show-OADUCConfiguration') -Because 'the console of the users and computers first'
             $script:LauncherProcess = [pscustomobject]@{ HasExited = $false; ExitCode = 0 }
             Mock Start-OADUCToolProcess { [pscustomobject]@{ Process = $script:LauncherProcess; ProblemPath = $null } }
             Start-OADUCLauncherWindow -Tools (Get-TestLauncherTool) -OnShown {
                 param($Ui)
                 $Ui.Window.Icon | Should -Not -BeNullOrEmpty -Because 'the logo is the icon of the window'
                 $Ui.logoImage.Source.PixelSize.Width | Should -Be 256
-                @($Ui.Tiles.Tag.Command) | Should -Be @('Show-OADUCUsersAndComputers', 'Show-OADUCPasswordSettings', 'Show-OADUCDelegation', 'Show-OADUCDnsManager', 'Show-OADUCAuditLog', 'Show-OADUCTestConsole')
+                @($Ui.Tiles.Tag.Command) | Should -Be @('Show-OADUCUsersAndComputers', 'Show-OADUCPasswordSettings', 'Show-OADUCDelegation', 'Show-OADUCDnsManager', 'Show-OADUCAuditLog', 'Show-OADUCConfiguration', 'Show-OADUCTestConsole')
                 $Ui.Tiles[0].Content.Children[1].Text | Should -Be 'Users and Computers'
                 $Ui.Tiles[1].Content.Children[1].Text | Should -Be 'Password Settings'
                 $Ui.Tiles[2].Content.Children[1].Text | Should -Be 'Delegation and Roles'
                 $Ui.Tiles[3].Content.Children[1].Text | Should -Be 'DNS Manager'
                 $Ui.Tiles[4].Content.Children[1].Text | Should -Be 'Audit Log'
+                $Ui.Tiles[5].Content.Children[1].Text | Should -Be 'Configuration'
                 Invoke-Click $Ui.Tiles[0]
                 $Ui.Tiles[0].IsEnabled | Should -BeFalse -Because 'its console runs'
                 $Ui.Tiles[1].IsEnabled | Should -BeTrue -Because 'the other consoles open beside it'
@@ -1275,6 +1276,55 @@ InModuleScope -ModuleName OADUC {
                     @($Ui.objectGrid.ItemsSource.Name) | Should -Be @('Users', 'Workstations')
                 }
             } finally { $script:OADUCConfigurationState.Override = $Before }
+        }
+
+        It 'Hides what the account does not manage with What I manage, kept for the next start, or as the domain imposes it on its groups' {
+            $SettingsBefore = $env:OADUC_SETTINGS_PATH
+            $env:OADUC_SETTINGS_PATH = Join-Path $TestDrive "settings-$([guid]::NewGuid()).json"
+            try {
+                Start-OADUCUsersWindow -Directory (Import-OADUCDirectory -Path $SamplePath) -OnShown {
+                    param($Ui)
+                    $Ui.managedToggleButton.IsVisible | Should -BeFalse -Because 'an administrator of the domain manages it all'
+                }
+                # What the account manages is read once for a directory: its groups given first.
+                $Directory = Import-OADUCDirectory -Path $SamplePath
+                $Directory.ManagerSids = Get-OADUCMemoryManagerSid -Directory $Directory -Principal 'GG-Paris-Helpdesk'
+                Start-OADUCUsersWindow -Directory $Directory -OnShown {
+                    param($Ui)
+                    @($Ui.managedToggleButton.IsVisible, $Ui.managedToggleButton.IsEnabled, $Ui.managedToggleButton.IsChecked) | Should -Be @($true, $true, $false)
+                    @(@($Ui.domainTreeView.ItemsSource)[0].Children.Header) | Should -Contain 'Tier 0'
+                    $Ui.managedToggleButton.IsChecked = $true
+                    $Ui.subtitleTextBlock.Text | Should -BeLike '* - only what it manages is shown'
+                    @(@($Ui.domainTreeView.ItemsSource)[0].Children.Header) | Should -Be @('Sites')
+                }
+                (Get-OADUCUserSetting).ManagedOnly | Should -BeTrue
+                Start-OADUCUsersWindow -Directory $Directory -OnShown {
+                    param($Ui)
+                    $Ui.managedToggleButton.IsChecked | Should -BeTrue -Because 'kept for the next start'
+                    @(@($Ui.domainTreeView.ItemsSource)[0].Children.Header) | Should -Be @('Sites')
+                    $Ui.managedToggleButton.IsChecked = $false
+                    $Ui.subtitleTextBlock.Text | Should -BeLike '* - what it does not manage is greyed'
+                    @(@($Ui.domainTreeView.ItemsSource)[0].Children.Header) | Should -Contain 'Tier 0'
+                }
+                (Get-OADUCUserSetting).ManagedOnly | Should -BeFalse
+                Mock Use-OADUCDomainConfiguration { }
+                $Before = $script:OADUCConfigurationState.Override
+                try {
+                    $script:OADUCConfigurationState.Override = @{ View = @{ HideUnmanagedFor = 'GG-Unknown, GG-Paris-Helpdesk' } }
+                    Start-OADUCUsersWindow -Directory $Directory -OnShown {
+                        param($Ui)
+                        @($Ui.managedToggleButton.IsChecked, $Ui.managedToggleButton.IsEnabled) | Should -Be @($true, $false) -Because 'the domain imposes it on the members of its groups'
+                        [Avalonia.Controls.ToolTip]::GetTip($Ui.managedToggleButton) | Should -Be 'The configuration of the domain shows you only what you manage'
+                        @(@($Ui.domainTreeView.ItemsSource)[0].Children.Header) | Should -Be @('Sites')
+                    }
+                    $script:OADUCConfigurationState.Override = @{ View = @{ HideUnmanagedFor = 'GG-Tier0-Admins' } }
+                    Start-OADUCUsersWindow -Directory $Directory -OnShown {
+                        param($Ui)
+                        @($Ui.managedToggleButton.IsChecked, $Ui.managedToggleButton.IsEnabled) | Should -Be @($false, $true) -Because 'the account is not a member of the group'
+                        @(@($Ui.domainTreeView.ItemsSource)[0].Children.Header) | Should -Contain 'Tier 0'
+                    }
+                } finally { $script:OADUCConfigurationState.Override = $Before }
+            } finally { $env:OADUC_SETTINGS_PATH = $SettingsBefore }
         }
 
         It 'Delegates the control of a container from the menus of the tree and of the list: the users or groups, the tasks' {
@@ -2539,6 +2589,140 @@ InModuleScope -ModuleName OADUC {
                 @(@($Ui.dnsTreeView.ItemsSource)[0].Children | ForEach-Object { $_.Children.Count }) | Should -Be @(0, 0)
                 $Ui.rowEmptyTextBlock.IsVisible | Should -BeTrue
             }
+        }
+    }
+
+    Describe 'Configuration window' -Skip:$AvaloniaMissing {
+        AfterEach { Use-OADUCDomainConfiguration -Directory $null }
+
+        It 'Lists the settings of the domain, changes each one as its kind is, checked, and saves them, the roles kept' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            New-OADUCDelegationRole -Directory $Directory -Predefined -Confirm:$false
+            Start-OADUCConfigurationConsole -Directory $Directory -OnShown {
+                param($Ui)
+                $Ui.Window.Title | Should -Be 'Configuration of the domain'
+                $Ui.pathTextBlock.Text | Should -BeLike 'For every console of the domain: SYSVOL\corp.contoso.com\OADUC\Configuration.psd1 (*).'
+                @($Ui.saveButton.IsEnabled, $Ui.noSettingTextBlock.IsVisible, $Ui.settingPanel.IsVisible) | Should -Be @($true, $true, $false)
+                $Rows = @($Ui.settingsList.ItemsSource)
+                @($Rows.Key) | Should -Not -Contain 'Delegation.Roles' -Because 'the console Delegation defines the roles'
+                @($Rows.Key) | Should -Contain 'View.HideUnmanagedFor'
+                $Row = $Rows | Where-Object Key -EQ 'Audit.Enabled'
+                "$($Row.Value) | $($Row.Default) | $($Row.Source)" | Should -Be 'Value: Yes | Default: Yes | Default'
+
+                $Ui.settingsList.SelectedItem = $Row
+                @($Ui.valueCheckBox.IsVisible, $Ui.valueComboBox.IsVisible, $Ui.valueTextBox.IsVisible, $Ui.groupsButton.IsVisible, $Ui.removeButton.IsEnabled) | Should -Be @($true, $false, $false, $false, $false)
+                $Ui.settingDescriptionTextBlock.Text | Should -Be 'Whether the changes are written to the audit log: yes by default.'
+                $Ui.valueCheckBox.IsChecked = $false
+                Invoke-Click $Ui.setButton
+                $Ui.statusTextBlock.Text | Should -Be 'Audit.Enabled = No: not saved yet.'
+                $Row = @($Ui.settingsList.ItemsSource) | Where-Object Key -EQ 'Audit.Enabled'
+                "$($Row.Value) | $($Row.Source)" | Should -Be 'Value: No | Set for the domain'
+                $Ui.removeButton.IsEnabled | Should -BeTrue
+
+                $Ui.settingsList.SelectedItem = @($Ui.settingsList.ItemsSource) | Where-Object Key -EQ 'Password.Kind'
+                $Ui.valueComboBox.IsVisible | Should -BeTrue
+                @($Ui.valueComboBox.ItemsSource) | Should -Be @('Password', 'Passphrase')
+                $Ui.valueComboBox.SelectedItem = 'Passphrase'
+                Invoke-Click $Ui.setButton
+
+                $Ui.settingsList.SelectedItem = @($Ui.settingsList.ItemsSource) | Where-Object Key -EQ 'Log.RetentionDays'
+                $Ui.valueTextBox.Text = '-3'
+                Invoke-Click $Ui.setButton
+                $Ui.statusTextBlock.Text | Should -Be 'Log.RetentionDays must be a number of 0 or more.'
+                $Ui.Config.Values.ContainsKey('Log.RetentionDays') | Should -BeFalse -Because 'a wrong value is not kept'
+                $Ui.valueTextBox.Text = ' 45 '
+                Invoke-Click $Ui.setButton
+                $Ui.Config.Values['Log.RetentionDays'] | Should -BeOfType [int]
+
+                $Ui.settingsList.SelectedItem = @($Ui.settingsList.ItemsSource) | Where-Object Key -EQ 'View.HideUnmanagedFor'
+                $Ui.groupsButton.IsVisible | Should -BeTrue
+                $Ui.valueTextBox.Text = 'GG-Tier1-Admins'
+                Invoke-Click $Ui.groupsButton
+                $Select = $Ui.Config.SelectWindow.Tag
+                $Select.Ui.selectSearchTextBox.Text = 'GG-Paris'
+                Invoke-OADUCSelectObjectFind -State $Select
+                $Select.Ui.selectGrid.SelectedItems.Add(@($Select.Ui.selectGrid.ItemsSource)[0])
+                Invoke-Click $Select.Ui.selectOkButton
+                $Ui.valueTextBox.Text | Should -Be 'GG-Tier1-Admins, GG-Paris-Helpdesk'
+                $Ui.statusTextBlock.Text | Should -Be 'Set the value to keep the groups of View.HideUnmanagedFor.'
+                Invoke-Click $Ui.setButton
+
+                $Ui.settingsList.SelectedItem = @($Ui.settingsList.ItemsSource) | Where-Object Key -EQ 'Log.RetentionDays'
+                Invoke-Click $Ui.removeButton
+                $Ui.statusTextBlock.Text | Should -Be 'Log.RetentionDays taken out of the configuration of the domain: its default applies. Not saved yet.'
+                $Ui.Config.Dirty | Should -BeTrue
+                Invoke-Click $Ui.saveButton
+                $Ui.statusTextBlock.Text | Should -BeLike 'Saved: SYSVOL\corp.contoso.com\OADUC\Configuration.psd1*'
+                $Ui.Config.Dirty | Should -BeFalse
+                $Ui.settingKeyTextBlock.Text | Should -Be 'Log.RetentionDays' -Because 'the setting stays selected'
+            }
+            $Saved = ConvertFrom-OADUCConfigurationByte -Bytes $Directory.ReadConfigurationFile()
+            "$($Saved.Audit.Enabled) $($Saved.Password.Kind) $($Saved.View.HideUnmanagedFor) $($Saved.Log.Count)" | Should -Be 'False Passphrase GG-Tier1-Admins, GG-Paris-Helpdesk 0'
+            @(Get-OADUCDelegationRole -Directory $Directory).Count | Should -Be 9 -Because 'the roles are kept as they are'
+        }
+
+        It 'Asks once more before closing with changes not saved' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            Start-OADUCConfigurationConsole -Directory $Directory -OnShown {
+                param($Ui)
+                $Ui.Window.Close()
+                $Ui.Window.IsVisible | Should -BeFalse -Because 'nothing changed'
+            }
+            Start-OADUCConfigurationConsole -Directory $Directory -OnShown {
+                param($Ui)
+                $Ui.settingsList.SelectedItem = @($Ui.settingsList.ItemsSource) | Where-Object Key -EQ 'Log.SystemLog'
+                $Ui.valueCheckBox.IsChecked = $false
+                Invoke-Click $Ui.setButton
+                $Ui.Window.Close()
+                $Ui.Window.IsVisible | Should -BeTrue
+                $Ui.statusTextBlock.Text | Should -Be 'Your changes are not saved: Save them, or close again to drop them.'
+                $Ui.Window.Close()
+                $Ui.Window.IsVisible | Should -BeFalse
+            }
+            $Directory.ReadConfigurationFile() | Should -BeNullOrEmpty -Because 'closing drops the changes'
+        }
+
+        It 'Shows the configuration without changing it to <Case>' -ForEach @(
+            @{ Case = 'an account that is not an administrator of the domain'; ReadOnly = $false; Message = 'Only the administrators of the domain change it: the configuration is shown, not saved.' }
+            @{ Case = 'a directory read only'; ReadOnly = $true; Message = 'This directory cannot be written: the configuration is shown, not saved.' }
+        ) {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            $Directory.IsDomainAdministrator = $ReadOnly
+            $Directory.IsReadOnly = $ReadOnly
+            Start-OADUCConfigurationConsole -Directory $Directory -OnShown {
+                param($Ui)
+                $Ui.pathTextBlock.Text | Should -BeLike "* $Message"
+                $Ui.saveButton.IsEnabled | Should -BeFalse
+                $Ui.settingsList.SelectedItem = @($Ui.settingsList.ItemsSource) | Where-Object Key -EQ 'Password.Length'
+                @($Ui.valueTextBox.IsEnabled, $Ui.setButton.IsEnabled, $Ui.removeButton.IsEnabled) | Should -Be @($false, $false, $false)
+                & $Ui.SetValue
+                $Ui.Config.Dirty | Should -BeFalse
+            }
+        }
+
+        It 'Says why without a domain, and shows the defaults' {
+            Start-OADUCConfigurationConsole -Directory $null -DirectoryError 'The server is not operational.' -OnShown {
+                param($Ui)
+                @($Ui.errorBanner.IsVisible, $Ui.saveButton.IsEnabled) | Should -Be @($true, $false)
+                $Ui.errorBannerTextBlock.Text | Should -Be 'The domain could not be read: The server is not operational.'
+                @($Ui.settingsList.ItemsSource | Where-Object { $_.Setting.IsSet }) | Should -BeNullOrEmpty
+                @($Ui.settingsList.ItemsSource).Count | Should -BeGreaterThan 15
+            }
+        }
+
+        It 'Speaks French: the window, the descriptions of the settings, the values' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            try {
+                Start-OADUCConfigurationConsole -Directory $Directory -Language 'fr-FR' -OnShown {
+                    param($Ui)
+                    $Ui.Window.Title | Should -Be 'Configuration du domaine'
+                    $Row = @($Ui.settingsList.ItemsSource) | Where-Object Key -EQ 'View.ShowUnmanaged'
+                    "$($Row.Value) | $($Row.Source)" | Should -Be "Valeur : Oui | Par d`u{E9}faut"
+                    $Ui.settingsList.SelectedItem = @($Ui.settingsList.ItemsSource) | Where-Object Key -EQ 'View.HideUnmanagedFor'
+                    $Ui.settingDescriptionTextBlock.Text | Should -BeLike "Groupes dont les membres ne voient que ce qu'ils g`u{E8}rent, *"
+                    @($Ui.groupsButton.Content.Children[1].Text, $Ui.setButton.Content.Children[1].Text, $Ui.saveButton.Content.Children[1].Text) | Should -Be @('Ajouter des groupes...', "D`u{E9}finir la valeur", 'Enregistrer')
+                }
+            } finally { $null = Set-OADUCLanguage -Language 'en-US' }
         }
     }
 

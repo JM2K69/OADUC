@@ -23,6 +23,7 @@ Start-OADUC -Language fr-FR      # the launcher and the consoles in French
 | [Delegation and Roles](delegation.md) | `Show-OADUCDelegation` | The roles of the domain, who holds them and where, the tasks delegated and their drift |
 | [DNS Manager](dns.md) | `Show-OADUCDnsManager` | The DNS zones of the domain integrated in Active Directory and their records, as the DNS Manager |
 | [Audit Log](audit-log.md) | `Show-OADUCAuditLog` | What the consoles and the commands changed in the domain: who, when, from where, on which object |
+| [Configuration](../reference/configuration.md#configuration-window) | `Show-OADUCConfiguration` | The settings of OADUC for the domain: the audit log, the passwords, what the accounts that manage a part of it see |
 
 LAPS is in the console of the users and computers (the LAPS page of a computer). DHCP comes with the
 next versions, as a tile ([the roadmap](../index.md#roadmap)).

@@ -57,6 +57,7 @@ InModuleScope -ModuleName OADUC {
             @{ Case = 'has a relative folder of the audit log'; Content = "@{ Audit = @{ Path = 'audit' } }"; Message = "*Audit.Path must be a full path (a share: \\server\ad-audit), not 'audit'*" }
             @{ Case = 'has a group name a tier cannot hold'; Content = "@{ Audit = @{ Tiers = @{ Tier1 = 'Admins;Tier1' } } }"; Message = '*Audit.Tiers.Tier1 holds names of groups separated by commas*' }
             @{ Case = 'shows what is not managed with a text'; Content = "@{ View = @{ ShowUnmanaged = 'no' } }"; Message = '*View.ShowUnmanaged must be $true or $false*' }
+            @{ Case = 'hides what is not managed for a filter, not groups'; Content = "@{ View = @{ HideUnmanagedFor = 'GG-*' } }"; Message = '*View.HideUnmanagedFor holds names of groups separated by commas*' }
             @{ Case = 'generates another kind of password'; Content = "@{ Password = @{ Kind = 'Pin' } }"; Message = "*Password.Kind must be Password or Passphrase, not 'Pin'*" }
             @{ Case = 'generates passwords too short'; Content = "@{ Password = @{ Length = 6 } }"; Message = '*Password.Length must be a number from 8 to 256*' }
             @{ Case = 'generates passphrases of too few words'; Content = "@{ Password = @{ Words = 2 } }"; Message = '*Password.Words must be a number from 3 to 20*' }
@@ -201,6 +202,31 @@ InModuleScope -ModuleName OADUC {
             Mock Get-OADUCAccountGroupSid { throw 'no access' }
             Test-OADUCDomainAdministrator -Connection 'ldap' -DomainDistinguishedName 'DC=contoso,DC=com' -Account 'CONTOSO\user1' | Should -BeFalse
             Test-OADUCDomainAdministrator -Connection 'ldap' -DomainDistinguishedName 'DC=contoso,DC=com' -Account 'Anonymous' | Should -BeFalse
+        }
+
+        It 'Hides what an account does not manage for the members of the groups the domain names, or for every account' {
+            $Domain = Set-DomainConfiguration "@{ View = @{ HideUnmanagedFor = 'GG-Unknown, GG-Paris-Helpdesk' } }"
+            Test-OADUCUnmanagedHidden -Directory $Domain | Should -BeFalse -Because 'an administrator of the domain sees it all'
+            Test-OADUCUnmanagedHidden -Directory $null | Should -BeFalse
+            $Domain.ManagerSids = Get-OADUCMemoryManagerSid -Directory $Domain -Principal 'GG-Paris-Helpdesk'
+            Test-OADUCUnmanagedHidden -Directory $Domain | Should -BeTrue -Because 'the account is a member of GG-Paris-Helpdesk, the unknown group left out'
+            $Domain = Set-DomainConfiguration "@{ View = @{ HideUnmanagedFor = 'GG-Tier0-Admins' } }"
+            $Domain.ManagerSids = Get-OADUCMemoryManagerSid -Directory $Domain -Principal 'GG-Paris-Helpdesk'
+            Test-OADUCUnmanagedHidden -Directory $Domain | Should -BeFalse -Because 'the account is not a member of GG-Tier0-Admins'
+            $Domain = Set-DomainConfiguration "@{ View = @{ ShowUnmanaged = `$false } }"
+            $Domain.ManagerSids = Get-OADUCMemoryManagerSid -Directory $Domain -Principal 'GG-Paris-Helpdesk'
+            Test-OADUCUnmanagedHidden -Directory $Domain | Should -BeTrue -Because 'every account sees only what it manages'
+        }
+
+        It 'Describes each setting as the window of the configuration edits it: its kind, its values, whether it holds groups' {
+            Use-OADUCDomainConfiguration -Directory $null
+            $Settings = @{}
+            foreach ($Setting in Get-OADUCConfigurationSetting) { $Settings[$Setting.Key] = $Setting }
+            "$($Settings['Password.Kind'].Kind) $(@($Settings['Password.Kind'].Choices) -join ',')" | Should -Be 'Choice Password,Passphrase'
+            $Settings['View.ShowUnmanaged'].Kind | Should -Be 'Bool'
+            @($Settings.Values | Where-Object IsGroupList | ForEach-Object Key | Sort-Object) | Should -Be @(
+                'Audit.Purgers', 'Audit.Readers', 'Audit.TierReaders.Tier1', 'Audit.TierReaders.Tier2', 'Audit.Tiers.Tier1', 'Audit.Tiers.Tier2', 'View.HideUnmanagedFor')
+            $Settings['View.HideUnmanagedFor'].Description | Should -BeLike 'Groups whose members see only what they manage, *'
         }
 
         It 'Reads the configuration of the domain of the directory used, not of another' {

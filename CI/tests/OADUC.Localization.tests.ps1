@@ -39,6 +39,9 @@ InModuleScope -ModuleName OADUC {
                     if ($Page.Name -ne 'Attributes') { foreach ($Field in $Page.Fields) { [void]$Keys.Add($Field.Label) } }
                 }
             }
+            # The descriptions of the settings the window of the configuration shows: the comments
+            # of Resources/Configuration.psd1 (the roles are defined by the console Delegation).
+            foreach ($Setting in Get-OADUCConfigurationSetting) { if ($Setting.Description -and $Setting.Key -ne 'Delegation.Roles') { [void]$Keys.Add($Setting.Description) } }
             foreach ($Key in 'Attribute', 'Value', 'Attributes', 'Global', 'Domain Local', 'Universal', 'Security', 'Distribution', 'Workstation or server', 'Domain controller', 'Read-only domain controller') {
                 [void]$Keys.Add($Key)
             }
@@ -72,7 +75,7 @@ InModuleScope -ModuleName OADUC {
 
         It 'Parses the windows once translated in <Language>' -ForEach $Languages {
             $null = Set-OADUCLanguage -Language $Language
-            foreach ($Xaml in (Get-OADUCLauncherWindowXaml), (Get-OADUCAuditLogWindowXaml), (Get-OADUCUsersWindowXaml), (Get-OADUCPropertiesWindowXaml), (Get-OADUCResetPasswordWindowXaml), (Get-OADUCNewObjectWindowXaml), (Get-OADUCObjectActionWindowXaml), (Get-OADUCSelectObjectWindowXaml), (Get-OADUCPasswordPolicyWindowXaml), (Get-OADUCPasswordPolicyEditorXaml), (Get-OADUCResultantPasswordWindowXaml)) {
+            foreach ($Xaml in (Get-OADUCLauncherWindowXaml), (Get-OADUCAuditLogWindowXaml), (Get-OADUCUsersWindowXaml), (Get-OADUCPropertiesWindowXaml), (Get-OADUCResetPasswordWindowXaml), (Get-OADUCNewObjectWindowXaml), (Get-OADUCObjectActionWindowXaml), (Get-OADUCSelectObjectWindowXaml), (Get-OADUCPasswordPolicyWindowXaml), (Get-OADUCPasswordPolicyEditorXaml), (Get-OADUCResultantPasswordWindowXaml), (Get-OADUCConfigurationConsoleXaml)) {
                 { [xml](ConvertTo-OADUCLocalizedXaml -Xaml $Xaml) } | Should -Not -Throw
             }
         }

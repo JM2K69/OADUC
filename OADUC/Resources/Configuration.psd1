@@ -71,6 +71,10 @@
         # Every account sees the whole domain, as Active Directory Users and Computers: what it does
         # not manage (its delegations) is greyed, read only. $false: it sees only what it manages.
         ShowUnmanaged = $true
+        # Groups whose members see only what they manage, the rest of the domain hidden, even when
+        # the other accounts see it greyed (Tier 1, the groups the roles are delegated to), separated
+        # by commas. The administrators of the domain always see it all.
+        HideUnmanagedFor = ''
     }
 
     # The passwords OADUC generates (New-OADUCPassword, the reset of a password, a new account): a

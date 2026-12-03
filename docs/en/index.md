@@ -63,8 +63,9 @@ the same share ([beside HGPM](features/audit-log.md#beside-hgpm)).
 
     One configuration for every console of the domain, in its SYSVOL
     (`SYSVOL\<domain>\OADUC\Configuration.psd1`): only its administrators write it, and it is
-    read as data, never run.
-    [Configuration](reference/configuration.md)
+    read as data, never run; changed in a window, the groups of Tier 1 that see only what they
+    manage among its settings.
+    [Configuration](reference/configuration.md#configuration-window)
 
 - **Logs**
 

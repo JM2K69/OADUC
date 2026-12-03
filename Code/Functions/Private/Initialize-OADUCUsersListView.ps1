@@ -45,10 +45,11 @@ function Initialize-OADUCUsersListView {
         catch { Write-OADUCLogEntry -Level Warning -Source 'Users and Computers' -Message 'What the account manages cannot be read: nothing is greyed.' -ErrorRecord $_ }
     }
 
-    # Only what the account manages is shown (View.ShowUnmanaged = $false), for an account that is
-    # not an administrator of the domain.
+    # Only what the account manages is shown, for an account that is not an administrator of the
+    # domain: the configuration of the domain hides the rest for it (View.ShowUnmanaged,
+    # View.HideUnmanagedFor, read with the domain), or What I manage is pressed.
     function Test-ConsoleHideUnmanaged {
-        [bool]($console.Directory -and $null -ne $console.Directory.ManagerSids -and -not (Test-OADUCUnmanagedShown))
+        [bool]($console.Directory -and $null -ne $console.Directory.ManagerSids -and ($console.ManagedImposed -or $console.ManagedOnly))
     }
 
     # The objects of the container of $console.Reading read, and listed after its containers;

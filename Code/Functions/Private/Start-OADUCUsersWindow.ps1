@@ -69,6 +69,9 @@ function Start-OADUCUsersWindow {
         DelegationWindow = $null
         # What the containers delegate, by DN (Get-OADUCDelegationMarker), read once; Delegated OUs
         Delegation = $null; DelegatedOnly = $false
+        # What I manage, kept for the next time; whether the configuration of the domain hides
+        # what the account does not manage
+        ManagedOnly = [bool](Get-OADUCUserSetting).ManagedOnly; ManagedImposed = $false
     }
 
     . Initialize-OADUCUsersTreeView

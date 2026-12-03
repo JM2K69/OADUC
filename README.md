@@ -54,7 +54,8 @@ What version 0.1.0 has:
   the rights of the account (the classes of objects it may create in each container).
 - **Central configuration**: one file in the SYSVOL of the domain
   (`SYSVOL\<domain>\OADUC\Configuration.psd1`), the same for every console, written by the
-  administrators of the domain only, read as data.
+  administrators of the domain only, read as data; changed in a window, `Show-OADUCConfiguration`
+  (the groups of Tier 1 that see only what they manage, the audit log, the passwords).
 - **Audit log**: each change the consoles and the commands make in the domain, one line chained to
   the previous one, on a share with a folder per tier (it can be the share of HGPM: OADUC writes
   files of its own); read in a window, `Show-OADUCAuditLog`, or with `Get-OADUCAuditLog`. Each change
@@ -62,7 +63,8 @@ What version 0.1.0 has:
   SIEM.
 - **Add-ons**: modules `OADUC.<name>` that give the logo of the windows, refuse a change (a ticket
   first) or complete the lines of the audit log.
-- **Launcher**: `Start-OADUC`, a tile for each console: the users and computers, the password settings, the audit log.
+- **Launcher**: `Start-OADUC`, a tile for each console: the users and computers, the password settings,
+  the delegation, the DNS, the audit log, the configuration.
 
 Everything is also a PowerShell command (`Get-OADUCDirectory`, `Get-OADUCConfiguration`,
 `Get-OADUCAuditLog`...): see the

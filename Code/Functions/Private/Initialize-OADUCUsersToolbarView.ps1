@@ -1,7 +1,7 @@
 <#
     The header and the status bar of the console of the users and computers
     (Start-OADUCUsersWindow): the domain and the account in the subtitle, the banner of the
-    sample, Advanced Features, Delegated OUs, Refresh (F5) and the theme; the status bar (this
+    sample, Advanced Features, Delegated OUs, What I manage, Refresh (F5) and the theme; the status bar (this
     computer, the domain, the domain controller and the account, the version of OADUC).
 #>
 
@@ -19,8 +19,9 @@ function Initialize-OADUCUsersToolbarView {
             (Get-OADUCText '{0} - {1} ({2})' $directory.DomainName $directory.Server $directory.ServerType) + $(if ($directory.Account) { ' - ' + (Get-OADUCText 'Connected as {0}' $directory.Account) })
         } else { Get-OADUCText '{0} - read from a file' $directory.DomainName }
         # An account that is not an administrator of the domain: what it does not manage.
+        Update-ConsoleManagedToggle
         if ($directory -and $null -ne $directory.ManagerSids) {
-            $subtitleTextBlock.Text += ' - ' + (Get-OADUCText $(if (Test-OADUCUnmanagedShown) { 'what it does not manage is greyed' } else { 'only what it manages is shown' }))
+            $subtitleTextBlock.Text += ' - ' + (Get-OADUCText $(if (Test-ConsoleHideUnmanaged) { 'only what it manages is shown' } else { 'what it does not manage is greyed' }))
         }
         $demoBanner.IsVisible = [bool]($directory -and $directory.IsDemonstration)
         $refreshButton.IsEnabled = [bool]($directory -or $console.DomainParameters.Count -or (Get-OADUCPlatform).DomainName)
@@ -97,4 +98,26 @@ function Initialize-OADUCUsersToolbarView {
         Update-ConsoleTree -Select $(if ($console.Container) { $console.Container.DistinguishedName })
     }
     $delegatedToggleButton.add_IsCheckedChanged({ Set-ConsoleDelegatedOnly -On ([bool]$delegatedToggleButton.IsChecked) })
+
+    # What I manage, for an account that is not an administrator of the domain: only what it
+    # manages shown, the rest hidden instead of greyed; kept for the next time (the settings of the
+    # user). Pressed and fixed when the configuration of the domain hides the rest for the account
+    # (View.ShowUnmanaged, View.HideUnmanagedFor), read with the domain.
+    function Update-ConsoleManagedToggle {
+        $directory = $console.Directory
+        $console.ManagedImposed = Test-OADUCUnmanagedHidden -Directory $directory
+        $managedToggleButton.IsVisible = [bool]($directory -and $null -ne $directory.ManagerSids)
+        $managedToggleButton.IsChecked = $console.ManagedImposed -or $console.ManagedOnly
+        $managedToggleButton.IsEnabled = -not $console.ManagedImposed
+        [Avalonia.Controls.ToolTip]::SetTip($managedToggleButton, (Get-OADUCText $(if ($console.ManagedImposed) { 'The configuration of the domain shows you only what you manage' } else { 'Show only the containers and objects you manage, the others hidden instead of greyed' })))
+    }
+    function Set-ConsoleManagedOnly {
+        param([bool]$On)
+        if ($console.ManagedImposed -or $On -eq $console.ManagedOnly) { return }
+        $console.ManagedOnly = $On
+        Set-OADUCUserSetting -Values @{ ManagedOnly = $On } -Confirm:$false
+        Update-ConsoleHeader
+        Update-ConsoleTree -Select $(if ($console.Container) { $console.Container.DistinguishedName })
+    }
+    $managedToggleButton.add_IsCheckedChanged({ Set-ConsoleManagedOnly -On ([bool]$managedToggleButton.IsChecked) })
 }

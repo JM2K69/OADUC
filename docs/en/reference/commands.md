@@ -285,6 +285,7 @@ Set-OADUCDnsZone -Zone corp.contoso.com -AgingEnabled $true -NoRefreshInterval 1
 | Command | Does |
 |---|---|
 | [`Get-OADUCConfiguration`](commands/get-oaducconfiguration.md) `[-Directory] [-Server]` | the configuration in use, and where it comes from: the defaults of the module, with the configuration of the domain over them |
+| [`Show-OADUCConfiguration`](commands/show-oaducconfiguration.md) `[-Server] [-Credential] [-UseSsl] [-Directory] [-Language]` | opens the window of the configuration of the domain: each setting, its value and its default, changed and saved in SYSVOL by an administrator of the domain |
 
 Without `-Directory` nor `-Server`, the configuration of the last domain read. Each setting is in
 the [configuration reference](configuration.md).
