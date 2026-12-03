@@ -57,6 +57,108 @@ function Test-OADUCManagedDescriptor {
     $false
 }
 
+# The rights the account (its SIDs) has on the object of this security descriptor, as the domain
+# controller decides them: the entries that apply to the object itself in their order (denied then
+# allowed, explicit then inherited), the first entry that names a right deciding it; Full control
+# gives every right. $ObjectType: the rights for a property or a class too (write the name, delete
+# a child of a class); else only the entries for no property nor class. $Class: the class of the
+# object, for the entries set for one class.
+function Get-OADUCEffectiveMask {
+    [CmdletBinding()]
+    [OutputType([long])]
+    param(
+        [Parameter(Mandatory)] [OADUCSecurityDescriptor]$Descriptor,
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [string[]]$Sid,
+        [guid]$Class = [guid]::Empty,
+        [guid]$ObjectType = [guid]::Empty,
+        [switch]$Self
+    )
+
+    [long]$granted = 0
+    [long]$denied = 0
+    foreach ($ace in @($Descriptor.Dacl)) {
+        if (-not $ace -or -not $ace.IsKnown()) { continue }
+        if (-not ($Sid -contains $ace.Sid -or ($Self -and $ace.Sid -eq 'S-1-5-10'))) { continue }
+        if ($ace.Flags -band [OADUCAce]::InheritOnly) { continue }
+        if ($ace.InheritedObjectType -ne [guid]::Empty -and $ace.InheritedObjectType -ne $Class) { continue }
+        if ($ace.ObjectType -ne [guid]::Empty -and $ace.ObjectType -ne $ObjectType) { continue }
+        [long]$mask = $ace.Mask
+        # Generic All and Generic Write, as the domain controller maps them.
+        if ($mask -band 0x10000000) { $mask = $mask -bor 0xF01FF }
+        if ($mask -band 0x40000000) { $mask = $mask -bor 0x20028 }
+        $mask = $mask -band 0x00FFFFFF
+        $undecided = $mask -band (-bnot ($granted -bor $denied))
+        if ($ace.IsDeny()) { $denied = $denied -bor $undecided } else { $granted = $granted -bor $undecided }
+    }
+    $granted
+}
+
+# What the account may do to an item it manages, as Active Directory Users and Computers offers it:
+# Delegate (modify the permissions), Delete (delete it, or delete the objects of its class from its
+# container) and Move, Rename (write its name). $Parent: the security descriptor of its container;
+# $NameAttribute: the GUID of the attribute name, found once for a list.
+function Get-OADUCAllowedAction {
+    [CmdletBinding()]
+    [OutputType([string[]])]
+    param(
+        [Parameter(Mandatory)] [OADUCDirectory]$Directory,
+        [Parameter(Mandatory)] [OADUCSecurityDescriptor]$Descriptor,
+        [AllowNull()] [OADUCSecurityDescriptor]$Parent,
+        [guid]$Class = [guid]::Empty,
+        [guid]$ParentClass = [guid]::Empty,
+        [guid]$NameAttribute = [guid]::Empty,
+        [switch]$Self
+    )
+
+    $sids = [string[]]@($Directory.ManagerSids)
+    $mask = Get-OADUCEffectiveMask -Descriptor $Descriptor -Sid $sids -Class $Class -Self:$Self
+    $allowed = [System.Collections.Generic.List[string]]::new()
+    # WRITE_DAC
+    if ($mask -band 0x40000) { $allowed.Add('Delegate') }
+    # DELETE, or DELETE_CHILD of its container for its class
+    $delete = [bool]($mask -band 0x10000)
+    if (-not $delete -and $Parent) { $delete = [bool]((Get-OADUCEffectiveMask -Descriptor $Parent -Sid $sids -Class $ParentClass -ObjectType $Class) -band 0x2) }
+    if ($delete) { $allowed.Add('Delete') }
+    # WRITE_PROPERTY of its name
+    $name = if ($PSBoundParameters.ContainsKey('NameAttribute')) { $NameAttribute } else { Get-OADUCNameAttributeGuid -Directory $Directory }
+    if ((Get-OADUCEffectiveMask -Descriptor $Descriptor -Sid $sids -Class $Class -ObjectType $name -Self:$Self) -band 0x20) { $allowed.Add('Rename') }
+    , [string[]]$allowed
+}
+
+# The account may delegate the item (change its permissions): it manages it and its rights give
+# modify the permissions (Allowed); everything for an administrator of the domain.
+function Test-OADUCDelegationAllowed {
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([AllowNull()] [object]$Item)
+
+    [bool]($Item -and $Item.IsManaged -and @($Item.Allowed) -contains 'Delegate')
+}
+
+# The GUID of the attribute name (an empty GUID when the schema does not say it).
+function Get-OADUCNameAttributeGuid {
+    [CmdletBinding()]
+    [OutputType([guid])]
+    param([Parameter(Mandatory)] [OADUCDirectory]$Directory)
+
+    try { Find-OADUCSchemaGuid -Directory $Directory -Name 'name' -Kind Attribute } catch { [guid]::Empty }
+}
+
+# The descriptors of the containers of items, those $Known does not hold read (by DN).
+function Get-OADUCParentDescriptor {
+    [CmdletBinding()]
+    [OutputType([hashtable])]
+    param([Parameter(Mandatory)] [OADUCDirectory]$Directory, [Parameter(Mandatory)] [AllowEmptyCollection()] [object[]]$Item, [hashtable]$Known)
+
+    $map = [hashtable]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $missing = [System.Collections.Generic.List[object]]::new()
+    foreach ($parent in @($Item | ForEach-Object { [OADUCDirectory]::GetParentDistinguishedName($_.DistinguishedName) } | Where-Object { $_ } | Select-Object -Unique)) {
+        if ($Known -and $Known[$parent]) { $map[$parent] = $Known[$parent] } else { $missing.Add([pscustomobject]@{ DistinguishedName = $parent }) }
+    }
+    if ($missing.Count) { $read = Get-OADUCDescriptorMap -Directory $Directory -Item $missing.ToArray(); foreach ($dn in $read.Keys) { $map[$dn] = $read[$dn] } }
+    $map
+}
+
 # The SIDs of the account a directory is read with (its own first, then its groups, as tokenGroups
 # gives them), for what it manages; left unset when they cannot be read (nothing greyed: the domain
 # controller decides).
@@ -138,18 +240,46 @@ function Get-OADUCItemClassGuid {
     $Known[$class]
 }
 
+# Whether the account, as ManagerSids gives it, manages each item, and what it may do to it, from
+# the security descriptors of the items ($Descriptors, by DN) and of their containers. An item whose
+# descriptor cannot be read is not greyed and offers everything: the domain controller decides.
+function Set-OADUCItemManagedState {
+    [CmdletBinding()]
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'The properties of objects in memory.')]
+    param([Parameter(Mandatory)] [OADUCDirectory]$Directory, [Parameter(Mandatory)] [AllowEmptyCollection()] [object[]]$Item, [Parameter(Mandatory)] [hashtable]$Descriptors)
+
+    $classes = @{}
+    $parents = Get-OADUCParentDescriptor -Directory $Directory -Item $Item -Known $Descriptors
+    $nameAttribute = Get-OADUCNameAttributeGuid -Directory $Directory
+    foreach ($each in $Item) {
+        $descriptor = $Descriptors[$each.DistinguishedName]
+        $class = Get-OADUCItemClassGuid -Directory $Directory -Item $each -Known $classes
+        $self = Test-OADUCAccountItem -Directory $Directory -Item $each
+        if (-not $descriptor) {
+            $each.IsManaged = $true
+        } else {
+            $each.IsManaged = Test-OADUCManagedDescriptor -Descriptor $descriptor -Sid $Directory.ManagerSids -Class $class -Container ($each -is [OADUCContainer]) -Self:$self
+            $parentName = [OADUCDirectory]::GetParentDistinguishedName($each.DistinguishedName)
+            $parentContainer = if ($parentName) { try { $Directory.FindContainer($parentName) } catch { $null } }
+            $parentClass = if ($parentContainer) { Get-OADUCItemClassGuid -Directory $Directory -Item $parentContainer -Known $classes } else { [guid]::Empty }
+            # Nothing for what it does not manage (an empty list, not $null).
+            $each.Allowed = [string[]]::new(0)
+            if ($each.IsManaged) {
+                $each.Allowed = Get-OADUCAllowedAction -Directory $Directory -Descriptor $descriptor -Parent $(if ($parentName) { $parents[$parentName] }) -Class $class -ParentClass $parentClass -NameAttribute $nameAttribute -Self:$self
+            }
+        }
+        $each.ManagedKnown = $true
+    }
+}
+
 # Whether the account of a directory in memory, as ManagerSids gives it, manages each item.
 function Read-OADUCMemoryManagedState {
     [CmdletBinding()]
     param([Parameter(Mandatory)] [OADUCDirectory]$Directory, [Parameter(Mandatory)] [AllowEmptyCollection()] [object[]]$Item)
 
-    $classes = @{}
-    foreach ($each in $Item) {
-        $descriptor = Get-OADUCMemorySecurityDescriptor -Directory $Directory -DistinguishedName $each.DistinguishedName
-        $each.IsManaged = Test-OADUCManagedDescriptor -Descriptor $descriptor -Sid $Directory.ManagerSids -Class (Get-OADUCItemClassGuid -Directory $Directory -Item $each -Known $classes) `
-            -Container ($each -is [OADUCContainer]) -Self:(Test-OADUCAccountItem -Directory $Directory -Item $each)
-        $each.ManagedKnown = $true
-    }
+    $descriptors = [hashtable]::new([System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($each in $Item) { $descriptors[$each.DistinguishedName] = Get-OADUCMemorySecurityDescriptor -Directory $Directory -DistinguishedName $each.DistinguishedName }
+    Set-OADUCItemManagedState -Directory $Directory -Item $Item -Descriptors $descriptors
 }
 
 # The DACLs of the objects of a container, read in one search (paged): by DN.
@@ -182,16 +312,7 @@ function Read-OADUCLdapManagedState {
     [CmdletBinding()]
     param([Parameter(Mandatory)] [OADUCLdapDirectory]$Directory, [Parameter(Mandatory)] [AllowEmptyCollection()] [object[]]$Item)
 
-    $classes = @{}
-    $descriptors = Get-OADUCDescriptorMap -Directory $Directory -Item $Item
-    foreach ($each in $Item) {
-        $descriptor = $descriptors[$each.DistinguishedName]
-        $each.IsManaged = if ($descriptor) {
-            Test-OADUCManagedDescriptor -Descriptor $descriptor -Sid $Directory.ManagerSids -Class (Get-OADUCItemClassGuid -Directory $Directory -Item $each -Known $classes) `
-                -Container ($each -is [OADUCContainer]) -Self:(Test-OADUCAccountItem -Directory $Directory -Item $each)
-        } else { $true }
-        $each.ManagedKnown = $true
-    }
+    Set-OADUCItemManagedState -Directory $Directory -Item $Item -Descriptors (Get-OADUCDescriptorMap -Directory $Directory -Item $Item)
 }
 
 # A container, or one below it, is managed: the path to what the account manages.

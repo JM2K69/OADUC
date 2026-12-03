@@ -11,7 +11,8 @@
 # The roles and tasks the containers of $Directory give (those below $SearchBase), each one an
 # entry: Kind (Role, Task), Name (the role, or the task as Get-OADUCDelegationTask names it), Text,
 # Principal, Sid, State (Granted, Partial), Missing, the container and its DN, IsManaged (whether the
-# account manages the container, read for an account that is not an administrator of the domain).
+# account manages the container, read for an account that is not an administrator of the domain),
+# CanDelegate (whether its rights there give modify the permissions: grant again, take back).
 function Read-OADUCDelegationReport {
     [CmdletBinding()]
     [OutputType([pscustomobject])]
@@ -34,32 +35,43 @@ function Read-OADUCDelegationReport {
 }
 
 # The roles and tasks of the containers of the domain, as Read-OADUCDelegationReport gives them.
+# -PreferTask (the shields of the console of the users and computers): a partial role whose entries
+# found are all those of tasks granted to the same account there is said as these tasks. The ACL
+# has no history: two tasks delegated by the wizard look like a role of the domain that holds them
+# and more; the console of the delegation still says the role partial, its drift.
 function Read-OADUCContainerDelegation {
     [CmdletBinding()]
     [OutputType([pscustomobject])]
     param(
         [Parameter(Mandatory)] [OADUCDirectory]$Directory, [Parameter(Mandatory)] [object[]]$Container, [hashtable]$NameCache, [System.Collections.IDictionary]$TaskTemplate,
         # Their security descriptors by DN, already read (Get-OADUCDescriptorMap)
-        [hashtable]$DescriptorMap
+        [hashtable]$DescriptorMap,
+        [switch]$PreferTask
     )
 
     # The loop below names its container as the parameter: the list kept apart.
     $containers = $Container
     $Directory.ReadManagedState([object[]]$containers)
     $descriptors = if ($DescriptorMap) { $DescriptorMap } else { Get-OADUCDescriptorMap -Directory $Directory -Item $containers }
+    if (-not $TaskTemplate) { $TaskTemplate = Get-OADUCDelegationTemplate -Directory $Directory }
     $roles = @(Get-OADUCDelegationRoleList)
     $assignments = @(if ($roles.Count) { Find-OADUCRoleAssignment -Directory $Directory -Container $containers -Role $roles -DescriptorMap $descriptors -NameCache $nameCache })
     foreach ($container in $containers) {
         $descriptor = $descriptors[$container.DistinguishedName]
         if (-not $descriptor) { continue }
-        $here = @($assignments | Where-Object { [string]::Equals($_.DistinguishedName, $container.DistinguishedName, [System.StringComparison]::OrdinalIgnoreCase) })
+        $canDelegate = Test-OADUCDelegationAllowed -Item $container
+        $here =@($assignments | Where-Object { [string]::Equals($_.DistinguishedName, $container.DistinguishedName, [System.StringComparison]::OrdinalIgnoreCase) })
+        $delegations = @(Find-OADUCDelegation -Directory $Directory -DistinguishedName $container.DistinguishedName -Descriptor $descriptor -TaskTemplate $TaskTemplate -NameCache $nameCache)
+        if ($PreferTask) {
+            $here = @($here | Where-Object { $_.State -ne 'Partial' -or -not (Test-OADUCTaskExplainedRole -Assignment $_ -Delegation $delegations -TaskTemplate $TaskTemplate) })
+        }
         foreach ($assignment in $here) {
             [pscustomobject]@{
                 Kind = 'Role'; Name = $assignment.Role; Text = $assignment.Role; Principal = $assignment.Principal; Sid = $assignment.Sid; State = $assignment.State
-                Missing = $assignment.Missing; DistinguishedName = $container.DistinguishedName; Container = $container; IsManaged = $container.IsManaged
+                Missing = $assignment.Missing; DistinguishedName = $container.DistinguishedName; Container = $container; IsManaged = $container.IsManaged; CanDelegate = $canDelegate
             }
         }
-        foreach ($delegation in @(Find-OADUCDelegation -Directory $Directory -DistinguishedName $container.DistinguishedName -Descriptor $descriptor -TaskTemplate $taskTemplate -NameCache $nameCache)) {
+        foreach ($delegation in $delegations) {
             # A task of a role granted to the account there: the role says it.
             $covered = @($here | Where-Object {
                     $assignment = $_
@@ -68,10 +80,32 @@ function Read-OADUCContainerDelegation {
             if ($covered.Count) { continue }
             [pscustomobject]@{
                 Kind = 'Task'; Name = $delegation.Task; Text = $delegation.Text; Principal = $delegation.Principal; Sid = $delegation.Sid; State = $delegation.State
-                Missing = $delegation.Missing; DistinguishedName = $container.DistinguishedName; Container = $container; IsManaged = $container.IsManaged
+                Missing = $delegation.Missing; DistinguishedName = $container.DistinguishedName; Container = $container; IsManaged = $container.IsManaged; CanDelegate = $canDelegate
             }
         }
     }
+}
+
+# The entries a role found on a container has (Find-OADUCRoleAssignment) are all those of tasks
+# granted in full to the same account there (Find-OADUCDelegation): the tasks explain them.
+function Test-OADUCTaskExplainedRole {
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param(
+        [Parameter(Mandatory)] [OADUCRoleAssignment]$Assignment,
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [object[]]$Delegation,
+        [Parameter(Mandatory)] [System.Collections.IDictionary]$TaskTemplate
+    )
+
+    $entries = @($Assignment.Entries)
+    if (-not $entries.Count) { return $false }
+    $granted = @(foreach ($each in $Delegation) {
+            if ($each.Sid -eq $Assignment.Sid -and $each.State -eq 'Granted') { Copy-OADUCAceForSid -Ace $TaskTemplate[$each.Task] -Sid $each.Sid }
+        })
+    foreach ($entry in $entries) {
+        if (-not @($granted | Where-Object { Test-OADUCSameAce -Left $_ -Right $entry }).Count) { return $false }
+    }
+    $true
 }
 
 # The tasks of the DNS its zones (forward and reverse) and the containers of its zones
@@ -94,10 +128,12 @@ function Read-OADUCDnsDelegation {
         }
         # What the account manages there: all of it for an administrator of the domain.
         $managed = if ($Directory.ManagerSids) { Test-OADUCManagedDescriptor -Descriptor $descriptor -Sid $Directory.ManagerSids -Container $true } else { $true }
+        # Grant again, take back: modify the permissions (WRITE_DAC).
+        $canDelegate = if ($Directory.ManagerSids) { $managed -and [bool]((Get-OADUCEffectiveMask -Descriptor $descriptor -Sid $Directory.ManagerSids) -band 0x40000) } else { $true }
         foreach ($delegation in @(Find-OADUCDelegation -Directory $Directory -DistinguishedName $name -Descriptor $descriptor -TaskTemplate $TaskTemplate -NameCache $NameCache)) {
             [pscustomobject]@{
                 Kind = 'Task'; Name = $delegation.Task; Text = $delegation.Text; Principal = $delegation.Principal; Sid = $delegation.Sid; State = $delegation.State
-                Missing = $delegation.Missing; DistinguishedName = $name; Container = $item; IsManaged = $managed
+                Missing = $delegation.Missing; DistinguishedName = $name; Container = $item; IsManaged = $managed; CanDelegate = $canDelegate
             }
         }
     }

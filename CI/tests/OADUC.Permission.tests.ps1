@@ -706,6 +706,23 @@ InModuleScope -ModuleName OADUC {
             @((Get-OADUCDelegationMarker -Directory $Directory -Container @($Directory.FindContainer($ParisUsers))).Keys) | Should -Be @($ParisUsers) -Because 'only the containers given'
         }
 
+        It 'Says the tasks granted in full where a role is partial only by them, the console of the delegation its drift' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            # Its roles, not those of the directory of another test.
+            Use-OADUCDomainConfiguration -Directory $Directory
+            New-OADUCDelegationRole -Directory $Directory -Predefined
+            $Markers = Get-OADUCDelegationMarker -Directory $Directory
+            $Markers[$ParisUsers].State | Should -Be 'Granted' -Because 'the wizard delegated two tasks of the helpdesk there, in full'
+            @($Markers[$ParisUsers].Entries | ForEach-Object { "$($_.Kind) $($_.Name) $($_.State)" }) | Should -Be @('Task ResetUserPasswords Granted', 'Task UnlockUsers Granted')
+            $Markers[$ParisWorkstations].State | Should -Be 'Partial' -Because 'a task an entry of which was removed'
+            @(Read-OADUCDelegationReport -Directory $Directory | Where-Object DistinguishedName -EQ $ParisUsers | ForEach-Object { "$($_.Kind) $($_.Name) $($_.State)" }) | Should -Contain 'Role Helpdesk Partial'
+            # A tier 1 delegated Manage Group Policy links by the wizard, the role Group Policy links defined.
+            Grant-OADUCDelegation -Directory $Directory -Identity $LyonUsers -Principal 'GG-Paris-Helpdesk' -Task ManageGroupPolicyLinks
+            $Markers = Get-OADUCDelegationMarker -Directory $Directory
+            $Markers[$LyonUsers].State | Should -Be 'Granted'
+            @($Markers[$LyonUsers].Entries | ForEach-Object { "$($_.Kind) $($_.Name)" }) | Should -Be @('Task ManageGroupPolicyLinks')
+        }
+
         It 'Marks the other permissions of an account of the domain, not those of a group of the domain nor of a well-known account' {
             $Directory = Import-OADUCDirectory -Path $SamplePath
             # Its roles, not those of the directory of another test.
@@ -848,6 +865,55 @@ InModuleScope -ModuleName OADUC {
             $Directory = Import-OADUCDirectory -Path $SamplePath
             $Directory.ReadManagedState(@($Directory.GetContainers()))
             @($Directory.GetContainers() | Where-Object { -not $_.IsManaged }).Count | Should -Be 0
+            @($Directory.FindObject("OU=Tier 0,$Domain").Allowed) | Should -Be @('Delegate', 'Delete', 'Rename')
+        }
+
+        It 'Reads the rights of an account as the domain controller: the first entry that names a right decides it' {
+            $Descriptor = [OADUCSecurityDescriptor]::new()
+            $Descriptor.Dacl = [System.Collections.Generic.List[OADUCAce]]::new()
+            $Name = Get-OADUCNameAttributeGuid -Directory (Import-OADUCDirectory -Path $SamplePath)
+            $Name | Should -Not -Be ([guid]::Empty)
+            $Computer = [guid]'bf967a86-0de6-11d0-a285-00aa003049e2'
+            $Descriptor.Dacl.Add((New-TestAce -Type 1 -Flags 0 -Mask 0x10000 -Sid "$DomainSid-1313"))
+            $Descriptor.Dacl.Add((New-TestAce -Type 0 -Flags 0x0A -Mask 0x40000 -Sid "$DomainSid-1313"))
+            $Descriptor.Dacl.Add((New-TestAce -Type 5 -Flags 0 -Mask 0x20 -Sid "$DomainSid-1313" -Object $Name))
+            $Descriptor.Dacl.Add((New-TestAce -Type 0 -Flags 0 -Mask 0x40000 -Sid "$DomainSid-1313" -Inherited $Computer))
+            $Descriptor.Dacl.Add((New-TestAce -Type 0 -Flags 0 -Mask 0x80000 -Sid 'S-1-5-10'))
+            Get-OADUCEffectiveMask -Descriptor $Descriptor -Sid "$DomainSid-1313" | Should -Be 0 -Because 'Delete denied, Modify permissions only below it or for the computers'
+            Get-OADUCEffectiveMask -Descriptor $Descriptor -Sid "$DomainSid-1313" -ObjectType $Name | Should -Be 0x20
+            Get-OADUCEffectiveMask -Descriptor $Descriptor -Sid "$DomainSid-1313" -Class $Computer | Should -Be 0x40000
+            Get-OADUCEffectiveMask -Descriptor $Descriptor -Sid "$DomainSid-1313" -Self | Should -Be 0x80000 -Because 'SELF for the account itself'
+            Get-OADUCEffectiveMask -Descriptor $Descriptor -Sid "$DomainSid-1100" | Should -Be 0
+            $Descriptor.Dacl.Add((New-TestAce -Type 0 -Flags 0 -Mask 0x10000000 -Sid "$DomainSid-1313"))
+            Get-OADUCEffectiveMask -Descriptor $Descriptor -Sid "$DomainSid-1100", "$DomainSid-1313" | Should -Be (0xF01FF -band -bnot 0x10000) -Because 'Full control but Delete, denied first'
+        }
+
+        It 'Offers an account only what its rights give: delegate, delete and move, rename' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            $Directory.ManagerSids = Get-OADUCMemoryManagerSid -Directory $Directory -Principal 'GG-Paris-Helpdesk'
+            $Directory.ReadManagedState(@($Directory.GetContainers()))
+            $Users = @($Directory.GetObjects($ParisUsers, $false))
+            $Directory.ReadManagedState($Users)
+            @($Directory.FindObject($ParisUsers).Allowed).Count | Should -Be 0 -Because 'the helpdesk resets the passwords there: no permissions, no delete, no name'
+            @(($Users | Where-Object Name -EQ 'Alice Martin').Allowed).Count | Should -Be 0
+            @($Directory.FindObject("OU=Tier 0,$Domain").Allowed).Count | Should -Be 0 -Because 'not managed'
+            Test-OADUCDelegationAllowed -Item $Directory.FindObject($ParisUsers) | Should -BeFalse
+
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            $Unit = $Directory.FindContainer($ParisUsers)
+            $null = $Directory.AddPermission($Unit, [OADUCAce[]]@(
+                    ConvertTo-OADUCAce -Directory $Directory -Permission @{ principal = 'GG-Paris-Helpdesk'; rights = 'WriteDacl' }
+                    ConvertTo-OADUCAce -Directory $Directory -Permission @{ principal = 'GG-Paris-Helpdesk'; rights = 'DeleteChild'; objectType = 'user' }
+                    ConvertTo-OADUCAce -Directory $Directory -Permission @{ principal = 'GG-Paris-Helpdesk'; rights = 'WriteProperty'; objectType = 'name'; appliesTo = 'Descendants'; inheritedObjectType = 'user' }
+                ))
+            $Directory.ManagerSids = Get-OADUCMemoryManagerSid -Directory $Directory -Principal 'GG-Paris-Helpdesk'
+            $Directory.ReadManagedState(@($Directory.GetContainers()))
+            $Users = @($Directory.GetObjects($ParisUsers, $false))
+            $Directory.ReadManagedState($Users)
+            @($Unit.Allowed) | Should -Be @('Delegate')
+            Test-OADUCDelegationAllowed -Item $Unit | Should -BeTrue
+            @(($Users | Where-Object Name -EQ 'Alice Martin').Allowed) | Should -Be @('Delete', 'Rename') -Because 'its container lets the users be deleted, their name written'
+            Test-OADUCDelegationAllowed -Item $Directory.FindObject("OU=Workstations,OU=Paris,OU=Sites,$Domain") | Should -BeFalse
         }
     }
 }

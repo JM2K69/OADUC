@@ -1261,6 +1261,14 @@ InModuleScope -ModuleName OADUC {
                 $Ui.objectGrid.SelectedItem = @($Ui.objectGrid.ItemsSource | Where-Object Name -EQ 'Alice Martin')[0]
                 $null = & $Ui.UpdateObjectMenu
                 $Ui.objectResetPasswordMenuItem.IsVisible | Should -BeTrue -Because 'its password is delegated'
+                foreach ($Item in 'objectMoveMenuItem', 'objectDeleteMenuItem', 'objectRenameMenuItem') { $Ui[$Item].IsVisible | Should -BeFalse -Because "$Item, the helpdesk deletes nor renames its users" }
+                & $Ui.OpenContainer "OU=Paris,OU=Sites,$Domain"
+                Wait-ObjectList $Ui
+                $Ui.objectGrid.SelectedItem = @($Ui.objectGrid.ItemsSource | Where-Object Name -EQ 'Users')[0]
+                $null = & $Ui.UpdateObjectMenu
+                foreach ($Item in 'objectDelegateMenuItem', 'objectDelegateRoleMenuItem', 'objectMoveMenuItem', 'objectDeleteMenuItem', 'objectRenameMenuItem') {
+                    $Ui[$Item].IsVisible | Should -BeFalse -Because "$Item, it manages the unit but may not change its permissions, delete it nor rename it"
+                }
             }
             Mock Use-OADUCDomainConfiguration { }
             $Before = $script:OADUCConfigurationState.Override

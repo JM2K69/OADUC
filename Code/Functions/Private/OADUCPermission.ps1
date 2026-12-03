@@ -32,6 +32,7 @@ $script:OADUCSchemaGuidTable = @(
     'bf967a8b-0de6-11d0-a285-00aa003049e2|Class|container'
     'f30e3bc2-9ff0-11d1-b603-0000f80367c1|Class|groupPolicyContainer'
     # Attributes
+    'bf967a0e-0de6-11d0-a285-00aa003049e2|Attribute|name'
     'bf9679c0-0de6-11d0-a285-00aa003049e2|Attribute|member'
     'e0fa1e69-9b45-11d0-afdd-00c04fd930c9|Attribute|dnsRecord'
     '675a15fe-3b70-11d2-90cc-00c04fd91ab1|Attribute|dNSProperty'

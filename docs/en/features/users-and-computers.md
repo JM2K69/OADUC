@@ -378,6 +378,19 @@ What an account manages is read from the permissions, for its SID and those of i
 The entries of Everyone and Authenticated Users are not counted, nor Change Password (everyone
 changes their own). An administrator of the domain manages everything.
 
+Of what it manages, the menus offer only what its rights give, as the domain controller decides
+them (the first entry of the DACL that names a right, a denied one before an allowed one):
+
+| Action | The right it needs |
+|---|---|
+| **Delegate a role**, **Delegate Control...**; **Grant the missing entries again** and **Take back...** of the page Delegation | Modify permissions on the container |
+| **Delete**, **Move** | Delete on the object, or Delete child objects of its class on its container |
+| **Rename** | Write the attribute `name` |
+
+A Tier 1 delegated only the links of the Group Policy of an organizational unit manages it, but
+cannot delegate it again, move it, delete it nor rename it: these menus are not shown. The domain
+controller refuses anyway what the account may not do.
+
 ![What the helpdesk of Paris manages](../assets/screenshots/22-users-computers-managed.png)
 
 With **`View.ShowUnmanaged`** set to `$false` in the [configuration of the

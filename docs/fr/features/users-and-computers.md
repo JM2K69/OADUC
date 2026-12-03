@@ -405,6 +405,21 @@ Ce qu'un compte gère est lu dans les autorisations, pour son SID et ceux de ses
 Les entrées de Tout le monde et des Utilisateurs authentifiés ne comptent pas, ni Modifier le mot de
 passe (chacun change le sien). Un administrateur du domaine gère tout.
 
+De ce qu'il gère, les menus ne proposent que ce que ses droits donnent, comme le contrôleur de
+domaine les décide (la première entrée de la DACL qui nomme un droit, une refusée avant une
+autorisée) :
+
+| Action | Le droit nécessaire |
+|---|---|
+| **Déléguer un rôle**, **Délégation de contrôle...** ; **Attribuer de nouveau les entrées manquantes** et **Retirer...** de la page Délégation | Modifier les autorisations sur le conteneur |
+| **Supprimer**, **Déplacer** | Supprimer sur l'objet, ou Supprimer des objets enfants de sa classe sur son conteneur |
+| **Renommer** | Écrire l'attribut `name` |
+
+Un tiers 1 à qui seuls les liens de la stratégie de groupe d'une unité d'organisation sont délégués
+la gère, mais ne peut ni la déléguer de nouveau, ni la déplacer, ni la supprimer, ni la renommer :
+ces menus ne sont pas affichés. Le contrôleur de domaine refuse de toute façon ce que le compte ne
+peut pas faire.
+
 ![Ce que gère l'assistance de Paris](../assets/screenshots/22-users-computers-managed.fr.png)
 
 Avec **`View.ShowUnmanaged`** à `$false` dans la [configuration du

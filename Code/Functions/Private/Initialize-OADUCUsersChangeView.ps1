@@ -125,12 +125,22 @@ function Initialize-OADUCUsersChangeView {
         Update-OADUCMenuSeparator -Menu $objectContextMenu
     }
 
-    # What the account does not manage is read only: the changes of its menu hidden.
+    # What the account does not manage is read only: the changes of its menu hidden. Of what it
+    # manages, those its rights do not give (Allowed, as the DACLs say them): the delegation without
+    # modify the permissions, Move and Delete without delete, Rename without write the name.
     function Hide-ConsoleUnmanagedMenu {
         param([Parameter(Mandatory)] [string]$Prefix, [AllowNull()] [object]$Item)
-        if (-not $Item -or $Item.IsManaged) { return }
-        $names = @('Delegate', 'Move', 'Delete', 'Rename')
-        if ($Prefix -eq 'object') { $names += @('AddToGroup', 'Enable', 'Disable', 'ResetPassword') }
+        if (-not $Item) { return }
+        $names = if (-not $Item.IsManaged) {
+            @('Delegate', 'DelegateRole', 'Move', 'Delete', 'Rename') + @(if ($Prefix -eq 'object') { 'AddToGroup', 'Enable', 'Disable', 'ResetPassword' })
+        } else {
+            $allowed = @($Item.Allowed)
+            @(
+                if ($allowed -notcontains 'Delegate') { 'Delegate', 'DelegateRole' }
+                if ($allowed -notcontains 'Delete') { 'Move', 'Delete' }
+                if ($allowed -notcontains 'Rename') { 'Rename' }
+            )
+        }
         foreach ($name in $names) { (Get-Variable -Name "$($Prefix)$($name)MenuItem" -ValueOnly).IsVisible = $false }
     }
 

@@ -107,6 +107,8 @@ class OADUCRoleAssignment {
     [string]$State
     # The number of its entries the container does not have
     [int]$Missing
+    # Its entries the container has
+    hidden [OADUCAce[]]$Entries
 
     [string] ToString() { return "$($this.Principal): $($this.Role) ($($this.State))" }
 }

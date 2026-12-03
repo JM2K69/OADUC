@@ -251,6 +251,7 @@ function Find-OADUCRoleAssignment {
             [OADUCRoleAssignment]@{
                 Role = $assignment.Role; Principal = $(if ($names[$assignment.Sid]) { $names[$assignment.Sid] } else { $assignment.Sid }); Sid = $assignment.Sid; DistinguishedName = $each.DistinguishedName
                 State = $(if ($assignment.Present -eq $assignment.Needed) { 'Granted' } else { 'Partial' }); Missing = $assignment.Needed - $assignment.Present
+                Entries = [OADUCAce[]]@($assignment.Entries)
             }
         }
     }

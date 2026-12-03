@@ -103,14 +103,19 @@ liens de stratégie de groupe de leur unité d'organisation.
 Un rôle partiel, c'est la **dérive** par rapport au rôle : il a été modifié depuis qu'il a été
 attribué (une tâche ajoutée), ou une entrée a été supprimée à la main. Ce sont les entrées qui sont
 lues, pas un historique : un conteneur qui délègue par l'assistant certaines tâches d'un rôle, et pas
-les autres, montre lui aussi le rôle partiel.
+les autres, montre lui aussi le rôle partiel. Les boucliers des [utilisateurs et
+ordinateurs](users-and-computers.md) disent plutôt ces tâches : là où un rôle n'est partiel que par
+des tâches attribuées en entier (Gérer les liens de stratégie de groupe délégué à un tiers 1 par
+l'assistant, le rôle prédéfini Liens de stratégie de groupe défini), le bouclier est vert et nomme
+les tâches ; cette console montre toujours le rôle partiel, sa dérive.
 
 Quand des rôles partagent des entrées, les entrées d'un compte sur un conteneur sont dites par le rôle
 qui les explique le mieux : un rôle compris dans un rôle plus large attribué là (Support dans Gestion
 des comptes) n'est pas listé à part ; des rôles partiels, seul celui qui a le plus d'entrées là, ou
 autant mais moins de manquantes.
 
-Un clic droit sur une ligne ouvre son menu, pour un conteneur que le compte gère :
+Un clic droit sur une ligne ouvre son menu, pour un conteneur dont le compte peut modifier les
+autorisations :
 
 | Menu | Fait |
 |---|---|

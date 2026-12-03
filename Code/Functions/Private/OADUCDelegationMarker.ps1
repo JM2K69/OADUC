@@ -2,7 +2,8 @@
     Where the delegations are, for the console of the users and computers (Start-OADUCUsersWindow):
     for each container, what it delegates in a marker. Its entries are the roles of the domain and the
     tasks of the Delegation of Control Wizard it gives (Read-OADUCContainerDelegation), granted or
-    partial, and the other permissions set on it for an account of a domain that no role nor task
+    partial (a role partial only by tasks granted in full said as these tasks: the console of the
+    delegation says its drift), and the other permissions set on it for an account of a domain that no role nor task
     names: an account whose RID is 1000 or more, not a group of the domain (Domain Admins...) nor a
     well-known or builtin account, which the containers are given by default. The marker says its
     state (Partial when an entry is partial, else Granted) and the text of its tooltip; it is shown
@@ -28,7 +29,8 @@ function Get-OADUCDelegationMarker {
     if (-not $containers.Count) { return $markers }
     $nameCache = @{}
     $descriptors = Get-OADUCDescriptorMap -Directory $Directory -Item $containers
-    $entries = @(Read-OADUCContainerDelegation -Directory $Directory -Container $containers -NameCache $nameCache -TaskTemplate (Get-OADUCDelegationTemplate -Directory $Directory) -DescriptorMap $descriptors)
+    # A partial role whose entries are those of tasks granted in full: the tasks say them.
+    $entries = @(Read-OADUCContainerDelegation -Directory $Directory -Container $containers -NameCache $nameCache -TaskTemplate (Get-OADUCDelegationTemplate -Directory $Directory) -DescriptorMap $descriptors -PreferTask)
     $byContainer = [hashtable]::new([System.StringComparer]::OrdinalIgnoreCase)
     foreach ($entry in $entries) {
         if (-not $byContainer.ContainsKey($entry.DistinguishedName)) { $byContainer[$entry.DistinguishedName] = [System.Collections.Generic.List[object]]::new() }
@@ -50,7 +52,8 @@ function Get-OADUCDelegationMarker {
             if (-not $byContainer.ContainsKey($dn)) { $byContainer[$dn] = [System.Collections.Generic.List[object]]::new() }
             $byContainer[$dn].Add([pscustomobject]@{
                     Kind = 'Other'; Name = 'Other permissions'; Text = Get-OADUCText 'Other permissions'; Principal = $(if ($names[$other.Sid]) { $names[$other.Sid] } else { $other.Sid }); Sid = $other.Sid
-                    State = 'Granted'; Missing = 0; DistinguishedName = $dn; Container = $other.Container; IsManaged = $other.Container.IsManaged; Aces = $other.Aces
+                    State = 'Granted'; Missing = 0; DistinguishedName = $dn; Container = $other.Container; IsManaged = $other.Container.IsManaged
+                    CanDelegate = Test-OADUCDelegationAllowed -Item $other.Container; Aces = $other.Aces
                 })
         }
     }

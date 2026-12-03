@@ -35,6 +35,9 @@ class OADUCContainer {
     # The account manages it, or an object below it (ReadManagedState of the directory)
     [bool]$IsManaged = $true
     hidden [bool]$ManagedKnown
+    # What the account may do to it (Get-OADUCAllowedAction): Delegate, Delete, Rename; all of them
+    # for an administrator of the domain
+    hidden [string[]]$Allowed = @('Delegate', 'Delete', 'Rename')
     # The classes of objects the account may create in it (allowedChildClassesEffective); in
     # memory, every class.
     [string[]]$CreatableClasses = @('*')
@@ -79,6 +82,9 @@ class OADUCObject {
     # The account may change it (ReadManagedState of the directory)
     [bool]$IsManaged = $true
     hidden [bool]$ManagedKnown
+    # What the account may do to it (Get-OADUCAllowedAction): Delete, Rename; all of them for an
+    # administrator of the domain
+    hidden [string[]]$Allowed = @('Delegate', 'Delete', 'Rename')
 
     # The container the object is in.
     [string] GetParentDistinguishedName() {

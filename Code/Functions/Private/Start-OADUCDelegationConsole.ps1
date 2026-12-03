@@ -181,13 +181,14 @@ function Start-OADUCDelegationConsole {
     }
 
     # The menu of a right-click on who holds what: on the row clicked, Grant the missing entries again
-    # (partial) and Take back, for a container the account manages; Delegate Control anywhere.
+    # (partial) and Take back, for a container whose permissions the account may change; Delegate
+    # Control anywhere.
     function Update-RbacAssignmentMenu {
         if (-not $rbac.Directory -or $rbac.ReadError -or $rbac.Directory.IsReadOnly) { return $false }
         $row = $rbacUi.assignmentGrid.SelectedItem
         $entry = if ($row) { $row.Entry }
-        $rbacUi.assignmentRepairMenuItem.IsVisible = [bool]($entry -and $entry.IsManaged -and $entry.State -eq 'Partial')
-        $rbacUi.assignmentRevokeMenuItem.IsVisible = [bool]($entry -and $entry.IsManaged)
+        $rbacUi.assignmentRepairMenuItem.IsVisible = [bool]($entry -and $entry.CanDelegate -and $entry.State -eq 'Partial')
+        $rbacUi.assignmentRevokeMenuItem.IsVisible = [bool]($entry -and $entry.CanDelegate)
         $rbacUi.assignmentDelegateMenuItem.IsVisible = $true
         Update-OADUCMenuSeparator -Menu $rbacUi.assignmentContextMenu
     }
@@ -382,7 +383,7 @@ function Start-OADUCDelegationConsole {
     $rbacUi.assignmentRevokeMenuItem.Add_Click({ if ($rbacUi.assignmentGrid.SelectedItem) { Show-RbacRevoke -Entry $rbacUi.assignmentGrid.SelectedItem.Entry } })
     $rbacUi.assignmentDelegateMenuItem.Add_Click({
             $row = $rbacUi.assignmentGrid.SelectedItem
-            if ($row -and $row.Entry.IsManaged) { Open-RbacDelegation -Container $row.Entry.Container } else { Select-RbacContainer }
+            if ($row -and $row.Entry.CanDelegate) { Open-RbacDelegation -Container $row.Entry.Container } else { Select-RbacContainer }
         })
     $rbacUi.assignmentFilterTextBox.add_PropertyChanged({
             param($source, $e)

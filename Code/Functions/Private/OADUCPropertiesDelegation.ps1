@@ -104,8 +104,8 @@ function Update-OADUCPropertiesDelegation {
 }
 
 # The menu of the list as it opens: Grant the missing entries again (a partial role or task) and Take
-# back... on the row clicked, for a container the account manages; Delegate Control... for a
-# directory that can be changed. $true when it shows an item.
+# back... on the row clicked, and Delegate Control..., for a directory that can be changed and a
+# container whose permissions the account may change. $true when it shows an item.
 function Update-OADUCPropertiesDelegationMenu {
     [CmdletBinding()]
     [OutputType([bool])]
@@ -115,9 +115,9 @@ function Update-OADUCPropertiesDelegationMenu {
     $editable = [bool]($delegation.Editable -and $delegation.Container)
     $row = $delegation.Grid.SelectedItem
     $entry = if ($row -is [AvaloniaAccessRow]) { $row.Entry }
-    $delegation.RepairMenuItem.IsVisible = [bool]($editable -and $entry -and $entry.IsManaged -and $entry.State -eq 'Partial' -and $entry.Kind -ne 'Other')
-    $delegation.RevokeMenuItem.IsVisible = [bool]($editable -and $entry -and $entry.IsManaged)
-    $delegation.DelegateMenuItem.IsVisible = $editable
+    $delegation.RepairMenuItem.IsVisible = [bool]($editable -and $entry -and $entry.CanDelegate -and $entry.State -eq 'Partial' -and $entry.Kind -ne 'Other')
+    $delegation.RevokeMenuItem.IsVisible = [bool]($editable -and $entry -and $entry.CanDelegate)
+    $delegation.DelegateMenuItem.IsVisible = $editable -and (Test-OADUCDelegationAllowed -Item $delegation.Container)
     Update-OADUCMenuSeparator -Menu $delegation.ContextMenu
 }
 

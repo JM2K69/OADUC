@@ -96,13 +96,18 @@ their organizational unit.
 
 A partial role is the **drift** from the role: it was changed since it was granted (a task added), or
 an entry was removed by hand. The entries are read, not a history: a container that delegates by the
-wizard some tasks of a role, and not the others, shows the role partial too.
+wizard some tasks of a role, and not the others, shows the role partial too. The shields of the
+[users and computers](users-and-computers.md) say these tasks instead: where a role is partial only
+by tasks granted in full there (Manage Group Policy links delegated to a Tier 1 by the wizard, the
+predefined role Group Policy links defined), the shield is green and names the tasks; this console
+still shows the role partial, its drift.
 
 When roles share entries, the entries of an account on a container are said by the role that explains
 them best: a role within a wider role granted there (Helpdesk within Account managers) is not listed
 apart; of partial roles, only the one with the most entries there, or as many but fewer missing.
 
-A right-click on a row opens its menu, for a container the account manages:
+A right-click on a row opens its menu, for a container whose permissions the account may change
+(Modify permissions):
 
 | Menu | Does |
 |---|---|
