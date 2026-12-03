@@ -2769,7 +2769,10 @@ InModuleScope -ModuleName OADUC {
                 $Ui.logoImage.Source.PixelSize.Width | Should -Be 256
                 @($Ui.auditGrid.Columns | ForEach-Object Header) | Should -Be @('Time', 'Account', 'Action', 'Object', 'Type', 'Tier', 'Check', 'Computer', 'Domain')
                 $Ui.Window.UpdateLayout()
-                $Ui.auditGrid.Columns[3].ActualWidth | Should -BeGreaterThan 150 -Because 'the object takes what the other columns leave'
+                # What the other columns leave, at least its minimum: the window is no larger than the
+                # screen (1024 x 768 on a Windows runner of the CI), its border and scroll bar aside.
+                $Others = (@($Ui.auditGrid.Columns | Where-Object { $_ -ne $Ui.auditGrid.Columns[3] }) | Measure-Object -Property ActualWidth -Sum).Sum
+                $Ui.auditGrid.Columns[3].ActualWidth | Should -BeGreaterOrEqual ([Math]::Max(120, $Ui.auditGrid.Bounds.Width - $Others - 40)) -Because 'the object takes what the other columns leave'
                 $Ui.auditFolderTextBox.Text | Should -Be $Log
                 $Ui.auditPeriodComboBox.SelectedIndex | Should -Be 2 -Because 'the last 30 days at first'
                 @($Ui.auditGrid.ItemsSource).Count | Should -Be 3
