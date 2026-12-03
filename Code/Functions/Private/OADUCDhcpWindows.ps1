@@ -672,12 +672,12 @@ function Set-OADUCWindowsDhcpReservation {
     if ($Old -and -not $same) {
         $current = @(Invoke-OADUCDhcpApi -DhcpServer $DhcpServer -Operation EnumReservations -ArgumentList @($subnet) | Where-Object { (ConvertFrom-OADUCDhcpAddressNumber -Number $_.Address) -eq $Old.IPAddress })
         if (-not $current.Count) { throw "The scope $($Scope.ScopeId) has no reservation $($Old.IPAddress)." }
-        $null = Invoke-OADUCDhcpApi -DhcpServer $DhcpServer -Operation ChangeReservation -ArgumentList @([uint32]$current[0].Address, [byte[]]$current[0].ClientUid, [byte]$current[0].Types, $false)
+        $null = Invoke-OADUCDhcpApi -DhcpServer $DhcpServer -Operation ChangeReservation -ArgumentList @($subnet, [uint32]$current[0].Address, [byte[]]$current[0].ClientUid, [byte]$current[0].Types, $false)
     }
     if (-not $New) { return }
     $address = [uint32](ConvertTo-OADUCDhcpAddressNumber -Address $New.IPAddress)
     if (-not $same) {
-        $null = Invoke-OADUCDhcpApi -DhcpServer $DhcpServer -Operation ChangeReservation -ArgumentList @($address, (& $macOf $New.ClientId), $types[$New.Type], $true)
+        $null = Invoke-OADUCDhcpApi -DhcpServer $DhcpServer -Operation ChangeReservation -ArgumentList @($subnet, $address, (& $macOf $New.ClientId), $types[$New.Type], $true)
     }
     if (-not $same -or $New.Name -cne $Old.Name -or $New.Description -cne $Old.Description) {
         $null = Invoke-OADUCDhcpApi -DhcpServer $DhcpServer -Operation SetClientName -ArgumentList @($address, "$($New.Name)", "$($New.Description)")

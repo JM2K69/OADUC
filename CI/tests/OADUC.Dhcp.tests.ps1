@@ -944,6 +944,8 @@ public class OADUCTestOmapiServer : IDisposable {
 
     Describe 'Kea of the lab' -Skip:(-not $KeaUri) {
         BeforeAll {
+            # Against a lab an error stops the test: its message is the one shown.
+            $PSDefaultParameterValues['*-OADUCDhcp*:ErrorAction'] = 'Stop'
             $User = if ($env:OADUC_TEST_KEA_USER) { $env:OADUC_TEST_KEA_USER } else { 'kea-api' }
             $Password = [System.IO.File]::ReadAllText(($env:OADUC_TEST_KEA_PASSWORD_FILE -replace '^~', $HOME)).Trim()
             $Kea = Get-OADUCDhcpServer -KeaUri $env:OADUC_TEST_KEA_URI -KeaCredential ([pscredential]::new($User, (ConvertTo-SecureString -String $Password -AsPlainText -Force)))
@@ -988,6 +990,8 @@ public class OADUCTestOmapiServer : IDisposable {
 
     Describe 'DHCP server of Windows of the lab' -Skip:(-not $WindowsDhcp) {
         BeforeAll {
+            # Against a lab an error stops the test: its message is the one shown.
+            $PSDefaultParameterValues['*-OADUCDhcp*:ErrorAction'] = 'Stop'
             $Windows = Get-OADUCDhcpServer -ComputerName $env:OADUC_TEST_DHCP_WINDOWS
         }
 
@@ -1028,6 +1032,8 @@ public class OADUCTestOmapiServer : IDisposable {
 
     Describe 'ISC dhcpd of the lab' -Skip:(-not $IscHost) {
         BeforeAll {
+            # Against a lab an error stops the test: its message is the one shown.
+            $PSDefaultParameterValues['*-OADUCDhcp*:ErrorAction'] = 'Stop'
             $Secret = [System.IO.File]::ReadAllText(($env:OADUC_TEST_ISC_KEY_FILE -replace '^~', $HOME)).Trim()
             $Key = [pscredential]::new('omapi_key', (ConvertTo-SecureString -String $Secret -AsPlainText -Force))
             $Secret = $null
