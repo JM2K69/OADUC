@@ -128,7 +128,7 @@ one.
 | `build` | builds the module once (`CI/03_Build.ps1`, on Ubuntu), checks its manifest is the one of the repository, and gives it to the other jobs (the artifact `module`, without the Avalonia runtime): they test this one, and the release publishes it |
 | `test` | builds the module again on Windows and checks it is the same bytes (the build is reproducible), PSScriptAnalyzer on `Code/` (no error, no warning), stages the Avalonia runtime (`Get-AvaloniaBinaries.ps1 -Rid win-x64`, cached), then every test on `windows-latest`; the windows must run (`-RequireRun '* window', 'Errors of the windows', 'Operations in the background'`) |
 | `test-linux` | every test on `ubuntu-latest`, the GUI ones included, on a virtual X server (Xvfb, 1920 x 1080), the runtime `linux-x64` staged; the windows must run |
-| `test-samba` | a Samba AD domain controller provisioned on the runner (`CI.TEST`, `dc.ci.test`), a Kerberos ticket of its administrator, the domain read once (a clear error first), then `OADUC.Ldap.tests.ps1` and `OADUC.Audit.tests.ps1` with `OADUC_TEST_LDAP_SERVER=dc.ci.test`; *Get-OADUCDirectory against a domain controller* must run. On `ubuntu-24.04` and `ubuntu-26.04`, each with its Samba |
+| `test-samba` | a Samba AD domain controller provisioned on the runner (`CI.TEST`, `dc.ci.test`) with its DNS server (on the address of the runner, for the tests of the DNS), a Kerberos ticket of its administrator, the test OU `OU=OADUC Tests` made over LDAP (the tests that write make their objects below it), the domain read once (a clear error first), then `OADUC.Ldap.tests.ps1` and `OADUC.Audit.tests.ps1` with `OADUC_TEST_LDAP_SERVER=dc.ci.test`; *Get-OADUCDirectory against a domain controller* must run. On `ubuntu-24.04` and `ubuntu-26.04`, each with its Samba |
 
 The page of each public command (`docs/<language>/reference/commands/`, and its entry in the menu)
 is written from its help by `CI/Update-CommandReference.ps1`, after `CI/03_Build.ps1`; the first
@@ -153,6 +153,9 @@ then, on Windows, with the rights it needs and those only:
 The secrets are those of the environment `psgallery`, whose protection rules apply before they are
 given.
 
-The documentation is built and published by `.github/workflows/docs.yml`. It makes the Changelog
-page from `CHANGELOG.md`, and puts the version of the module and the commit the site is built from
-in the footer of every page.
+The documentation is built and published by `.github/workflows/docs.yml`: built for each pull
+request that changes it (a page or a configuration broken fails it), published on GitHub Pages from
+`main` only. It makes the Changelog page from `CHANGELOG.md`, and puts the version of the module and
+the commit the site is built from in the footer of every page. It fetches the whole history of git:
+each page says its authors (`git-authors`, Zensical 0.1.5) and the dates of its last change and of
+its creation (`git-revision-date-localized`).

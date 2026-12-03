@@ -132,7 +132,7 @@ lancement du précédent.
 | `build` | construit le module une fois (`CI/03_Build.ps1`, sous Ubuntu), vérifie que son manifeste est celui du dépôt, et le donne aux autres jobs (l'artefact `module`, sans le runtime Avalonia) : ils testent celui-là, et la release le publie |
 | `test` | reconstruit le module sous Windows et vérifie qu'il a les mêmes octets (la construction est reproductible), PSScriptAnalyzer sur `Code/` (aucune erreur, aucun avertissement), prépare le runtime Avalonia (`Get-AvaloniaBinaries.ps1 -Rid win-x64`, en cache), puis tous les tests sur `windows-latest` ; les fenêtres doivent tourner (`-RequireRun '* window', 'Errors of the windows', 'Operations in the background'`) |
 | `test-linux` | tous les tests sur `ubuntu-latest`, ceux de l'interface compris, sur un serveur X virtuel (Xvfb, 1920 x 1080), le runtime `linux-x64` préparé ; les fenêtres doivent tourner |
-| `test-samba` | un contrôleur Samba AD provisionné sur la machine de la CI (`CI.TEST`, `dc.ci.test`), un ticket Kerberos de son administrateur, le domaine lu une fois (une erreur claire d'abord), puis `OADUC.Ldap.tests.ps1` et `OADUC.Audit.tests.ps1` avec `OADUC_TEST_LDAP_SERVER=dc.ci.test` ; *Get-OADUCDirectory against a domain controller* doit tourner. Sur `ubuntu-24.04` et `ubuntu-26.04`, chacune avec son Samba |
+| `test-samba` | un contrôleur Samba AD provisionné sur la machine de la CI (`CI.TEST`, `dc.ci.test`) avec son serveur DNS (sur l'adresse de la machine, pour les tests du DNS), un ticket Kerberos de son administrateur, l'OU de test `OU=OADUC Tests` créée par LDAP (les tests qui écrivent créent leurs objets en dessous), le domaine lu une fois (une erreur claire d'abord), puis `OADUC.Ldap.tests.ps1` et `OADUC.Audit.tests.ps1` avec `OADUC_TEST_LDAP_SERVER=dc.ci.test` ; *Get-OADUCDirectory against a domain controller* doit tourner. Sur `ubuntu-24.04` et `ubuntu-26.04`, chacune avec son Samba |
 
 La page de chaque commande publique (`docs/<langue>/reference/commands/`, et son entrée dans le
 menu) est écrite à partir de son aide par `CI/Update-CommandReference.ps1`, après
@@ -157,6 +157,10 @@ puis, sous Windows, avec les droits dont il a besoin et ceux-là seulement :
 Les secrets sont ceux de l'environnement `psgallery`, dont les règles de protection s'appliquent
 avant qu'ils soient donnés.
 
-La documentation est construite et publiée par `.github/workflows/docs.yml`. Il fait la page
-Historique des versions à partir de `CHANGELOG.md`, et met la version du module et le commit à
-partir duquel le site est construit en pied de chaque page.
+La documentation est construite et publiée par `.github/workflows/docs.yml` : construite pour
+chaque pull request qui la modifie (une page ou une configuration cassée la fait échouer), publiée
+sur GitHub Pages depuis `main` seulement. Il fait la page Historique des versions à partir de
+`CHANGELOG.md`, et met la version du module et le commit à partir duquel le site est construit en
+pied de chaque page. Il récupère tout l'historique de git : chaque page dit ses auteurs
+(`git-authors`, Zensical 0.1.5) et les dates de sa dernière modification et de sa création
+(`git-revision-date-localized`).

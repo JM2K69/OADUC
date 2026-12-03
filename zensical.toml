@@ -137,6 +137,21 @@ extra_css = ["assets/stylesheets/mermaid-zoom.css"]
 # A click on a screenshot opens it in full screen (GLightbox, built into Zensical).
 [project.plugins.glightbox]
 
+# The authors of each page, read from the history of git (git blame, built into Zensical 0.1.5):
+# .github/workflows/docs.yml fetches the whole history. The name links to the GitHub profile, not
+# to an e-mail address. The Changelog page is made by the workflow: no history.
+[project.plugins.git-authors]
+href = "https://github.com/{name}"
+exclude = ["changelog.md"]
+
+# The date of the last change of each page and of its creation, read from the history of git.
+[project.plugins.git-revision-date-localized]
+type = "date"
+locale = "en"
+timezone = "Europe/Paris"
+enable_creation_date = true
+exclude = ["changelog.md"]
+
 [project.extra]
 alternate = [
   { name = "English", link = "https://jm2k69.github.io/OADUC/en/", lang = "en" },
