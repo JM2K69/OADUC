@@ -11,6 +11,9 @@
 #   OADUC_TEST_KEA_URI=http://10.0.0.51:8000/ OADUC_TEST_KEA_PASSWORD_FILE=~/.config/oaduc/kea-lab-password
 #       (the user of the API: OADUC_TEST_KEA_USER, kea-api by default)
 #   OADUC_TEST_DHCP_WINDOWS=172.19.0.1 (Windows, with an identity of the domain: runas /netonly)
+#       Linux, through a tunnel to the lab (its ticket by kinit, its KDC through the tunnel too):
+#       OADUC_TEST_DHCP_WINDOWS=adds.powershell.labo
+#       OADUC_TEST_DHCP_RPC_BINDING='ncacn_ip_tcp:127.0.0.1[13500,seal,target_hostname=adds.powershell.labo]'
 #   OADUC_TEST_ISC_HOST=127.0.0.1 OADUC_TEST_ISC_KEY_FILE=... OADUC_TEST_ISC_CONFIGURATION=... OADUC_TEST_ISC_LEASES=...
 #   OADUC_TEST_LDAP_SERVER=dc.hardenbox.labo (the authorization of a DHCP server in the domain)
 # Each works in the scope 192.168.250.0/24 of its lab (no machine is on it) and puts back what it
@@ -27,6 +30,7 @@ InModuleScope -ModuleName OADUC {
     $WindowsDhcp = $env:OADUC_TEST_DHCP_WINDOWS
     $IscHost = $env:OADUC_TEST_ISC_HOST
     $LdapServer = $env:OADUC_TEST_LDAP_SERVER
+    $Python3 = -not $IsWindows -and $null -ne (Get-Command -Name python3 -CommandType Application -ErrorAction SilentlyContinue)
 
     BeforeAll {
         $SamplePath = Join-Path $PSScriptRoot '..' '..' 'OADUC' 'Samples' 'Directory.sample.json'
@@ -942,6 +946,177 @@ public class OADUCTestOmapiServer : IDisposable {
         }
     }
 
+    Describe 'MS-DHCPM over RPC, the requests and answers of OADUC (Linux)' {
+        BeforeAll {
+            Initialize-OADUCDhcpApi
+            $Subnet = ConvertTo-OADUCDhcpAddressNumber -Address '192.168.250.0'
+            $Mask = ConvertTo-OADUCDhcpAddressNumber -Address '255.255.255.0'
+            function ConvertTo-TestNumber { param($Address) ConvertTo-OADUCDhcpAddressNumber -Address $Address }
+
+            # The client of RPC of OADUC with a transport that writes down the requests (interface/opnum
+            # and the stub in hexadecimal) and gives the answers (the stubs a writer of NDR made) by
+            # interface/opnum.
+            function New-TestRpc {
+                param([hashtable]$Answers, [System.Collections.Generic.List[string]]$Requests)
+                $transport = {
+                    param($Interface, $Opnum, $Stub)
+                    $Requests.Add("$Interface/$Opnum $([System.BitConverter]::ToString($Stub))")
+                    $answer = $Answers["$Interface/$Opnum"]
+                    if ($answer -is [OADUCNdrWriter]) { $answer = $answer.ToArray() }
+                    , [byte[]]$answer
+                }.GetNewClosure()
+                [OADUCDhcpRpc]::new('dhcp1', [Func[int, int, byte[], byte[]]]$transport)
+            }
+
+            # The answer of a call that gives only its status.
+            function New-TestStatus { param([uint32]$Code = 0) $w = [OADUCNdrWriter]::new(); $w.U32($Code); , $w }
+        }
+
+        AfterAll {
+            foreach ($helper in @($script:OADUCDhcpRpcHelpers.Values)) { $helper.Dispose() }
+            $script:OADUCDhcpRpcHelpers.Clear()
+        }
+
+        It 'Encodes the requests as MIDL marshals them: scopes, ranges, reservations, leases, options' {
+            $requests = [System.Collections.Generic.List[string]]::new()
+            $answers = @{}
+            foreach ($key in '1/7', '1/12', '1/15', '1/19', '2/37', '2/39') { $answers[$key] = New-TestStatus }
+            $answers['1/28'] = [OADUCNdrWriter]::new()
+            $answers['1/28'].U32(10); $answers['1/28'].U32(0); $answers['1/28'].U32(0)
+            $rpc = New-TestRpc -Answers $answers -Requests $requests
+
+            $rpc.GetVersion() | Should -Be '10.0'
+            $rpc.DeleteSubnet($Subnet, $true)
+            $rpc.ChangeRange($Subnet, (ConvertTo-TestNumber 192.168.250.150), (ConvertTo-TestNumber 192.168.250.159), $true, $true)
+            $rpc.ChangeRange($Subnet, (ConvertTo-TestNumber 192.168.250.100), (ConvertTo-TestNumber 192.168.250.200), $false, $false)
+            $rpc.ChangeReservation($Subnet, (ConvertTo-TestNumber 192.168.250.110), [byte[]](0x00, 0x15, 0x5d, 0x00, 0xfa, 0x10), [byte]1, $true)
+            $rpc.SetOptionValue(15, 3, $Subnet, (ConvertTo-TestNumber 192.168.250.110), 5, [string[]]@('a.lab'))
+            $rpc.SetOptionValue(46, 1, 0, 0, 0, [string[]]@('8', '2'))
+            $rpc.RemoveOptionValue(3, 2, $Subnet, 0)
+            $rpc.DeleteClient((ConvertTo-TestNumber 192.168.250.120))
+
+            $requests | Should -Be @(
+                '1/28 00-00-00-00'
+                '1/7 00-00-00-00-00-FA-A8-C0-00-00'
+                '2/37 00-00-00-00-00-FA-A8-C0-03-00-03-00-04-00-02-00-96-FA-A8-C0-9F-FA-A8-C0'
+                '2/39 00-00-00-00-00-FA-A8-C0-00-00-00-00-04-00-02-00-64-FA-A8-C0-C8-FA-A8-C0-00-00-00-00-00-00-00-00-01-00'
+                '2/37 00-00-00-00-00-FA-A8-C0-02-00-02-00-04-00-02-00-6E-FA-A8-C0-08-00-02-00-01-00-00-00-06-00-00-00-0C-00-02-00-06-00-00-00-00-15-5D-00-FA-10'
+                '1/12 00-00-00-00-0F-00-00-00-03-00-03-00-6E-FA-A8-C0-00-FA-A8-C0-01-00-00-00-04-00-02-00-01-00-00-00-05-00-05-00-08-00-02-00-06-00-00-00-00-00-00-00-06-00-00-00-61-00-2E-00-6C-00-61-00-62-00-00-00'
+                '1/12 00-00-00-00-2E-00-00-00-01-00-01-00-02-00-00-00-04-00-02-00-02-00-00-00-00-00-00-00-08-00-00-00-00-00-00-00-02'
+                '1/15 00-00-00-00-03-00-00-00-02-00-02-00-00-FA-A8-C0'
+                '1/19 00-00-00-00-00-00-00-00-78-FA-A8-C0'
+            )
+        }
+
+        It 'Decodes the answers: a scope, its range, reservations, leases and options' {
+            $requests = [System.Collections.Generic.List[string]]::new()
+            $answers = @{}
+
+            $w = [OADUCNdrWriter]::new()
+            $w.Pointer($true); $w.U32($Subnet); $w.U32($Mask); $w.Pointer($true); $w.Pointer($true)
+            $w.U32(0); $w.Pointer($false); $w.Pointer($false); $w.U16(0)
+            $w.WideString('OADUC Tests'); $w.WideString('A test scope'); $w.U32(0)
+            $answers['1/2'] = $w
+
+            # The reservations (DHCP_SUBNET_ELEMENT_DATA_V5, each its DHCP_IP_RESERVATION_V4 and
+            # its DHCP_CLIENT_UID after the array).
+            $w = [OADUCNdrWriter]::new()
+            $w.U32(0); $w.Pointer($true); $w.U32(2); $w.Pointer($true); $w.U32(2)
+            $w.U16(2); $w.U16(2); $w.Pointer($true)
+            $w.U16(2); $w.U16(2); $w.Pointer($true)
+            $w.U32((ConvertTo-TestNumber 192.168.250.110)); $w.Pointer($true); $w.U8(1)
+            $w.U32(6); $w.Pointer($true); $w.Bytes([byte[]](0x00, 0x15, 0x5d, 0x00, 0xfa, 0x10))
+            $w.U32((ConvertTo-TestNumber 192.168.250.111)); $w.Pointer($true); $w.U8(3)
+            $w.U32(7); $w.Pointer($true); $w.Bytes([byte[]](0x01, 0x00, 0x15, 0x5d, 0x00, 0xfa, 0x11))
+            $w.U32(2); $w.U32(2); $w.U32(0)
+            $answers['2/38'] = $w
+
+            $expires = [datetime]::new(2026, 12, 10, 8, 0, 0, [System.DateTimeKind]::Utc).ToFileTimeUtc()
+            $w = [OADUCNdrWriter]::new()
+            $w.U32(0); $w.Pointer($true); $w.U32(1); $w.Pointer($true); $w.U32(1); $w.Pointer($true)
+            $w.U32((ConvertTo-TestNumber 192.168.250.120)); $w.U32($Mask); $w.U32(6); $w.Pointer($true); $w.Pointer($true); $w.Pointer($true)
+            $w.U32([uint32]($expires % 4294967296)); $w.U32([uint32][math]::Floor($expires / 4294967296))
+            $w.U32(0); $w.Pointer($false); $w.Pointer($false); $w.U8(1); $w.U8(1)
+            $w.Bytes([byte[]](0x00, 0x15, 0x5d, 0x00, 0xfa, 0x20)); $w.WideString('pc-120'); $w.WideString('')
+            $w.U32(1); $w.U32(1); $w.U32(0)
+            $answers['2/0'] = $w
+
+            # The options: 3 (two addresses), 15 (a string after the array), 46 (two bytes, each
+            # element aligned on 4).
+            $w = [OADUCNdrWriter]::new()
+            $w.U32(0); $w.Pointer($true); $w.U32(3); $w.Pointer($true); $w.U32(3)
+            $w.U32(3); $w.U32(2); $w.Pointer($true)
+            $w.U32(15); $w.U32(1); $w.Pointer($true)
+            $w.U32(46); $w.U32(2); $w.Pointer($true)
+            $w.U32(2); $w.U16(4); $w.U16(4); $w.U32((ConvertTo-TestNumber 192.168.250.1)); $w.U16(4); $w.U16(4); $w.U32((ConvertTo-TestNumber 192.168.250.2))
+            $w.U32(1); $w.U16(5); $w.U16(5); $w.Pointer($true); $w.WideString('oaduc-tests.lab')
+            $w.U32(2); $w.U16(0); $w.U16(0); $w.U8(8); $w.Align(4); $w.U16(0); $w.U16(0); $w.U8(2)
+            $w.U32(3); $w.U32(3); $w.U32(0)
+            $answers['1/14'] = $w
+            $rpc = New-TestRpc -Answers $answers -Requests $requests
+
+            $info = $rpc.GetSubnetInfo($Subnet)
+            $info.Name | Should -Be 'OADUC Tests'
+            $info.Comment | Should -Be 'A test scope'
+            ConvertFrom-OADUCDhcpAddressNumber -Number $info.Mask | Should -Be '255.255.255.0'
+
+            $reservations = $rpc.EnumReservations($Subnet)
+            @($reservations | ForEach-Object { ConvertFrom-OADUCDhcpAddressNumber -Number $_.Address }) | Should -Be @('192.168.250.110', '192.168.250.111')
+            @($reservations | ForEach-Object { ConvertFrom-OADUCDhcpApiClientId -Bytes $_.ClientUid }) | Should -Be @('00-15-5d-00-fa-10', '00-15-5d-00-fa-11')
+            @($reservations.Types) | Should -Be @(1, 3)
+            $requests[-1] | Should -Be '2/38 00-00-00-00-00-FA-A8-C0-02-00-00-00-00-00-00-00-FF-FF-FF-FF'
+
+            $clients = $rpc.EnumClients($Subnet)
+            $clients.Count | Should -Be 1
+            $clients[0].Name | Should -Be 'pc-120'
+            $clients[0].Comment | Should -Be ''
+            $clients[0].Expires | Should -Be $expires
+            ConvertFrom-OADUCDhcpApiClientId -Bytes $clients[0].HardwareAddress | Should -Be '00-15-5d-00-fa-20'
+
+            $options = $rpc.EnumOptionValues(2, $Subnet, 0)
+            @($options.Id) | Should -Be @(3, 15, 46)
+            $options[0].Values | Should -Be @('192.168.250.1', '192.168.250.2')
+            $options[1].Values | Should -Be @('oaduc-tests.lab')
+            $options[1].Type | Should -Be 5
+            $options[2].Values | Should -Be @('8', '2')
+        }
+
+        It 'Gives the errors of the server, and refuses an answer it does not read' {
+            $requests = [System.Collections.Generic.List[string]]::new()
+            $answers = @{}
+            $w = [OADUCNdrWriter]::new()
+            $w.Pointer($false); $w.U32(20005)
+            $answers['1/2'] = $w
+            $w = [OADUCNdrWriter]::new()
+            $w.U32(0); $w.Pointer($false); $w.U32(0); $w.U32(0); $w.U32(259)
+            $answers['1/3'] = $w
+            $rpc = New-TestRpc -Answers $answers -Requests $requests
+            { $rpc.GetSubnetInfo($Subnet) } | Should -Throw '*The scope 192.168.250.0 of dhcp1: The scope does not exist*(20005)*'
+            @($rpc.EnumSubnets()).Count | Should -Be 0
+
+            $w.U32(1); $w.U32(2); $w.U32(3)
+            { $rpc.EnumSubnets() } | Should -Throw '*not as OADUC reads it*'
+            $answers['1/3'] = [byte[]](0, 0, 0, 0)
+            { $rpc.EnumSubnets() } | Should -Throw '*ends at 4 bytes*'
+        }
+
+        It 'Names the binding of the RPC client of Samba: the server, sealed, or the one given' {
+            $server = [OADUCWindowsDhcpServer]::new('dhcp1.contoso.com')
+            Get-OADUCDhcpRpcBinding -DhcpServer $server | Should -Be 'ncacn_ip_tcp:dhcp1.contoso.com[seal]'
+            $server.RpcBinding = 'ncacn_ip_tcp:127.0.0.1[13500,seal,target_hostname=dhcp1.contoso.com]'
+            Get-OADUCDhcpRpcBinding -DhcpServer $server | Should -Be $server.RpcBinding
+        }
+
+        It 'Sends the requests to the RPC client of Samba, which gives back what it could not do' -Skip:(-not $Python3) {
+            $server = [OADUCWindowsDhcpServer]::new('dhcp1.contoso.com')
+            $server.RpcBinding = 'ncacn_ip_tcp:127.0.0.1[1,seal]'
+            { Invoke-OADUCDhcpRpc -DhcpServer $server -Operation GetVersion } | Should -Throw '*ncacn_ip_tcp:127.0.0.1`[1,seal`]*'
+            # The same client of Samba, kept: it answers the next request too.
+            $script:OADUCDhcpRpcHelpers['ncacn_ip_tcp:127.0.0.1[1,seal]'].HasExited | Should -BeFalse
+            { Invoke-OADUCDhcpRpc -DhcpServer $server -Operation EnumSubnets } | Should -Throw '*ncacn_ip_tcp:127.0.0.1`[1,seal`]*'
+        }
+    }
+
     Describe 'Kea of the lab' -Skip:(-not $KeaUri) {
         BeforeAll {
             # Against a lab an error stops the test: its message is the one shown.
@@ -993,6 +1168,8 @@ public class OADUCTestOmapiServer : IDisposable {
             # Against a lab an error stops the test: its message is the one shown.
             $PSDefaultParameterValues['*-OADUCDhcp*:ErrorAction'] = 'Stop'
             $Windows = Get-OADUCDhcpServer -ComputerName $env:OADUC_TEST_DHCP_WINDOWS
+            # Linux: the binding of the RPC client of Samba, through a tunnel to the lab.
+            if ($env:OADUC_TEST_DHCP_RPC_BINDING) { $Windows.RpcBinding = $env:OADUC_TEST_DHCP_RPC_BINDING }
         }
 
         It 'Reads the scope 192.168.250.0, its reservations, leases and options' {

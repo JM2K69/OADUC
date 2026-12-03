@@ -102,9 +102,9 @@ public static class OADUCDhcpApi {
         return bytes;
     }
 
-    static string Address(uint a) { return (a >> 24) + "." + ((a >> 16) & 255) + "." + ((a >> 8) & 255) + "." + (a & 255); }
+    internal static string Address(uint a) { return (a >> 24) + "." + ((a >> 16) & 255) + "." + ((a >> 8) & 255) + "." + (a & 255); }
 
-    static uint ParseAddress(string text) {
+    internal static uint ParseAddress(string text) {
         var parts = text.Trim().Split('.');
         if (parts.Length != 4) throw new FormatException(text + " is not an IPv4 address.");
         uint value = 0;
@@ -435,13 +435,13 @@ public static class OADUCDhcpApi {
 }
 '@
 
-# The client of the DHCP server of Windows of this process: dhcpsapi.dll (Windows), loaded once.
+# The clients of the DHCP server of Windows of this process, compiled once: dhcpsapi.dll (Windows)
+# and the requests of RPC for the client of Samba (Linux, OADUCDhcpRpc.ps1).
 function Initialize-OADUCDhcpApi {
     [CmdletBinding()]
     param()
 
-    if (-not $IsWindows) { throw 'dhcpsapi.dll is a library of Windows.' }
-    if (-not ('OADUCDhcpApi' -as [type])) { Add-Type -TypeDefinition $script:OADUCDhcpApiSource -ErrorAction Stop }
+    if (-not ('OADUCDhcpApi' -as [type])) { Add-Type -TypeDefinition ($script:OADUCDhcpApiSource + $script:OADUCDhcpRpcSource) -ErrorAction Stop }
 }
 
 # A call to the DHCP server of Windows: dhcpsapi.dll on Windows, the RPC client of Samba on Linux.

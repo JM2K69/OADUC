@@ -321,6 +321,9 @@ class OADUCDhcpServer {
 # The DHCP server of Windows Server, over its RPC ([MS-DHCPM]): dhcpsapi.dll on Windows, the RPC
 # client of Samba on Linux; the identity of the user (Kerberos).
 class OADUCWindowsDhcpServer : OADUCDhcpServer {
+    # Linux: the binding of the RPC client of Samba, instead of ncacn_ip_tcp:<Name>[seal]
+    hidden [string]$RpcBinding
+
     OADUCWindowsDhcpServer([string]$Name) : base($Name) {
         $this.Kind = 'Windows'
         $this.Source = "DHCP server of Windows $Name (RPC)"
