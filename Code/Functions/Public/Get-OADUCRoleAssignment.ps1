@@ -62,12 +62,14 @@ function Get-OADUCRoleAssignment {
 
     $Directory = Resolve-OADUCCommandDirectory -Directory $Directory -BoundParameters $PSBoundParameters
     Use-OADUCDomainConfiguration -Directory $Directory
-    $roles = @(Get-OADUCDelegationRoleList | Where-Object { $definition = $_; -not $Role -or @($Role | Where-Object { $definition.Name -like $_ }).Count })
+    # All the roles read: a role within a wider one granted to the same account there is that one.
+    $roles = @(Get-OADUCDelegationRoleList)
     $base = if ($SearchBase) { $Directory.FindObject($SearchBase).DistinguishedName } else { $Directory.Domain.DistinguishedName }
     $containers = @($Directory.GetContainers() | Where-Object {
             [string]::Equals($_.DistinguishedName, $base, [System.StringComparison]::OrdinalIgnoreCase) -or $_.DistinguishedName.EndsWith(",$base", [System.StringComparison]::OrdinalIgnoreCase)
         })
     foreach ($assignment in Find-OADUCRoleAssignment -Directory $Directory -Container $containers -Role $roles) {
+        if ($Role -and -not @($Role | Where-Object { $assignment.Role -like $_ }).Count) { continue }
         if ($Principal) {
             $account = ($assignment.Principal -split '\\')[-1]
             if (-not @($Principal | Where-Object { $assignment.Principal -like $_ -or $account -like $_ -or $assignment.Sid -eq $_ }).Count) { continue }

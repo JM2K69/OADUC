@@ -2161,6 +2161,27 @@ InModuleScope -ModuleName OADUC {
             }
         }
 
+        It 'Adds the predefined roles the domain has not yet, from the menu of the list of the roles' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            Start-OADUCDelegationConsole -Directory $Directory -OnShown {
+                param($Ui)
+                $Ui.rolesEmptyTextBlock.IsVisible | Should -BeTrue
+                $Ui.rolesEmptyTextBlock.Text | Should -BeLike '*Right-click here to add the predefined roles, or to create one*'
+                & $Ui.UpdateRoleMenu | Should -BeTrue
+                $Ui.rolePredefinedMenuItem.IsVisible | Should -BeTrue
+                Invoke-Click $Ui.rolePredefinedMenuItem
+                @($Ui.rolesList.ItemsSource.Name) | Should -Be @('Helpdesk', 'Account managers', 'Group managers', 'Group members', 'Workstation technicians', 'LAPS readers', 'Readers', 'Group Policy links', 'Phone book')
+                $Ui.statusTextBlock.Text | Should -BeLike '9 predefined roles added: Helpdesk, Account managers, *, Phone book.'
+                $Ui.rolesEmptyTextBlock.IsVisible | Should -BeFalse
+                # The sample delegates two tasks of the helpdesk on the users of Paris: the helpdesk, partial.
+                @($Ui.rolesList.ItemsSource)[0].Summary | Should -Be '3 tasks - granted once, 1 partial'
+                @($Ui.rolesList.ItemsSource)[1].Summary | Should -Be '3 tasks - not granted'
+                & $Ui.UpdateRoleMenu | Should -BeTrue
+                $Ui.rolePredefinedMenuItem.IsVisible | Should -BeFalse -Because 'the domain has them all'
+            }
+            @(Get-OADUCDelegationRole -Directory $Directory).Count | Should -Be 9
+        }
+
         It 'Says who holds what, the drift of a role, and grants its missing entries again or takes it back' {
             $Directory = Import-OADUCDirectory -Path $SamplePath
             New-OADUCDelegationRole -Directory $Directory -Name 'Helpdesk' -Task ResetUserPasswords, UnlockUsers
@@ -2238,6 +2259,8 @@ InModuleScope -ModuleName OADUC {
                     $Ui.Window.Title | Should -Be "D`u{E9}l`u{E9}gation et r`u{F4}les"
                     $Ui.rolesEmptyTextBlock.IsVisible | Should -BeTrue
                     $Ui.roleNewMenuItem.Header | Should -Be "Nouveau r`u{F4}le..."
+                    $Ui.rolePredefinedMenuItem.Header | Should -Be "Ajouter les r`u{F4}les pr`u{E9}d`u{E9}finis"
+                    $Ui.rolesEmptyTextBlock.Text | Should -BeLike "*ajouter les r`u{F4}les pr`u{E9}d`u{E9}finis*"
                     @($Ui.assignmentGrid.Columns.Header) | Should -Be @('Conteneur', 'Compte', "R`u{F4}le ou t`u{E2}che", 'Type', "`u{C9}tat")
                 }
             } finally { $null = Set-OADUCLanguage -Language 'en-US' }

@@ -37,6 +37,7 @@ Un clic droit sur la liste ouvre son menu :
 | Menu | Pour | Fait |
 |---|---|---|
 | **Nouveau rôle...** | un administrateur du domaine | un rôle défini dans la fenêtre d'un rôle |
+| **Ajouter les rôles prédéfinis** | un administrateur du domaine, tant qu'il en manque | les rôles prédéfinis d'OADUC que le domaine n'a pas encore, nommés dans la langue de l'interface |
 | **Modifier le rôle...** (ou un double-clic) | un administrateur du domaine | le rôle cliqué modifié dans sa fenêtre |
 | **Supprimer le rôle** | un administrateur du domaine | le rôle supprimé après confirmation ; les conteneurs sur lesquels il a été attribué gardent ses entrées |
 | **Déléguer ce rôle...** | un compte qui peut modifier le domaine | l'unité d'organisation ou le conteneur choisi dans l'arborescence du domaine, puis la fenêtre Délégation de contrôle avec le rôle coché : les utilisateurs ou groupes auxquels le donner |
@@ -44,6 +45,27 @@ Un clic droit sur la liste ouvre son menu :
 Les rôles sont écrits dans la configuration du domaine dans SYSVOL, que seuls ses administrateurs
 modifient ; les autres comptes les voient, et les délèguent là où ils peuvent modifier les
 autorisations.
+
+### Les rôles prédéfinis { #roles-predefinis }
+
+Un domaine commence sans rôle. **Ajouter les rôles prédéfinis** (ou
+`New-OADUCDelegationRole -Predefined`) écrit ceux d'OADUC qu'il n'a pas encore, d'après leur nom ;
+une fois ajoutés, ce sont des rôles comme les autres, modifiés ou supprimés selon les besoins du
+domaine :
+
+| Rôle | Tâches et autorisations |
+|---|---|
+| **Support** | réinitialiser les mots de passe des utilisateurs, les déverrouiller, lire leurs informations |
+| **Gestion des comptes** | créer, supprimer et gérer les comptes d'utilisateurs, réinitialiser leurs mots de passe, les déverrouiller |
+| **Gestion des groupes** | créer, supprimer et gérer les groupes, modifier leurs membres |
+| **Membres des groupes** | modifier les membres des groupes |
+| **Techniciens postes** | créer et gérer les ordinateurs, lire leurs mots de passe LAPS et les faire expirer |
+| **Lecteurs LAPS** | lire les mots de passe LAPS des ordinateurs (absent quand le schéma n'a pas LAPS) |
+| **Lecteurs** | lire toutes les informations des utilisateurs et des comptes inetOrgPerson |
+| **Liens de stratégie de groupe** | gérer les liens de stratégie de groupe, le jeu de stratégie résultant (planification et journalisation) |
+| **Annuaire** | lire et écrire le numéro de téléphone, le mobile et le bureau des utilisateurs |
+
+Ils sont nommés dans la langue de l'interface (Helpdesk, Account managers... en anglais).
 
 ## La fenêtre d'un rôle
 
@@ -83,6 +105,11 @@ attribué (une tâche ajoutée), ou une entrée a été supprimée à la main. C
 lues, pas un historique : un conteneur qui délègue par l'assistant certaines tâches d'un rôle, et pas
 les autres, montre lui aussi le rôle partiel.
 
+Quand des rôles partagent des entrées, les entrées d'un compte sur un conteneur sont dites par le rôle
+qui les explique le mieux : un rôle compris dans un rôle plus large attribué là (Support dans Gestion
+des comptes) n'est pas listé à part ; des rôles partiels, seul celui qui a le plus d'entrées là, ou
+autant mais moins de manquantes.
+
 Un clic droit sur une ligne ouvre son menu, pour un conteneur que le compte gère :
 
 | Menu | Fait |
@@ -111,4 +138,5 @@ New-OADUCDelegationRole -Name 'Support' -Description 'Mots de passe et déverrou
     -Permission @{ rights = 'ReadProperty', 'WriteProperty'; objectType = 'telephoneNumber'; appliesTo = 'Descendants'; inheritedObjectType = 'user' }
 Grant-OADUCDelegation -Identity 'OU=Users,OU=Lyon,OU=Sites,DC=corp,DC=contoso,DC=com' -Principal 'GG-Lyon-Helpdesk' -Role 'Support'
 Get-OADUCRoleAssignment -Role 'Support' | Where-Object State -EQ 'Partial'    # la dérive
+New-OADUCDelegationRole -Predefined -PassThru | Format-Table Name, Description    # les rôles prédéfinis
 ```

@@ -10,8 +10,9 @@ function Show-OADUCDelegation {
           console), each with its tasks and permissions in short and how often it is granted; the
           details of the selected one: its tasks (those of the Delegation of Control Wizard), its
           own permissions, and the accounts that hold it, on which container. A right-click on the
-          list opens its menu: New role, Edit role (or a double-click), Delete role, for an
-          administrator of the domain; Delegate this role, on a container chosen in the tree of
+          list opens its menu: New role, Add the predefined roles (those of OADUC the domain has not
+          yet: New-OADUCDelegationRole -Predefined), Edit role (or a double-click), Delete role, for
+          an administrator of the domain; Delegate this role, on a container chosen in the tree of
           the domain, in the window Delegation of Control.
         - Who holds what: each role and each task the containers of the domain give, to which
           account, where, and whether all its entries are there; partial when some are missing (a

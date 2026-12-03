@@ -6,7 +6,8 @@
     administrator of the domain), Delegate this role (on a container chosen, in the window
     Delegation of Control). The Who holds what view: each role and task the containers give, to whom,
     where, and whether all its entries are there (a role changed since it was granted, or an entry
-    removed by hand, is partial: the drift); the menu of a right-click on a row: Grant the missing
+    removed by hand, is partial: the drift); Add the predefined roles writes those of OADUC the
+    domain has not yet (New-OADUCDelegationRole -Predefined); the menu of a right-click on a row: Grant the missing
     entries again, Take back (once confirmed), Delegate Control; what the account does not manage is
     greyed, without its actions. Refresh (F5) reads the domain again.
 
@@ -141,7 +142,7 @@ function Start-OADUCDelegationConsole {
         $ready = $rbac.Directory -and -not $rbac.ReadError
         $rbacUi.rolesHeaderTextBlock.Text = if ($ready) { Get-OADUCText '{0} roles, in the configuration of the domain: the same for every console' $rows.Count } else { '' }
         $rbacUi.rolesEmptyTextBlock.IsVisible = $ready -and -not $rows.Count
-        $rbacUi.rolesEmptyTextBlock.Text = if (Test-RbacDefineRole) { Get-OADUCText 'No role is defined for the domain. Right-click here to create one: tasks of the Delegation of Control Wizard and permissions of its own, under a name.' }
+        $rbacUi.rolesEmptyTextBlock.Text = if (Test-RbacDefineRole) { Get-OADUCText 'No role is defined for the domain. Right-click here to add the predefined roles, or to create one: tasks of the Delegation of Control Wizard and permissions of its own, under a name.' }
         else { Get-OADUCText 'No role is defined for the domain: its administrators define them.' }
         $selected = if ($Select) { $rows | Where-Object Name -EQ $Select | Select-Object -First 1 }
         $rbacUi.rolesList.SelectedItem = $selected
@@ -164,13 +165,15 @@ function Start-OADUCDelegationConsole {
         $rbacUi.assignmentsEmptyTextBlock.Text = if ($all.Count) { Get-OADUCText 'Nothing matches the filter.' } else { Get-OADUCText 'No container of the domain delegates a task or a role. Right-click here to delegate the control of one.' }
     }
 
-    # The menu of a right-click on the list of the roles: New role, Edit role, Delete role for an
-    # administrator of the domain; Delegate this role on the role clicked. $false: nothing to show.
+    # The menu of a right-click on the list of the roles: New role, Add the predefined roles (those
+    # the domain has not yet), Edit role, Delete role for an administrator of the domain; Delegate
+    # this role on the role clicked. $false: nothing to show.
     function Update-RbacRoleMenu {
         if (-not $rbac.Directory -or $rbac.ReadError) { return $false }
         $role = if ($rbacUi.rolesList.SelectedItem) { $rbacUi.rolesList.SelectedItem.Role }
         $define = Test-RbacDefineRole
         $rbacUi.roleNewMenuItem.IsVisible = $define
+        $rbacUi.rolePredefinedMenuItem.IsVisible = $define -and [bool]@(try { Get-OADUCMissingDelegationRolePreset -Directory $rbac.Directory } catch { Write-OADUCLogEntry -Level Warning -Source 'Delegation' -Message 'The predefined roles cannot be read.' -ErrorRecord $_ }).Count
         $rbacUi.roleEditMenuItem.IsVisible = $define -and [bool]$role
         $rbacUi.roleDeleteMenuItem.IsVisible = $define -and [bool]$role
         $rbacUi.roleDelegateMenuItem.IsVisible = [bool]$role -and -not $rbac.Directory.IsReadOnly
@@ -211,6 +214,21 @@ function Start-OADUCDelegationConsole {
         }
         $rbac.RoleWindow = $editor
         $editor.Show($rbacWindow)
+    }
+
+    # Add the predefined roles: those of OADUC the domain has not yet, in the language of the
+    # interface, written to its configuration; why not under the header.
+    function Add-RbacPredefinedRole {
+        Show-RbacStatus -Text ''
+        try {
+            $added = @(Get-OADUCMissingDelegationRolePreset -Directory $rbac.Directory)
+            if ($added.Count) { Save-OADUCDelegationRoleList -Directory $rbac.Directory -Role (@(Get-OADUCDelegationRoleList) + $added) }
+        } catch {
+            Write-OADUCLogEntry -Level Error -Source 'Delegation' -Message 'The predefined roles are not added.' -ErrorRecord $_
+            Show-RbacStatus -Text (Get-OADUCText 'The predefined roles are not added: {0}' $_.Exception.GetBaseException().Message) -Problem
+            return
+        }
+        Update-RbacAll -Text $(if ($added.Count -eq 1) { Get-OADUCText '1 predefined role added: {0}.' $added[0].Name } else { Get-OADUCText '{0} predefined roles added: {1}.' $added.Count (@($added.Name) -join ', ') })
     }
 
     # Delete role, once confirmed: out of the configuration of the domain; the containers keep its entries.
@@ -355,6 +373,7 @@ function Start-OADUCDelegationConsole {
     $rbacUi.rolesList.add_DoubleTapped({ if ($rbacUi.rolesList.SelectedItem -and (Test-RbacDefineRole)) { Open-RbacRoleEditor -Role $rbacUi.rolesList.SelectedItem.Role } })
     $rbacUi.roleContextMenu.add_Opening({ param($menu, $e) if (-not (Update-RbacRoleMenu)) { $e.Cancel = $true } })
     $rbacUi.roleNewMenuItem.Add_Click({ Open-RbacRoleEditor -Role $null })
+    $rbacUi.rolePredefinedMenuItem.Add_Click({ Add-RbacPredefinedRole })
     $rbacUi.roleEditMenuItem.Add_Click({ if ($rbacUi.rolesList.SelectedItem) { Open-RbacRoleEditor -Role $rbacUi.rolesList.SelectedItem.Role } })
     $rbacUi.roleDeleteMenuItem.Add_Click({ if ($rbacUi.rolesList.SelectedItem) { Show-RbacRoleDelete -Role $rbacUi.rolesList.SelectedItem.Role } })
     $rbacUi.roleDelegateMenuItem.Add_Click({ if ($rbacUi.rolesList.SelectedItem) { Select-RbacContainer -Role @($rbacUi.rolesList.SelectedItem.Name) } })
@@ -378,7 +397,7 @@ function Start-OADUCDelegationConsole {
     if ($OnShown) {
         $controls = @{
             Window = $rbacWindow; Rbac = $rbac; Refresh = ${function:Invoke-RbacRefresh}; UpdateRoleMenu = ${function:Update-RbacRoleMenu}; UpdateAssignmentMenu = ${function:Update-RbacAssignmentMenu}
-            OpenRoleEditor = ${function:Open-RbacRoleEditor}; ShowRoleDelete = ${function:Show-RbacRoleDelete}; OpenDelegation = ${function:Open-RbacDelegation}
+            OpenRoleEditor = ${function:Open-RbacRoleEditor}; ShowRoleDelete = ${function:Show-RbacRoleDelete}; AddPredefinedRoles = ${function:Add-RbacPredefinedRole}; OpenDelegation = ${function:Open-RbacDelegation}
             SelectContainer = ${function:Select-RbacContainer}; Repair = ${function:Invoke-RbacRepair}; ShowRevoke = ${function:Show-RbacRevoke}; ShowView = ${function:Show-RbacView}
         }
         foreach ($controlName in $rbacUi.Keys) { $controls[$controlName] = $rbacUi[$controlName] }

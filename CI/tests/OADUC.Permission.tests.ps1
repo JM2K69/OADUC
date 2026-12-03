@@ -629,6 +629,52 @@ InModuleScope -ModuleName OADUC {
             (ConvertFrom-OADUCAce -Directory $Directory -Ace (ConvertTo-OADUCAce -Directory $Directory -Permission @{ principal = 'S-1-1-0'; rights = 'GenericAll' })).rights | Should -Be 'GenericAll'
             (ConvertFrom-OADUCAce -Directory $Directory -Ace (ConvertTo-OADUCAce -Directory $Directory -Permission @{ principal = 'S-1-1-0'; rights = 'ControlAccess'; objectType = 'Reset Password'; appliesTo = 'Descendants'; inheritedObjectType = 'user' })).objectType | Should -Be 'Reset Password'
         }
+
+        It 'Adds the predefined roles the domain has not yet, in the language of the interface' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            New-OADUCDelegationRole -Directory $Directory -Name 'Helpdesk' -Task UnlockUsers
+            New-OADUCDelegationRole -Directory $Directory -Predefined -WhatIf
+            @(Get-OADUCDelegationRole -Directory $Directory).Count | Should -Be 1
+            $Added = @(New-OADUCDelegationRole -Directory $Directory -Predefined -PassThru)
+            @($Added.Name) | Should -Be @('Account managers', 'Group managers', 'Group members', 'Workstation technicians', 'LAPS readers', 'Readers', 'Group Policy links', 'Phone book') -Because 'Helpdesk is there already'
+            (Get-OADUCDelegationRole -Directory $Directory -Name 'Helpdesk').Tasks | Should -Be @('UnlockUsers') -Because 'a role of the domain is kept as it is'
+            (Get-OADUCDelegationRole -Directory $Directory -Name 'Workstation technicians').Description | Should -Be 'Creates and manages the computers, reads and expires their LAPS passwords'
+            @((Get-OADUCDelegationRole -Directory $Directory -Name 'Phone book').Permissions.objectType) | Should -Be @('telephoneNumber', 'mobile', 'physicalDeliveryOfficeName')
+            @(New-OADUCDelegationRole -Directory $Directory -Predefined -PassThru).Count | Should -Be 0 -Because 'the domain has them all'
+            # Each one gives its entries in the sample: its tasks and the attributes of its permissions are known.
+            foreach ($Role in @(Get-OADUCDelegationRoleList)) { @(Get-OADUCDelegationRoleAce -Directory $Directory -Role $Role -Sid "$DomainSid-1500").Count | Should -BeGreaterThan 0 -Because $Role.Name }
+            try {
+                $null = Set-OADUCLanguage -Language 'fr-FR'
+                $French = Import-OADUCDirectory -Path $SamplePath
+                $Names = @(New-OADUCDelegationRole -Directory $French -Predefined -PassThru).Name
+                $Names[0] | Should -Be 'Support'
+                $Names | Should -Contain 'Techniciens postes'
+                (Get-OADUCDelegationRole -Directory $French -Name 'Annuaire').Description | Should -Be "Modifie les num$([char]0xE9)ros de t$([char]0xE9)l$([char]0xE9)phone et le bureau des utilisateurs"
+            } finally {
+                $null = Set-OADUCLanguage -Language 'en-US'
+            }
+        }
+
+        It 'Finds the role that explains the entries best: a role within a wider one granted is that one; of partial roles, the closest' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            New-OADUCDelegationRole -Directory $Directory -Predefined
+            Grant-OADUCDelegation -Directory $Directory -Identity $LyonUsers -Principal 'GG-Paris-Helpdesk' -Role 'Account managers'
+            # The sample delegates two tasks of the helpdesk on the users of Paris (the wizard), and the
+            # management of the computers on its workstations, an entry removed.
+            @(Get-OADUCRoleAssignment -Directory $Directory | ForEach-Object { "$($_.Role) $($_.State) $($_.Missing) $($_.DistinguishedName)" }) | Should -Be @(
+                "Account managers Granted 0 $LyonUsers"
+                "Helpdesk Partial 1 $ParisUsers"
+                "Workstation technicians Partial 8 OU=Workstations,OU=Paris,OU=Sites,$Domain"
+            ) -Because 'the helpdesk is within the account managers in Lyon; in Paris it is closer than the account managers'
+            @(Get-OADUCRoleAssignment -Directory $Directory -Role 'Helpdesk').DistinguishedName | Should -Be $ParisUsers
+            Use-OADUCDomainConfiguration -Directory $Directory
+            $Report = @(Read-OADUCDelegationReport -Directory $Directory | Where-Object { $_.DistinguishedName -in $LyonUsers, $ParisUsers })
+            @($Report | ForEach-Object { "$($_.Kind) $($_.Name) $($_.State)" }) | Should -Be @('Role Account managers Granted', 'Role Helpdesk Partial', 'Task ResetUserPasswords Granted', 'Task UnlockUsers Granted') -Because 'the tasks of a role granted are said by the role, those of a role partial too'
+
+            # Two roles granted with the same entries are both there.
+            New-OADUCDelegationRole -Directory $Directory -Name 'Service desk' -Task ManageUsers, ResetUserPasswords, UnlockUsers
+            @(Get-OADUCRoleAssignment -Directory $Directory -SearchBase $LyonUsers).Role | Should -Be @('Account managers', 'Service desk')
+        }
     }
 
     Describe 'Where the delegations are' {

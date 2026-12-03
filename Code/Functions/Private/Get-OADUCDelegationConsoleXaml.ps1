@@ -105,6 +105,9 @@ $(Get-OADUCWindowResourceXaml)
                                         <MenuItem Name='roleNewMenuItem' Header='New role...'>
                                             <MenuItem.Icon><PathIcon Data='{StaticResource Icon.add}' Width='14' Height='14'/></MenuItem.Icon>
                                         </MenuItem>
+                                        <MenuItem Name='rolePredefinedMenuItem' Header='Add the predefined roles'>
+                                            <MenuItem.Icon><PathIcon Data='{StaticResource Icon.library}' Width='14' Height='14'/></MenuItem.Icon>
+                                        </MenuItem>
                                         <Separator Name='roleNewSeparator'/>
                                         <MenuItem Name='roleDelegateMenuItem' Header='Delegate this role...'>
                                             <MenuItem.Icon><PathIcon Data='{StaticResource Icon.shield}' Width='14' Height='14'/></MenuItem.Icon>

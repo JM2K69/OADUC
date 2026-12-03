@@ -51,6 +51,9 @@ $script:OADUCSchemaGuidTable = @(
     '3e0abfd0-126a-11d0-a060-00aa006c33ed|Attribute|sAMAccountName'
     '28630ebb-41d5-11d1-a9c1-0000f80367c1|Attribute|userPrincipalName'
     'bf967961-0de6-11d0-a285-00aa003049e2|Attribute|mail'
+    'bf967a49-0de6-11d0-a285-00aa003049e2|Attribute|telephoneNumber'
+    'f0f8ffa3-1191-11d0-a060-00aa006c33ed|Attribute|mobile'
+    'bf9679f7-0de6-11d0-a285-00aa003049e2|Attribute|physicalDeliveryOfficeName'
     'bf967915-0de6-11d0-a285-00aa003049e2|Attribute|accountExpires'
     # Property sets
     '77b5b886-944a-11d1-aebd-0000f80367c1|PropertySet|Personal Information'

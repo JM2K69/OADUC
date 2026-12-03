@@ -68,6 +68,51 @@ function Get-OADUCDelegationRoleByName {
     throw "No role '$Name' in the configuration of the domain$(if ($roles.Count) { ": $(@($roles.Name) -join ', ')" } else { ' (Delegation.Roles is empty)' })."
 }
 
+# The predefined roles OADUC offers (New-OADUCDelegationRole -Predefined, Add the predefined roles
+# of the console Delegation and Roles): their name and description in English, written in the
+# language of the interface when they are added; once added, roles as the others.
+$script:OADUCDelegationRolePreset = @(
+    @{ Name = 'Helpdesk'; Description = 'Resets the passwords of the users and unlocks them, reads their information'; Tasks = @('ResetUserPasswords', 'UnlockUsers', 'ReadUsers') }
+    @{ Name = 'Account managers'; Description = 'Creates, deletes and manages the user accounts and their passwords'; Tasks = @('ManageUsers', 'ResetUserPasswords', 'UnlockUsers') }
+    @{ Name = 'Group managers'; Description = 'Creates, deletes and manages the groups and their members'; Tasks = @('ManageGroups', 'ModifyGroupMembership') }
+    @{ Name = 'Group members'; Description = 'Changes the members of the groups'; Tasks = @('ModifyGroupMembership') }
+    @{ Name = 'Workstation technicians'; Description = 'Creates and manages the computers, reads and expires their LAPS passwords'; Tasks = @('ManageComputers', 'ReadLapsPasswords', 'ExpireLapsPasswords') }
+    @{ Name = 'LAPS readers'; Description = 'Reads the LAPS passwords of the computers'; Tasks = @('ReadLapsPasswords') }
+    @{ Name = 'Readers'; Description = 'Reads all the information of the users and inetOrgPerson accounts'; Tasks = @('ReadUsers', 'ReadInetOrgPersons') }
+    @{ Name = 'Group Policy links'; Description = 'Links the GPOs to the containers, plans and logs the Resultant Set of Policy'; Tasks = @('ManageGroupPolicyLinks', 'RsopPlanning', 'RsopLogging') }
+    @{ Name = 'Phone book'; Description = 'Changes the phone numbers and the office of the users'; Permissions = @(
+            foreach ($attribute in 'telephoneNumber', 'mobile', 'physicalDeliveryOfficeName') { @{ rights = @('ReadProperty', 'WriteProperty'); objectType = $attribute; appliesTo = 'Descendants'; inheritedObjectType = 'user' } }
+        )
+    }
+)
+
+# The predefined roles in the language of the interface, those that give something in the domain
+# (a role of LAPS only is left out when its schema has no LAPS).
+function Get-OADUCDelegationRolePreset {
+    [CmdletBinding()]
+    [OutputType([OADUCDelegationRole])]
+    param([Parameter(Mandatory)] [OADUCDirectory]$Directory)
+
+    foreach ($preset in $script:OADUCDelegationRolePreset) {
+        $role = [OADUCDelegationRole]@{
+            Name = Get-OADUCText $preset.Name; Description = Get-OADUCText $preset.Description; Tasks = [string[]]@($preset.Tasks | Where-Object { $_ })
+            Permissions = [object[]]@(foreach ($permission in @($preset.Permissions | Where-Object { $_ })) { $permission.Clone() })
+        }
+        try { $null = Get-OADUCDelegationRoleAce -Directory $Directory -Role $role -Sid $script:OADUCTemplateSid } catch { Write-Verbose "The predefined role $($role.Name) gives nothing in $($Directory.DomainName)."; continue }
+        $role
+    }
+}
+
+# The predefined roles the domain has not yet, by their name (Use-OADUCDomainConfiguration first).
+function Get-OADUCMissingDelegationRolePreset {
+    [CmdletBinding()]
+    [OutputType([OADUCDelegationRole])]
+    param([Parameter(Mandatory)] [OADUCDirectory]$Directory)
+
+    $names = [System.Collections.Generic.HashSet[string]]::new([string[]]@(Get-OADUCDelegationRoleList | ForEach-Object Name), [System.StringComparer]::OrdinalIgnoreCase)
+    Get-OADUCDelegationRolePreset -Directory $Directory | Where-Object { -not $names.Contains($_.Name) }
+}
+
 # A role as the configuration keeps it: a table of PowerShell data.
 function ConvertTo-OADUCDelegationRoleData {
     [CmdletBinding()]
@@ -196,9 +241,10 @@ function Find-OADUCRoleAssignment {
                     $needed = @(Copy-OADUCAceForSid -Ace $templates[$definition.Name] -Sid $sid)
                     if (-not $needed.Count) { continue }
                     $present = @($needed | Where-Object { $wanted = $_; @(@($mine) + @($own | Where-Object Sid -EQ 'S-1-5-10') | Where-Object { Test-OADUCSameAce -Left $_ -Right $wanted }).Count })
-                    if ($present.Count) { @{ Sid = $sid; Role = $definition.Name; Present = $present.Count; Needed = $needed.Count } }
+                    if ($present.Count) { @{ Sid = $sid; Role = $definition.Name; Present = $present.Count; Needed = $needed.Count; Entries = $present } }
                 }
             })
+        $found = @(Select-OADUCWidestRoleAssignment -Found $found)
         if (-not $found.Count) { continue }
         $names = Resolve-OADUCSidNameCache -Directory $Directory -Sid ([string[]]@($found | ForEach-Object { $_.Sid })) -Cache $NameCache
         foreach ($assignment in $found) {
@@ -207,6 +253,33 @@ function Find-OADUCRoleAssignment {
                 State = $(if ($assignment.Present -eq $assignment.Needed) { 'Granted' } else { 'Partial' }); Missing = $assignment.Needed - $assignment.Present
             }
         }
+    }
+}
+
+# The roles found on a container (Find-OADUCRoleAssignment) without those another role found for
+# the same account there explains better, its entries found being all among those of the other:
+# - a role within a wider role granted (the helpdesk within the account managers) is that role,
+#   not a role of its own nor its drift;
+# - of partial roles, the one with more entries there, or as many but fewer missing (two tasks of
+#   the helpdesk delegated by the wizard: the helpdesk, not the account managers too).
+# Two roles granted with the same entries, or partial alike, are both kept.
+function Select-OADUCWidestRoleAssignment {
+    [CmdletBinding()]
+    [OutputType([hashtable])]
+    param([Parameter(Mandatory)] [AllowEmptyCollection()] [object[]]$Found)
+
+    foreach ($assignment in $Found) {
+        $granted = $assignment.Present -eq $assignment.Needed
+        $explained = $false
+        foreach ($other in $Found) {
+            if ([object]::ReferenceEquals($other, $assignment) -or $other.Sid -ne $assignment.Sid) { continue }
+            $better = if ($other.Present -eq $other.Needed) { -not $granted -or $other.Needed -gt $assignment.Needed }
+            else { -not $granted -and ($other.Present -gt $assignment.Present -or ($other.Present -eq $assignment.Present -and $other.Needed -lt $assignment.Needed)) }
+            if (-not $better) { continue }
+            $outside = @(foreach ($entry in $assignment.Entries) { if (-not @($other.Entries | Where-Object { Test-OADUCSameAce -Left $_ -Right $entry }).Count) { $entry } })
+            if (-not $outside.Count) { $explained = $true; break }
+        }
+        if (-not $explained) { $assignment }
     }
 }
 
