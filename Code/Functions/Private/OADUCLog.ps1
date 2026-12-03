@@ -35,6 +35,10 @@ $script:OADUCAuditEventId = @{
     AddPermission = 1151; RemovePermission = 1152; SetOwner = 1153; SetInheritance = 1154
     # The DNS: a record added, changed, deleted; a zone created, changed, deleted.
     AddDnsRecord = 1161; SetDnsRecord = 1162; RemoveDnsRecord = 1163; NewDnsZone = 1164; SetDnsZone = 1165; RemoveDnsZone = 1166
+    # The DHCP: a scope created, changed, deleted; a reservation added, changed, deleted; a lease
+    # deleted; an option set, deleted; a server authorized in the domain, or no longer.
+    NewDhcpScope = 1171; SetDhcpScope = 1172; RemoveDhcpScope = 1173; AddDhcpReservation = 1174; SetDhcpReservation = 1175; RemoveDhcpReservation = 1176
+    RemoveDhcpLease = 1177; SetDhcpOption = 1178; RemoveDhcpOption = 1179; AuthorizeDhcpServer = 1180; UnauthorizeDhcpServer = 1181
 }
 
 # The folder of the data of the user: OADUC_DATA_PATH (the tests), else %LOCALAPPDATA%\OADUC or

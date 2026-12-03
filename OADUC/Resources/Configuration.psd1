@@ -105,6 +105,17 @@
         Roles = @()
     }
 
+    # The DHCP servers of the domain Active Directory does not list (those of Windows are the
+    # servers authorized in the domain): Kea and ISC dhcpd, for the console DHCP and
+    # Get-OADUCDhcpServer. Register-OADUCDhcpServer writes them. Never a secret: the password of the
+    # API of Kea and the key of OMAPI are asked to the user.
+    Dhcp = @{
+        # Each one a table: Kind = 'Kea', Uri (http://dhcp1.contoso.com:8000/), UserName of its API
+        # when it has one; or Kind = 'Isc', Host, Port (7911), KeyName (of OMAPI), ConfigurationPath
+        # and LeasesPath (dhcpd.conf and dhcpd.leases, on a share); and a Name to show.
+        Servers = @()
+    }
+
     # The settings of the add-ons (Register-OADUCAddOn): a table per add-on, by its name without
     # OADUC. (Contoso for OADUC.Contoso). OADUC keeps them as they are, each add-on checks its own;
     # the Settings window does not show them, and keeps them when it saves.

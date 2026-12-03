@@ -84,6 +84,59 @@
             }
         ]
     },
+    "dhcp": {
+        "authorized": [
+            { "dnsName": "dhcp01.corp.contoso.com", "ipAddress": "10.0.0.12" }
+        ],
+        "servers": [
+            {
+                "name": "dhcp01.corp.contoso.com",
+                "kind": "Windows",
+                "version": "Windows Server 2025 (10.0)",
+                "options": { "6": [ "10.0.0.10", "10.0.0.11" ], "15": "corp.contoso.com" },
+                "scopes": [
+                    {
+                        "scopeId": "10.0.1.0", "subnetMask": "255.255.255.0", "name": "Paris - Workstations", "description": "Floors 1 to 3",
+                        "startRange": "10.0.1.50", "endRange": "10.0.1.250", "exclusions": [ [ "10.0.1.200", "10.0.1.219" ] ], "leaseDuration": "8.00:00:00",
+                        "options": { "3": "10.0.1.1" },
+                        "reservations": [
+                            { "ipAddress": "10.0.1.60", "clientId": "00-15-5d-01-02-60", "name": "par-prn-001", "description": "Printer, 2nd floor", "options": { "15": "print.corp.contoso.com" } },
+                            { "ipAddress": "10.0.1.61", "clientId": "00-15-5d-01-02-61", "name": "par-prn-002", "description": "Printer, 3rd floor" }
+                        ],
+                        "leases": [
+                            { "ipAddress": "10.0.1.60", "clientId": "00-15-5d-01-02-60", "hostName": "par-prn-001.corp.contoso.com", "expiresInDays": 7 },
+                            { "ipAddress": "10.0.1.101", "clientId": "00-15-5d-01-01-01", "hostName": "par-ws-001.corp.contoso.com", "expiresInDays": 6 },
+                            { "ipAddress": "10.0.1.102", "clientId": "00-15-5d-01-01-02", "hostName": "par-ws-002.corp.contoso.com", "expiresInDays": 3 },
+                            { "ipAddress": "10.0.1.103", "clientId": "00-15-5d-01-01-03", "hostName": "par-ws-003.corp.contoso.com", "expiresInDays": -2, "state": "Expired" },
+                            { "ipAddress": "10.0.1.104", "clientId": "00-15-5d-01-01-04", "state": "Declined", "expiresInDays": 1 }
+                        ]
+                    },
+                    {
+                        "scopeId": "10.0.2.0", "subnetMask": "255.255.255.0", "name": "Paris - Guests", "state": "Inactive",
+                        "startRange": "10.0.2.10", "endRange": "10.0.2.200", "leaseDuration": "04:00:00",
+                        "options": { "3": "10.0.2.1", "6": [ "9.9.9.9" ] }
+                    }
+                ]
+            },
+            {
+                "name": "http://kea01.corp.contoso.com:8000/",
+                "kind": "Kea",
+                "version": "Kea 2.6.3",
+                "options": { "6": [ "10.0.0.10", "10.0.0.11" ], "15": "corp.contoso.com" },
+                "scopes": [
+                    {
+                        "scopeId": "10.0.3.0", "subnetMask": "255.255.255.0", "name": "Lyon - Workstations",
+                        "startRange": "10.0.3.100", "endRange": "10.0.3.200", "leaseDuration": "1.00:00:00",
+                        "options": { "3": "10.0.3.1" },
+                        "reservations": [ { "ipAddress": "10.0.3.110", "clientId": "00-15-5d-03-00-10", "name": "lyo-prn-001" } ],
+                        "leases": [
+                            { "ipAddress": "10.0.3.120", "clientId": "00-15-5d-03-00-20", "hostName": "lyo-ws-001", "expiresInDays": 1 }
+                        ]
+                    }
+                ]
+            }
+        ]
+    },
     "owner": "Domain Admins",
     "permissions": [
         { "principal": "NT AUTHORITY\\SYSTEM", "rights": [ "GenericAll" ] },

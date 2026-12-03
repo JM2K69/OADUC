@@ -6,8 +6,9 @@
     list or a text, the groups of a list of groups chosen in the domain (Add groups...); Set the
     value keeps it once the whole configuration is checked, Use the default takes it out; Save
     writes the configuration of the domain, which only its administrators can (the others see it).
-    Closing with changes not saved asks once more. The roles (Delegation.Roles) are not listed: the
-    console Delegation and Roles defines them, and they are kept as they are.
+    Closing with changes not saved asks once more. The roles (Delegation.Roles) and the DHCP
+    servers (Dhcp.Servers) are not listed: the console Delegation and Roles and the console DHCP
+    define them, and they are kept as they are.
 
     The functions and handlers live in the scope of this function, its state in the hashtable
     $config (a handler that assigns a variable changes only its own copy of it); its variables have
@@ -107,7 +108,7 @@ function Start-OADUCConfigurationConsole {
     # The list of the settings with the values as changed; $Select selected.
     function Update-ConfigList {
         param([string]$Select)
-        $config.Settings = @(Get-OADUCConfigurationSetting -Override $config.Values | Where-Object Key -NE 'Delegation.Roles')
+        $config.Settings = @(Get-OADUCConfigurationSetting -Override $config.Values | Where-Object Key -NotIn 'Delegation.Roles', 'Dhcp.Servers')
         $rows = [AvaloniaConfigurationRow[]]@(foreach ($setting in $config.Settings) {
                 [AvaloniaConfigurationRow]@{
                     Key = $setting.Key

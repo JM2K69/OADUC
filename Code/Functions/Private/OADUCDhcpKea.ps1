@@ -1,0 +1,472 @@
+<#
+    Kea over its REST API: the commands of its control agent (Kea 2), or of the server itself (Kea
+    3), in JSON. Its scopes, reservations and options are those of its configuration (config-get):
+    a subnet4 of Dhcp4 or of one of its shared networks, its pools, its reservations, its
+    option-data. A change is made in the configuration read, which is checked (config-test), applied
+    (config-set) and written to its file (config-write); a change made meanwhile by another (the
+    hash of the configuration, Kea 2.4 and later) refuses it. Its leases with the hook lease_cmds
+    (lease4-get-all, lease4-del).
+#>
+
+# A command sent to Kea; its answer (Result, Text, Arguments). Throws what Kea answers when it
+# refuses the command (result 1, error; 2, unsupported); result 3 (nothing found) with -AllowEmpty.
+function Invoke-OADUCKeaCommand {
+    [CmdletBinding()]
+    [OutputType([hashtable])]
+    param(
+        [Parameter(Mandatory)] [OADUCKeaDhcpServer]$DhcpServer,
+        [Parameter(Mandatory)] [string]$Command,
+        [System.Collections.IDictionary]$Arguments,
+        [switch]$AllowEmpty
+    )
+
+    $body = [ordered]@{ command = $Command; service = @('dhcp4') }
+    if ($Arguments) { $body['arguments'] = $Arguments }
+    $request = @{
+        Uri = $DhcpServer.Uri
+        Method = 'Post'
+        ContentType = 'application/json'
+        Body = ConvertTo-Json -InputObject $body -Depth 100 -Compress
+        TimeoutSec = 30
+        SkipHttpErrorCheck = $true
+        ErrorAction = 'Stop'
+    }
+    if ($DhcpServer.Credential) {
+        $request.Authentication = 'Basic'
+        $request.Credential = $DhcpServer.Credential
+        if ($DhcpServer.Uri -match '^http:') { $request.AllowUnencryptedAuthentication = $true }
+    }
+    try { $response = Invoke-WebRequest @request }
+    catch { throw "The REST API of Kea $($DhcpServer.Uri) does not answer: $($_.Exception.GetBaseException().Message)" }
+    if ([int]$response.StatusCode -eq 401) { throw "The REST API of Kea $($DhcpServer.Uri) refuses the user$(if ($DhcpServer.Credential) { " $($DhcpServer.Credential.UserName)" }): its user and password are required (-Credential)." }
+    if ([int]$response.StatusCode -ge 400) { throw "The REST API of Kea $($DhcpServer.Uri) answers $([int]$response.StatusCode) to ${Command}: $($response.Content)" }
+    $content = if ($response.Content -is [byte[]]) { [System.Text.Encoding]::UTF8.GetString($response.Content) } else { "$($response.Content)" }
+    $answer = ConvertFrom-Json -InputObject $content -AsHashtable -Depth 200 -ErrorAction Stop
+    # The control agent answers a list, one answer by service; the server itself one answer.
+    if ($answer -is [System.Collections.IList]) { $answer = $answer[0] }
+    $result = [int]$answer['result']
+    if ($result -eq 3 -and $AllowEmpty) { return @{ Result = 3; Text = "$($answer['text'])"; Arguments = $answer['arguments'] } }
+    if ($result -eq 2) { throw "Kea $($DhcpServer.Uri) does not know the command $Command$(if ($Command -like 'lease4-*') { ' (the hook lease_cmds is not loaded)' }): $($answer['text'])" }
+    if ($result -ne 0) { throw "Kea $($DhcpServer.Uri) refuses ${Command}: $($answer['text'])" }
+    @{ Result = 0; Text = "$($answer['text'])"; Arguments = $answer['arguments'] }
+}
+
+# The configuration of Kea read again (config-get), and its hash; its version read once.
+function Read-OADUCKeaConfiguration {
+    [CmdletBinding()]
+    [OutputType([System.Collections.IDictionary])]
+    param([Parameter(Mandatory)] [OADUCKeaDhcpServer]$DhcpServer)
+
+    if (-not $DhcpServer.Version) {
+        $version = Invoke-OADUCKeaCommand -DhcpServer $DhcpServer -Command 'version-get'
+        $DhcpServer.Version = "Kea $("$($version.Text)" -replace '^\s*', '')"
+    }
+    $answer = Invoke-OADUCKeaCommand -DhcpServer $DhcpServer -Command 'config-get'
+    $configuration = $answer.Arguments['Dhcp4']
+    if ($null -eq $configuration) { throw "Kea $($DhcpServer.Uri) gives no configuration of a DHCPv4 server (Dhcp4)." }
+    $DhcpServer.Configuration = $configuration
+    $DhcpServer.ConfigurationHash = "$($answer.Arguments['hash'])"
+    $configuration
+}
+
+# The subnets of the configuration (those of Dhcp4 and of its shared networks), each with the
+# lease duration it has (its own, of its shared network, or of the server: 7200 s by default).
+function Get-OADUCKeaSubnet {
+    [CmdletBinding()]
+    [OutputType([hashtable])]
+    param([Parameter(Mandatory)] [System.Collections.IDictionary]$Configuration)
+
+    $default = if ($null -ne $Configuration['valid-lifetime']) { [int]$Configuration['valid-lifetime'] } else { 7200 }
+    foreach ($subnet in @($Configuration['subnet4'])) { if ($subnet) { @{ Subnet = $subnet; Lifetime = $(if ($null -ne $subnet['valid-lifetime']) { [int]$subnet['valid-lifetime'] } else { $default }); SharedNetwork = $null } } }
+    foreach ($network in @($Configuration['shared-networks'])) {
+        if (-not $network) { continue }
+        $shared = if ($null -ne $network['valid-lifetime']) { [int]$network['valid-lifetime'] } else { $default }
+        foreach ($subnet in @($network['subnet4'])) { if ($subnet) { @{ Subnet = $subnet; Lifetime = $(if ($null -ne $subnet['valid-lifetime']) { [int]$subnet['valid-lifetime'] } else { $shared }); SharedNetwork = $network } } }
+    }
+}
+
+# The subnet of a scope in the configuration; throws when Kea has it no more.
+function Find-OADUCKeaSubnet {
+    [CmdletBinding()]
+    [OutputType([hashtable])]
+    param([Parameter(Mandatory)] [System.Collections.IDictionary]$Configuration, [Parameter(Mandatory)] [OADUCDhcpScope]$Scope)
+
+    foreach ($each in @(Get-OADUCKeaSubnet -Configuration $Configuration)) {
+        if ("$($each.Subnet['subnet'])".Split('/')[0] -eq $Scope.ScopeId) { return $each }
+    }
+    throw "Kea has no subnet $($Scope.ScopeId) (any more)."
+}
+
+# A pool of Kea ("192.168.250.100 - 192.168.250.149" or "192.168.250.0/26") as a range.
+function ConvertFrom-OADUCKeaPool {
+    [CmdletBinding()]
+    [OutputType([OADUCDhcpRange])]
+    param([Parameter(Mandatory)] [string]$Pool)
+
+    if ($Pool -match '^\s*([\d.]+)\s*-\s*([\d.]+)\s*$') { return [OADUCDhcpRange]::new($Matches[1], $Matches[2]) }
+    if ($Pool -match '^\s*([\d.]+)/(\d+)\s*$') {
+        $start = ConvertTo-OADUCDhcpAddressNumber -Address $Matches[1]
+        $length = [int]$Matches[2]
+        $size = [uint32]([Math]::Pow(2, 32 - $length) - 1)
+        return [OADUCDhcpRange]::new((ConvertFrom-OADUCDhcpAddressNumber -Number $start), (ConvertFrom-OADUCDhcpAddressNumber -Number ([uint32]($start + $size))))
+    }
+    $null
+}
+
+# A subnet of Kea as a scope: its name and description in its user-context (name, comment or
+# description), its pools as its range and exclusions.
+function ConvertFrom-OADUCKeaSubnet {
+    [CmdletBinding()]
+    [OutputType([OADUCDhcpScope])]
+    param([Parameter(Mandatory)] [hashtable]$Entry)
+
+    $subnet = $Entry.Subnet
+    $parts = "$($subnet['subnet'])".Split('/')
+    $scope = [OADUCDhcpScope]::new()
+    $scope.ScopeId = $parts[0]
+    $scope.PrefixLength = [int]$parts[1]
+    $scope.SubnetMask = Get-OADUCDhcpSubnetMask -PrefixLength $scope.PrefixLength
+    $scope.SubnetId = [int]$subnet['id']
+    $context = $subnet['user-context']
+    if ($context) {
+        $scope.Name = "$($context['name'])"
+        $scope.Description = if ($context['description']) { "$($context['description'])" } else { "$($context['comment'])" }
+    }
+    $pools = [OADUCDhcpRange[]]@(foreach ($pool in @($subnet['pools'])) { if ($pool -and $pool['pool']) { ConvertFrom-OADUCKeaPool -Pool "$($pool['pool'])" } })
+    $range = ConvertFrom-OADUCDhcpPool -Pool $pools
+    $scope.StartRange = $range.StartRange
+    $scope.EndRange = $range.EndRange
+    $scope.Exclusions = $range.Exclusions
+    $scope.LeaseDuration = [timespan]::FromSeconds($Entry.Lifetime)
+    $scope
+}
+
+function Get-OADUCKeaDhcpScope {
+    [CmdletBinding()]
+    [OutputType([OADUCDhcpScope])]
+    param([Parameter(Mandatory)] [OADUCKeaDhcpServer]$DhcpServer)
+
+    $configuration = Read-OADUCKeaConfiguration -DhcpServer $DhcpServer
+    foreach ($entry in @(Get-OADUCKeaSubnet -Configuration $configuration)) { ConvertFrom-OADUCKeaSubnet -Entry $entry }
+}
+
+# The configuration read last, or read now.
+function Get-OADUCKeaCurrentConfiguration {
+    [CmdletBinding()]
+    [OutputType([System.Collections.IDictionary])]
+    param([Parameter(Mandatory)] [OADUCKeaDhcpServer]$DhcpServer)
+
+    if ($null -ne $DhcpServer.Configuration) { return $DhcpServer.Configuration }
+    Read-OADUCKeaConfiguration -DhcpServer $DhcpServer
+}
+
+function Get-OADUCKeaDhcpReservation {
+    [CmdletBinding()]
+    [OutputType([OADUCDhcpReservation])]
+    param([Parameter(Mandatory)] [OADUCKeaDhcpServer]$DhcpServer, [Parameter(Mandatory)] [OADUCDhcpScope]$Scope)
+
+    $found = Find-OADUCKeaSubnet -Configuration (Get-OADUCKeaCurrentConfiguration -DhcpServer $DhcpServer) -Scope $Scope
+    foreach ($each in @($found.Subnet['reservations'])) {
+        # A reservation of an address, by the MAC address of its client.
+        if (-not $each -or -not $each['ip-address']) { continue }
+        $reservation = [OADUCDhcpReservation]::new()
+        $reservation.IPAddress = "$($each['ip-address'])"
+        $reservation.ClientId = if ($each['hw-address']) { ConvertTo-OADUCDhcpClientId -ClientId "$($each['hw-address'])" } else { "$($each['client-id'])" }
+        $reservation.Name = "$($each['hostname'])"
+        $context = $each['user-context']
+        if ($context) { $reservation.Description = if ($context['description']) { "$($context['description'])" } else { "$($context['comment'])" } }
+        $reservation
+    }
+}
+
+# The leases of a subnet (lease4-get-all), and its reservations no client holds (Reserved).
+function Get-OADUCKeaDhcpLease {
+    [CmdletBinding()]
+    [OutputType([OADUCDhcpLease])]
+    param([Parameter(Mandatory)] [OADUCKeaDhcpServer]$DhcpServer, [Parameter(Mandatory)] [OADUCDhcpScope]$Scope)
+
+    $subnetId = $Scope.SubnetId
+    if (-not $subnetId) { $subnetId = [int](Find-OADUCKeaSubnet -Configuration (Get-OADUCKeaCurrentConfiguration -DhcpServer $DhcpServer) -Scope $Scope).Subnet['id'] }
+    $answer = Invoke-OADUCKeaCommand -DhcpServer $DhcpServer -Command 'lease4-get-all' -Arguments ([ordered]@{ subnets = @($subnetId) }) -AllowEmpty
+    $held = @{}
+    $now = [datetime]::Now
+    foreach ($each in @(if ($answer.Arguments) { $answer.Arguments['leases'] })) {
+        if (-not $each) { continue }
+        $lease = [OADUCDhcpLease]::new()
+        $lease.IPAddress = "$($each['ip-address'])"
+        $lease.ClientId = ConvertTo-OADUCDhcpClientId -ClientId "$($each['hw-address'])"
+        $lease.HostName = "$($each['hostname'])"
+        $lifetime = [long]$each['valid-lft']
+        if ($lifetime -ne [uint32]::MaxValue) { $lease.Expires = [DateTimeOffset]::FromUnixTimeSeconds([long]$each['cltt'] + $lifetime).LocalDateTime }
+        $lease.State = switch ([int]$each['state']) {
+            1 { 'Declined' }
+            2 { 'Expired' }
+            default { if ($null -ne $lease.Expires -and $lease.Expires -lt $now) { 'Expired' } else { 'Active' } }
+        }
+        $held[$lease.IPAddress] = $true
+        $lease
+    }
+    foreach ($reservation in @(Get-OADUCKeaDhcpReservation -DhcpServer $DhcpServer -Scope $Scope)) {
+        if ($held.ContainsKey($reservation.IPAddress)) { continue }
+        $lease = [OADUCDhcpLease]::new()
+        $lease.IPAddress = $reservation.IPAddress
+        $lease.ClientId = $reservation.ClientId
+        $lease.HostName = $reservation.Name
+        $lease.Description = $reservation.Description
+        $lease.State = 'Reserved'
+        $lease
+    }
+}
+
+# The option-data of a level: of Dhcp4, of a subnet, of a reservation of a subnet.
+function Get-OADUCKeaOptionData {
+    [CmdletBinding()]
+    [OutputType([System.Collections.IDictionary])]
+    param([Parameter(Mandatory)] [System.Collections.IDictionary]$Configuration, [AllowNull()] [OADUCDhcpScope]$Scope, [string]$ReservationAddress, [switch]$Create)
+
+    $holder = if (-not $Scope) { $Configuration } else {
+        $subnet = (Find-OADUCKeaSubnet -Configuration $Configuration -Scope $Scope).Subnet
+        if ($ReservationAddress) {
+            $reservation = @($subnet['reservations'] | Where-Object { $_ -and "$($_['ip-address'])" -eq $ReservationAddress })
+            if (-not $reservation.Count) { throw "Kea has no reservation $ReservationAddress in $($Scope.ScopeId)." }
+            $reservation[0]
+        } else { $subnet }
+    }
+    if ($Create -and $null -eq $holder['option-data']) { $holder['option-data'] = [System.Collections.Generic.List[object]]::new() }
+    $holder
+}
+
+function Get-OADUCKeaDhcpOption {
+    [CmdletBinding()]
+    [OutputType([OADUCDhcpOption])]
+    param([Parameter(Mandatory)] [OADUCKeaDhcpServer]$DhcpServer, [AllowNull()] [OADUCDhcpScope]$Scope, [string]$ReservationAddress)
+
+    $configuration = if ($Scope) { Get-OADUCKeaCurrentConfiguration -DhcpServer $DhcpServer } else { Read-OADUCKeaConfiguration -DhcpServer $DhcpServer }
+    $holder = Get-OADUCKeaOptionData -Configuration $configuration -Scope $Scope -ReservationAddress $ReservationAddress
+    foreach ($each in @($holder['option-data'])) {
+        if (-not $each -or ($each['space'] -and "$($each['space'])" -ne 'dhcp4')) { continue }
+        $definition = if ($null -ne $each['code']) { Get-OADUCDhcpOptionDefinition -Id ([int]$each['code']) } else { Get-OADUCDhcpOptionDefinition -KeaName "$($each['name'])" }
+        if (-not $definition) { $definition = @{ Id = 0; Name = "$($each['name'])"; Type = 'String' } }
+        $option = [OADUCDhcpOption]::new()
+        $option.OptionId = $definition.Id
+        $option.Name = $definition.Name
+        $option.Type = $definition.Type
+        $data = "$($each['data'])"
+        $option.Value = [string[]]@(if ($each['csv-format'] -eq $false) { $data } else { $data.Split(',') | ForEach-Object { $_.Trim() } | Where-Object { $_ } })
+        $option
+    }
+}
+
+# The configuration changed by $Change applied: refused when another changed it since it was read
+# (its hash), checked by Kea (config-test), applied (config-set) and written to its file
+# (config-write). Read again after, whatever happened.
+function Save-OADUCKeaConfiguration {
+    [CmdletBinding(SupportsShouldProcess)]
+    param([Parameter(Mandatory)] [OADUCKeaDhcpServer]$DhcpServer, [Parameter(Mandatory)] [scriptblock]$Change, [Parameter(Mandatory)] [string]$What)
+
+    if (-not $PSCmdlet.ShouldProcess($DhcpServer.Uri, $What)) { return }
+    $configuration = Read-OADUCKeaConfiguration -DhcpServer $DhcpServer
+    $hash = $DhcpServer.ConfigurationHash
+    & $Change $configuration
+    try {
+        if ($hash) {
+            $now = Invoke-OADUCKeaCommand -DhcpServer $DhcpServer -Command 'config-hash-get'
+            if ("$($now.Arguments['hash'])" -ne $hash) { throw "The configuration of Kea $($DhcpServer.Uri) changed meanwhile: read it again." }
+        }
+        $arguments = [ordered]@{ Dhcp4 = $configuration }
+        $null = Invoke-OADUCKeaCommand -DhcpServer $DhcpServer -Command 'config-test' -Arguments $arguments
+        $null = Invoke-OADUCKeaCommand -DhcpServer $DhcpServer -Command 'config-set' -Arguments $arguments
+        try { $null = Invoke-OADUCKeaCommand -DhcpServer $DhcpServer -Command 'config-write' }
+        catch { throw "$What is applied by Kea $($DhcpServer.Uri) but not written to its file (it is lost when Kea restarts): $($_.Exception.Message)" }
+    } catch {
+        Write-OADUCLogEntry -Level Error -Source 'Kea' -Message "$What on $($DhcpServer.Uri) failed." -ErrorRecord $_
+        throw
+    } finally {
+        $DhcpServer.Configuration = $null
+    }
+}
+
+# The pools of a scope for Kea: its range without its exclusions. A pool with more than its
+# addresses (options, classes) is kept as it is: its range and exclusions are then refused.
+# A value of the configuration that sets nothing: none, an empty text, list or table.
+function Test-OADUCKeaEmptyValue {
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([AllowNull()] [object]$Value)
+
+    if ($null -eq $Value) { return $true }
+    if ($Value -is [string]) { return $Value -eq '' }
+    if ($Value -is [System.Collections.IDictionary]) { return $Value.Count -eq 0 }
+    if ($Value -is [System.Collections.IList]) { return $Value.Count -eq 0 }
+    $false
+}
+
+# The lease duration of a subnet (valid-lifetime): its bounds (min-valid-lifetime,
+# max-valid-lifetime of the subnet, else of the server) widened when they do not hold it, or Kea
+# refuses the configuration.
+function Set-OADUCKeaLifetime {
+    [CmdletBinding()]
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'A configuration in memory, written by Save-OADUCKeaConfiguration.')]
+    param([Parameter(Mandatory)] [System.Collections.IDictionary]$Subnet, [Parameter(Mandatory)] [System.Collections.IDictionary]$Configuration, [Parameter(Mandatory)] [int]$Seconds)
+
+    $previous = $Subnet['valid-lifetime']
+    $Subnet['valid-lifetime'] = $Seconds
+    # config-get gives a subnet without bounds of its own its lease duration as min and max: they
+    # follow it, or a lease duration set and set back would leave the subnet wider than it was.
+    if ($null -ne $previous -and $null -ne $Subnet['min-valid-lifetime'] -and $null -ne $Subnet['max-valid-lifetime'] -and [long]$Subnet['min-valid-lifetime'] -eq [long]$previous -and [long]$Subnet['max-valid-lifetime'] -eq [long]$previous) {
+        $Subnet['min-valid-lifetime'] = $Seconds
+        $Subnet['max-valid-lifetime'] = $Seconds
+        return
+    }
+    $minimum = if ($null -ne $Subnet['min-valid-lifetime']) { [long]$Subnet['min-valid-lifetime'] } elseif ($null -ne $Configuration['min-valid-lifetime']) { [long]$Configuration['min-valid-lifetime'] } else { $null }
+    $maximum = if ($null -ne $Subnet['max-valid-lifetime']) { [long]$Subnet['max-valid-lifetime'] } elseif ($null -ne $Configuration['max-valid-lifetime']) { [long]$Configuration['max-valid-lifetime'] } else { $null }
+    if ($null -ne $minimum -and $minimum -gt $Seconds) { $Subnet['min-valid-lifetime'] = $Seconds }
+    if ($null -ne $maximum -and $maximum -lt $Seconds) { $Subnet['max-valid-lifetime'] = $Seconds }
+}
+
+function ConvertTo-OADUCKeaPool {
+    [CmdletBinding()]
+    [OutputType([object[]])]
+    param([Parameter(Mandatory)] [OADUCDhcpScope]$Scope, [AllowNull()] [object]$Current)
+
+    # The settings a pool has of its own: config-get gives the empty ones too (option-data: []).
+    foreach ($pool in @($Current)) {
+        if (-not $pool) { continue }
+        $own = @($pool.Keys | Where-Object { $_ -ne 'pool' -and -not (Test-OADUCKeaEmptyValue -Value $pool[$_]) })
+        if ($own.Count) { throw "A pool of the subnet $($Scope.ScopeId) has its own settings ($($own -join ', ')): its addresses are changed in the configuration of Kea." }
+    }
+    # ConvertTo-OADUCDhcpPool gives its array as one object: @() around it would hold one item.
+    $ranges = [OADUCDhcpRange[]](ConvertTo-OADUCDhcpPool -Scope $Scope)
+    , [object[]]@(foreach ($range in $ranges) { [ordered]@{ pool = "$($range.StartAddress) - $($range.EndAddress)" } })
+}
+
+function Set-OADUCKeaDhcpScope {
+    [CmdletBinding(SupportsShouldProcess)]
+    param([Parameter(Mandatory)] [OADUCKeaDhcpServer]$DhcpServer, [AllowNull()] [OADUCDhcpScope]$Old, [AllowNull()] [OADUCDhcpScope]$New)
+
+    if ($New) {
+        $problem = Test-OADUCDhcpScope -Scope $New
+        if ($problem) { throw $problem }
+        if ($New.State -ne 'Active') { throw 'A subnet of Kea is always active: delete it to stop it.' }
+        if ($Old -and ($New.ScopeId -ne $Old.ScopeId -or $New.SubnetMask -ne $Old.SubnetMask)) { throw 'The network and the mask of a scope do not change: create another scope.' }
+    }
+    $what = if (-not $Old) { "Create the subnet $($New.ScopeId)" } elseif (-not $New) { "Delete the subnet $($Old.ScopeId)" } else { "Change the subnet $($Old.ScopeId)" }
+    if (-not $PSCmdlet.ShouldProcess($DhcpServer.Uri, $what)) { return }
+    Save-OADUCKeaConfiguration -DhcpServer $DhcpServer -What $what -Confirm:$false -Change {
+        param($Configuration)
+        if (-not $Old) {
+            foreach ($each in @(Get-OADUCKeaSubnet -Configuration $Configuration)) {
+                if ("$($each.Subnet['subnet'])".Split('/')[0] -eq $New.ScopeId) { throw "Kea has the subnet $($New.ScopeId) already." }
+            }
+            $ids = @(Get-OADUCKeaSubnet -Configuration $Configuration | ForEach-Object { [int]$_.Subnet['id'] })
+            $subnet = [ordered]@{
+                # Measure-Object gives a double, which ConvertTo-Json writes 2.0: Kea wants an integer.
+                id = [int]$(if ($ids.Count) { ($ids | Measure-Object -Maximum).Maximum + 1 } else { 1 })
+                subnet = "$($New.ScopeId)/$(Get-OADUCDhcpPrefixLength -SubnetMask $New.SubnetMask)"
+                pools = ConvertTo-OADUCKeaPool -Scope $New -Current $null
+            }
+            Set-OADUCKeaLifetime -Subnet $subnet -Configuration $Configuration -Seconds ([int]$New.LeaseDuration.TotalSeconds)
+            $context = [ordered]@{}
+            if ($New.Name) { $context['name'] = $New.Name }
+            if ($New.Description) { $context['comment'] = $New.Description }
+            if ($context.Count) { $subnet['user-context'] = $context }
+            $list = [System.Collections.Generic.List[object]]::new()
+            foreach ($each in @($Configuration['subnet4'])) { if ($each) { $list.Add($each) } }
+            $list.Add($subnet)
+            $Configuration['subnet4'] = $list
+            return
+        }
+        $found = Find-OADUCKeaSubnet -Configuration $Configuration -Scope $Old
+        if (-not $New) {
+            $holder = if ($found.SharedNetwork) { $found.SharedNetwork } else { $Configuration }
+            $holder['subnet4'] = [object[]]@($holder['subnet4'] | Where-Object { -not [object]::ReferenceEquals($_, $found.Subnet) })
+            return
+        }
+        $subnet = $found.Subnet
+        if ($New.StartRange -ne $Old.StartRange -or $New.EndRange -ne $Old.EndRange -or (@($New.Exclusions | ForEach-Object { "$_" }) -join ',') -ne (@($Old.Exclusions | ForEach-Object { "$_" }) -join ',')) {
+            $subnet['pools'] = ConvertTo-OADUCKeaPool -Scope $New -Current $subnet['pools']
+        }
+        if ($New.LeaseDuration -ne $Old.LeaseDuration) { Set-OADUCKeaLifetime -Subnet $subnet -Configuration $Configuration -Seconds ([int]$New.LeaseDuration.TotalSeconds) }
+        $context = if ($subnet['user-context']) { $subnet['user-context'] } else { [ordered]@{} }
+        if ($New.Name) { $context['name'] = $New.Name } else { $context.Remove('name') }
+        $context.Remove('description')
+        if ($New.Description) { $context['comment'] = $New.Description } else { $context.Remove('comment') }
+        if ($context.Count) { $subnet['user-context'] = $context } else { $subnet.Remove('user-context') }
+    }
+}
+
+function Set-OADUCKeaDhcpReservation {
+    [CmdletBinding(SupportsShouldProcess)]
+    param([Parameter(Mandatory)] [OADUCKeaDhcpServer]$DhcpServer, [Parameter(Mandatory)] [OADUCDhcpScope]$Scope, [AllowNull()] [OADUCDhcpReservation]$Old, [AllowNull()] [OADUCDhcpReservation]$New)
+
+    if ($New) {
+        $problem = Test-OADUCDhcpReservation -Scope $Scope -Reservation $New
+        if ($problem) { throw $problem }
+        if ($New.Type -ne 'Dhcp') { throw 'A reservation of Kea answers DHCP clients only.' }
+    }
+    $what = if (-not $Old) { "Add the reservation $($New.IPAddress)" } elseif (-not $New) { "Delete the reservation $($Old.IPAddress)" } else { "Change the reservation $($Old.IPAddress)" }
+    if (-not $PSCmdlet.ShouldProcess($DhcpServer.Uri, $what)) { return }
+    Save-OADUCKeaConfiguration -DhcpServer $DhcpServer -What $what -Confirm:$false -Change {
+        param($Configuration)
+        $subnet = (Find-OADUCKeaSubnet -Configuration $Configuration -Scope $Scope).Subnet
+        $list = [System.Collections.Generic.List[object]]::new()
+        $kept = $null
+        foreach ($each in @($subnet['reservations'])) {
+            if (-not $each) { continue }
+            if ($Old -and "$($each['ip-address'])" -eq $Old.IPAddress) { $kept = $each; continue }
+            if ($New -and "$($each['ip-address'])" -eq $New.IPAddress) { throw "The address $($New.IPAddress) is reserved already ($($each['hostname']))." }
+            if ($New -and $each['hw-address'] -and (ConvertTo-OADUCDhcpClientId -ClientId "$($each['hw-address'])") -eq (ConvertTo-OADUCDhcpClientId -ClientId $New.ClientId)) { throw "The client $($New.ClientId) has a reservation already ($($each['ip-address']))." }
+            $list.Add($each)
+        }
+        if ($Old -and -not $kept) { throw "Kea has no reservation $($Old.IPAddress) in $($Scope.ScopeId)." }
+        if ($New) {
+            # Its options and other settings kept when it changes.
+            $entry = if ($kept) { $kept } else { [ordered]@{} }
+            $entry['hw-address'] = (ConvertTo-OADUCDhcpClientId -ClientId $New.ClientId).Replace('-', ':')
+            $entry['ip-address'] = $New.IPAddress
+            if ($New.Name) { $entry['hostname'] = $New.Name } else { $entry.Remove('hostname') }
+            $context = if ($entry['user-context']) { $entry['user-context'] } else { [ordered]@{} }
+            $context.Remove('description')
+            if ($New.Description) { $context['comment'] = $New.Description } else { $context.Remove('comment') }
+            if ($context.Count) { $entry['user-context'] = $context } else { $entry.Remove('user-context') }
+            $list.Add($entry)
+        }
+        $subnet['reservations'] = $list
+    }
+}
+
+function Remove-OADUCKeaDhcpLease {
+    [CmdletBinding(SupportsShouldProcess)]
+    param([Parameter(Mandatory)] [OADUCKeaDhcpServer]$DhcpServer, [Parameter(Mandatory)] [OADUCDhcpScope]$Scope, [Parameter(Mandatory)] [OADUCDhcpLease]$Lease)
+
+    if ($Lease.State -eq 'Reserved') { throw "$($Lease.IPAddress) is a reservation no client holds: delete the reservation." }
+    if (-not $PSCmdlet.ShouldProcess($Lease.IPAddress, 'Delete the lease')) { return }
+    $null = Invoke-OADUCKeaCommand -DhcpServer $DhcpServer -Command 'lease4-del' -Arguments ([ordered]@{ 'ip-address' = $Lease.IPAddress })
+}
+
+function Set-OADUCKeaDhcpOption {
+    [CmdletBinding(SupportsShouldProcess)]
+    param([Parameter(Mandatory)] [OADUCKeaDhcpServer]$DhcpServer, [AllowNull()] [OADUCDhcpScope]$Scope, [Parameter(Mandatory)] [OADUCDhcpOption]$Option, [bool]$Remove)
+
+    $definition = Get-OADUCDhcpOptionDefinition -Id $Option.OptionId
+    if ($Option.OptionId -eq 51) { throw 'Kea gives the lease duration of the scope (valid-lifetime), not an option 51: change the lease duration of the scope.' }
+    if (-not $definition.Kea) { throw "OADUC does not name the option $($Option.OptionId) for Kea: set it in the configuration of Kea." }
+    $values = if ($Remove) { @() } else { ConvertTo-OADUCDhcpOptionValue -Definition $definition -Value $Option.Value }
+    $what = "$(if ($Remove) { 'Delete' } else { 'Set' }) the option $($Option.OptionId) ($($definition.Kea))"
+    if (-not $PSCmdlet.ShouldProcess($DhcpServer.Uri, $what)) { return }
+    Save-OADUCKeaConfiguration -DhcpServer $DhcpServer -What $what -Confirm:$false -Change {
+        param($Configuration)
+        $holder = Get-OADUCKeaOptionData -Configuration $Configuration -Scope $(if ($Option.Level -ne 'Server') { $Scope }) -ReservationAddress $(if ($Option.Level -eq 'Reservation') { $Option.ReservationAddress }) -Create
+        $list = [System.Collections.Generic.List[object]]::new()
+        $found = $false
+        foreach ($each in @($holder['option-data'])) {
+            if (-not $each) { continue }
+            $same = ($null -ne $each['code'] -and [int]$each['code'] -eq $Option.OptionId) -or "$($each['name'])" -eq $definition.Kea
+            if ($same -and (-not $each['space'] -or "$($each['space'])" -eq 'dhcp4')) { $found = $true; continue }
+            $list.Add($each)
+        }
+        if ($Remove -and -not $found) { throw "The option $($Option.OptionId) is not set there." }
+        if (-not $Remove) { $list.Add([ordered]@{ name = $definition.Kea; data = (@($values) -join ', ') }) }
+        $holder['option-data'] = $list
+    }
+}

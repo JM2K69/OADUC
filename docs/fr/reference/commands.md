@@ -288,6 +288,48 @@ New-OADUCDnsZone -NetworkId 10.0.2.0/24
 Set-OADUCDnsZone -Zone corp.contoso.com -AgingEnabled $true -NoRefreshInterval 168 -RefreshInterval 168
 ```
 
+## DHCP
+
+Les serveurs DHCP du domaine et de son réseau, comme la console DHCP de Windows les montre : leurs
+étendues, la plage et les exclusions de chacune, ses réservations, ses baux, et les options du
+serveur, d'une étendue, d'une réservation. Trois serveurs : le serveur DHCP de Windows Server par son
+propre RPC ([MS-DHCPM] : dhcpsapi.dll sous Windows, le client RPC de Samba sous Linux, avec
+l'identité de l'utilisateur), Kea par l'API REST de son agent de contrôle, ISC dhcpd par OMAPI et ses
+fichiers (ses étendues et options lues dans `dhcpd.conf`, jamais écrit). Les serveurs Windows sont
+ceux autorisés dans le domaine ; Kea et ISC dhcpd ceux que sa configuration nomme (`Dhcp.Servers`),
+sans leurs secrets. Chaque changement est demandé aux add-ons du domaine et écrit dans son journal
+d'audit.
+
+| Commande | Fait |
+|---|---|
+| [`Get-OADUCDhcpServer`](commands/get-oaducdhcpserver.md) `[-Name] [-ComputerName] [-KeaUri] [-KeaCredential] [-OmapiHost] [-OmapiPort] [-OmapiKey] [-ConfigurationPath] [-LeasesPath]` `[-Domain] [-Directory] [-Credential] [-UseSsl]` | les serveurs DHCP du domaine, ou un serveur par son adresse : Windows Server, Kea, ISC dhcpd |
+| [`Get-OADUCDhcpScope`](commands/get-oaducdhcpscope.md) `-DhcpServer [-ScopeId]` | les étendues d'un serveur : réseau, masque, nom, état, plage, exclusions, durée du bail |
+| [`New-OADUCDhcpScope`](commands/new-oaducdhcpscope.md) `-DhcpServer -ScopeId -SubnetMask -PrefixLength -StartRange -EndRange [-Name] [-Description] [-Exclusion] [-LeaseDuration] [-Inactive]` | crée une étendue, vérifiée d'abord (sa plage dans son réseau, ses exclusions dans sa plage) |
+| [`Set-OADUCDhcpScope`](commands/set-oaducdhcpscope.md) `-Scope [-Name] [-Description] [-State] [-StartRange] [-EndRange] [-Exclusion] [-LeaseDuration] [-PassThru]` | modifie une étendue : seul ce qui est donné change ; son réseau et son masque restent |
+| [`Remove-OADUCDhcpScope`](commands/remove-oaducdhcpscope.md) `-Scope` | supprime une étendue avec ses réservations, baux et options |
+| [`Get-OADUCDhcpReservation`](commands/get-oaducdhcpreservation.md) `-Scope [-IPAddress]` | les réservations d'une étendue : adresse, adresse MAC, nom, description |
+| [`Add-OADUCDhcpReservation`](commands/add-oaducdhcpreservation.md) `-Scope -IPAddress -ClientId -Lease [-Name] [-Description] [-Type]` | réserve une adresse pour un client, ou fait d'un bail une réservation |
+| [`Set-OADUCDhcpReservation`](commands/set-oaducdhcpreservation.md) `-Reservation [-IPAddress] [-ClientId] [-Name] [-Description] [-Type] [-PassThru]` | modifie une réservation |
+| [`Remove-OADUCDhcpReservation`](commands/remove-oaducdhcpreservation.md) `-Reservation` | supprime une réservation |
+| [`Get-OADUCDhcpLease`](commands/get-oaducdhcplease.md) `-Scope [-State]` | les baux d'une étendue : adresse, client, état, fin ; les réservations qu'aucun client ne tient |
+| [`Remove-OADUCDhcpLease`](commands/remove-oaducdhcplease.md) `-Lease` | supprime un bail : son adresse peut aller à un autre client |
+| [`Get-OADUCDhcpOption`](commands/get-oaducdhcpoption.md) `-DhcpServer -Scope -Reservation [-OptionId]` | les options du serveur, d'une étendue ou d'une réservation |
+| [`Set-OADUCDhcpOption`](commands/set-oaducdhcpoption.md) `-DhcpServer -Scope -Reservation -OptionId -Value [-PassThru]` | définit une option, ses valeurs vérifiées comme elle les veut |
+| [`Remove-OADUCDhcpOption`](commands/remove-oaducdhcpoption.md) `-Option` | supprime une option : les clients la reçoivent du niveau au-dessus |
+| [`Get-OADUCDhcpAuthorizedServer`](commands/get-oaducdhcpauthorizedserver.md) `[-DnsName]` `[-Directory] [-Server] [-Credential] [-UseSsl]` | les serveurs DHCP autorisés dans le domaine (`CN=NetServices` de la configuration de la forêt) |
+| [`Add-OADUCDhcpAuthorizedServer`](commands/add-oaducdhcpauthorizedserver.md) `-DnsName -IPAddress [-PassThru]` `[-Directory] [-Server] [-Credential] [-UseSsl]` | autorise un serveur DHCP, comme `Add-DhcpServerInDC` |
+| [`Remove-OADUCDhcpAuthorizedServer`](commands/remove-oaducdhcpauthorizedserver.md) `-AuthorizedServer [-DnsName] [-IPAddress]` `[-Directory] [-Server] [-Credential] [-UseSsl]` | retire l'autorisation d'un serveur DHCP |
+| [`Register-OADUCDhcpServer`](commands/register-oaducdhcpserver.md) `-Name -KeaUri [-UserName] -OmapiHost [-OmapiPort] [-KeyName] -ConfigurationPath [-LeasesPath]` `[-Directory] [-Server] [-Credential] [-UseSsl]` | ajoute un serveur Kea ou ISC dhcpd à la configuration du domaine, pour chaque console |
+| [`Unregister-OADUCDhcpServer`](commands/unregister-oaducdhcpserver.md) `-Name` `[-Directory] [-Server] [-Credential] [-UseSsl]` | l'en retire |
+
+```powershell
+$dhcp = Get-OADUCDhcpServer -ComputerName dhcp1.corp.contoso.com
+$scope = $dhcp | New-OADUCDhcpScope -ScopeId 10.0.4.0 -PrefixLength 24 -StartRange 10.0.4.50 -EndRange 10.0.4.250 -Name 'Lyon - Postes'
+$scope | Set-OADUCDhcpOption -OptionId 3 -Value 10.0.4.1
+$scope | Get-OADUCDhcpLease | Where-Object HostName -Like 'lyo-prn-*' | Add-OADUCDhcpReservation
+Get-OADUCDhcpServer -KeaUri http://kea01.corp.contoso.com:8000/ -KeaCredential (Get-Credential kea-api) | Get-OADUCDhcpScope
+```
+
 ## La configuration
 
 | Commande | Fait |

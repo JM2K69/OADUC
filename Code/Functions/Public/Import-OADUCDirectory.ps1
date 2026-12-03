@@ -197,6 +197,7 @@ function Import-OADUCDirectory {
         $directory.PasswordPolicyData = @{ Domain = $data.passwordPolicy; Policies = @($data.passwordPolicies) }
     }
     try { Import-OADUCMemoryDnsData -Directory $directory -Data $data.dns } catch { throw "'$Path': $($_.Exception.Message)" }
+    try { Import-OADUCMemoryDhcpData -Directory $directory -Data $data.dhcp } catch { throw "'$Path': $($_.Exception.Message)" }
     $directory.LapsSchema = [string[]]@($data.lapsSchema | Where-Object { $_ } | ForEach-Object { "$_" })
     foreach ($kind in $directory.LapsSchema) { if ($kind -notin 'Windows', 'Legacy') { throw "'$Path': the LAPS of the schema is of kind ${kind}: Windows or Legacy." } }
     $directory

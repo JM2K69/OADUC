@@ -344,6 +344,10 @@ class OADUCDirectory {
     hidden [hashtable]$DnsSecurityItems
     # What the schema says of the attributes edited (Get-OADUCAttributeSchema), read once, by name.
     hidden [hashtable]$AttributeSchema
+    # In memory: the DHCP servers of the JSON description (its dhcp), with their scopes.
+    hidden [OADUCDhcpServer[]]$DhcpServers
+    # In memory: the DHCP servers authorized in the domain (its dhcp: authorized).
+    hidden [System.Collections.Generic.List[OADUCDhcpAuthorizedServer]]$DhcpAuthorized
 
     # The DNS zones of the domain: forward and reverse, and those of the root hints and of the
     # trust anchors (their Kind).

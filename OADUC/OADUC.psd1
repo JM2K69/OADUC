@@ -69,7 +69,8 @@ PowerShellVersion = '7.4'
 # NestedModules = @()
 
 # Functions to export from this module, for best performance, do not use wildcards and do not delete the entry, use an empty array if there are no functions to export.
-FunctionsToExport = 'Add-OADUCDnsRecord', 'Add-OADUCFineGrainedPasswordPolicySubject', 
+FunctionsToExport = 'Add-OADUCDhcpAuthorizedServer', 'Add-OADUCDhcpReservation', 
+               'Add-OADUCDnsRecord', 'Add-OADUCFineGrainedPasswordPolicySubject', 
                'Add-OADUCGroupMember', 'Add-OADUCObjectPermission', 
                'Disable-OADUCAccount', 'Disable-OADUCObjectInheritance', 
                'Enable-OADUCAccount', 'Enable-OADUCObjectInheritance', 
@@ -77,7 +78,10 @@ FunctionsToExport = 'Add-OADUCDnsRecord', 'Add-OADUCFineGrainedPasswordPolicySub
                'Get-OADUCAuditLog', 'Get-OADUCConfiguration', 
                'Get-OADUCDefaultPasswordPolicy', 'Get-OADUCDelegation', 
                'Get-OADUCDelegationRole', 'Get-OADUCDelegationTask', 
-               'Get-OADUCDirectory', 'Get-OADUCDnsRecord', 'Get-OADUCDnsZone', 
+               'Get-OADUCDhcpAuthorizedServer', 'Get-OADUCDhcpLease', 
+               'Get-OADUCDhcpOption', 'Get-OADUCDhcpReservation', 
+               'Get-OADUCDhcpScope', 'Get-OADUCDhcpServer', 'Get-OADUCDirectory', 
+               'Get-OADUCDnsRecord', 'Get-OADUCDnsZone', 
                'Get-OADUCFineGrainedPasswordPolicy', 'Get-OADUCInterfaceLanguage', 
                'Get-OADUCLapsPassword', 'Get-OADUCObject', 
                'Get-OADUCObjectPermission', 'Get-OADUCObjectProperty', 
@@ -86,25 +90,29 @@ FunctionsToExport = 'Add-OADUCDnsRecord', 'Add-OADUCFineGrainedPasswordPolicySub
                'Import-OADUCAuditLog', 'Import-OADUCDirectory', 
                'Initialize-OADUCAuditShare', 'Invoke-OADUCAuditRetention', 
                'Move-OADUCObject', 'New-OADUCComputer', 'New-OADUCContact', 
-               'New-OADUCDelegationRole', 'New-OADUCDnsZone', 
+               'New-OADUCDelegationRole', 'New-OADUCDhcpScope', 'New-OADUCDnsZone', 
                'New-OADUCFineGrainedPasswordPolicy', 'New-OADUCGroup', 
                'New-OADUCOrganizationalUnit', 'New-OADUCPassword', 'New-OADUCUser', 
-               'Register-OADUCAddOn', 'Register-OADUCEventSource', 
-               'Remove-OADUCDelegationRole', 'Remove-OADUCDnsRecord', 
+               'Register-OADUCAddOn', 'Register-OADUCDhcpServer', 
+               'Register-OADUCEventSource', 'Remove-OADUCDelegationRole', 
+               'Remove-OADUCDhcpAuthorizedServer', 'Remove-OADUCDhcpLease', 
+               'Remove-OADUCDhcpOption', 'Remove-OADUCDhcpReservation', 
+               'Remove-OADUCDhcpScope', 'Remove-OADUCDnsRecord', 
                'Remove-OADUCDnsZone', 'Remove-OADUCFineGrainedPasswordPolicy', 
                'Remove-OADUCFineGrainedPasswordPolicySubject', 
                'Remove-OADUCGroupMember', 'Remove-OADUCObject', 
                'Remove-OADUCObjectPermission', 'Rename-OADUCObject', 
                'Revoke-OADUCDelegation', 'Save-OADUCAddOnConfiguration', 
                'Set-OADUCAccountPassword', 'Set-OADUCDelegationRole', 
-               'Set-OADUCDnsRecord', 'Set-OADUCDnsZone', 
+               'Set-OADUCDhcpOption', 'Set-OADUCDhcpReservation', 
+               'Set-OADUCDhcpScope', 'Set-OADUCDnsRecord', 'Set-OADUCDnsZone', 
                'Set-OADUCFineGrainedPasswordPolicy', 
                'Set-OADUCLapsPasswordExpiration', 'Set-OADUCObject', 
                'Set-OADUCObjectOwner', 'Show-OADUCAuditLog', 
                'Show-OADUCConfiguration', 'Show-OADUCDelegation', 
                'Show-OADUCDnsManager', 'Show-OADUCPasswordSettings', 
                'Show-OADUCUsersAndComputers', 'Start-OADUC', 'Test-OADUCUpdate', 
-               'Unlock-OADUCAccount'
+               'Unlock-OADUCAccount', 'Unregister-OADUCDhcpServer'
 
 # Cmdlets to export from this module, for best performance, do not use wildcards and do not delete the entry, use an empty array if there are no cmdlets to export.
 CmdletsToExport = @()
