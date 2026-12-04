@@ -33,6 +33,8 @@ public class OADUCNdrWriter {
         stream.Write(chars, 0, chars.Length);
     }
     public void Bytes(byte[] value) { U32((uint)value.Length); stream.Write(value, 0, value.Length); }
+    // Bytes whose count is written elsewhere (the tower of the endpoint mapper).
+    public void Raw(byte[] value) { stream.Write(value, 0, value.Length); }
     public byte[] ToArray() { return stream.ToArray(); }
 }
 
@@ -62,8 +64,10 @@ public class OADUCNdrReader {
         return end >= 0 ? s.Substring(0, end) : s;
     }
 
-    public byte[] Bytes() {
-        uint count = U32();
+    public byte[] Bytes() { return Raw(U32()); }
+
+    // Bytes whose count was read before.
+    public byte[] Raw(uint count) {
         Need(count);
         var bytes = new byte[count];
         Array.Copy(data, offset, bytes, 0, (int)count);
@@ -150,6 +154,83 @@ public class OADUCDhcpRpc {
     }
 
     static string Address(uint a) { return OADUCDhcpApi.Address(a); }
+
+    // The endpoint mapper of the server (interface 0, port 135): ept_map (opnum 3) gives the TCP port
+    // of dhcpsrv, which the DHCP server of Windows takes when it starts. The tower asked: dhcpsrv
+    // 1.0, NDR 2.0, connection-oriented RPC, TCP, IP (the port and the address big-endian, the
+    // rest little-endian); the port is the floor TCP of the first tower answered.
+    const int Mapper = 0;
+    const uint EPT_S_NOT_REGISTERED = 0x16C9A0D6;
+
+    static void Floor(System.IO.MemoryStream tower, byte[] lhs, byte[] rhs) {
+        tower.WriteByte((byte)lhs.Length); tower.WriteByte((byte)(lhs.Length >> 8)); tower.Write(lhs, 0, lhs.Length);
+        tower.WriteByte((byte)rhs.Length); tower.WriteByte((byte)(rhs.Length >> 8)); tower.Write(rhs, 0, rhs.Length);
+    }
+
+    static byte[] Syntax(string uuid, ushort major) {
+        var bytes = new byte[19];
+        bytes[0] = 0x0D;
+        Array.Copy(new Guid(uuid).ToByteArray(), 0, bytes, 1, 16);
+        bytes[17] = (byte)major; bytes[18] = (byte)(major >> 8);
+        return bytes;
+    }
+
+    // The TCP port of a tower; 0 when it has none.
+    static ushort TowerPort(byte[] tower) {
+        if (tower.Length < 2) return 0;
+        int floors = tower[0] | (tower[1] << 8), at = 2;
+        for (int i = 0; i < floors; i++) {
+            if (at + 2 > tower.Length) return 0;
+            int lhs = tower[at] | (tower[at + 1] << 8);
+            int protocol = lhs > 0 && at + 2 < tower.Length ? tower[at + 2] : -1;
+            at += 2 + lhs;
+            if (at + 2 > tower.Length) return 0;
+            int rhs = tower[at] | (tower[at + 1] << 8);
+            if (protocol == 0x07 && rhs == 2 && at + 4 <= tower.Length) return (ushort)((tower[at + 2] << 8) | tower[at + 3]);
+            at += 2 + rhs;
+        }
+        return 0;
+    }
+
+    public static ushort MapTcpPort(string server, Func<int, int, byte[], byte[]> transport) {
+        var tower = new System.IO.MemoryStream();
+        tower.WriteByte(5); tower.WriteByte(0);
+        Floor(tower, Syntax("6bffd098-a112-3610-9833-46c3f874532d", 1), new byte[] { 0, 0 });
+        Floor(tower, Syntax("8a885d04-1ceb-11c9-9fe8-08002b104860", 2), new byte[] { 0, 0 });
+        Floor(tower, new byte[] { 0x0B }, new byte[] { 0, 0 });
+        Floor(tower, new byte[] { 0x07 }, new byte[] { 0, 0 });
+        Floor(tower, new byte[] { 0x09 }, new byte[] { 0, 0, 0, 0 });
+        byte[] octets = tower.ToArray();
+
+        var w = new OADUCNdrWriter();
+        w.Pointer(false);
+        w.Pointer(true);
+        w.U32((uint)octets.Length); w.U32((uint)octets.Length); w.Raw(octets);
+        for (int i = 0; i < 5; i++) w.U32(0);
+        w.U32(4);
+
+        var r = new OADUCNdrReader(transport(Mapper, 3, w.ToArray()));
+        for (int i = 0; i < 5; i++) r.U32();
+        r.U32();
+        r.U32(); r.U32();
+        uint count = r.U32();
+        if (count > 4) throw new FormatException("The answer of the endpoint mapper of " + server + " is not as OADUC reads it: " + count + " towers for 4 asked.");
+        var present = new bool[count];
+        for (int i = 0; i < count; i++) present[i] = r.Pointer();
+        ushort port = 0;
+        for (int i = 0; i < count; i++) {
+            if (!present[i]) continue;
+            r.U32();
+            byte[] answered = r.Raw(r.U32());
+            if (port == 0) port = TowerPort(answered);
+        }
+        uint status = Status(r);
+        if (status == EPT_S_NOT_REGISTERED || (status == 0 && port == 0)) throw new OADUCDhcpApiException(EPT_S_NOT_REGISTERED, "The DHCP server of " + server + " is not registered with its endpoint mapper: is its service (DHCPServer) started?");
+        if (status != 0) throw new OADUCDhcpApiException(status, "The endpoint mapper of " + server + ": error 0x" + status.ToString("X8"));
+        return port;
+    }
+
+    public static ushort MapTcpPort(string server, OADUCDhcpRpcHelper helper) { return MapTcpPort(server, helper.Request); }
 
     public string GetVersion() {
         var r = Call(Srv, 28, Request());
@@ -627,7 +708,12 @@ public class OADUCDhcpRpcHelper : IDisposable {
 '@
 
 # The RPC client of Samba (python3, run with -I): binding first argument; Kerberos only, with the
-# ticket of the user (KRB5CCNAME). A connection by interface, made at its first request.
+# ticket of the user (KRB5CCNAME). A connection by interface, made at its first request: the
+# endpoint mapper (0) anonymous; dhcpsrv (1) and dhcpsrv2 (2) contexts of one connection to the
+# management interface of the server, which authenticates them. Samba binds a raw connection
+# (ClientConnection) with its own credentials only without authentication, and crashes when a
+# context of another connection is given the parameters and credentials again (4.22): neither is
+# done here.
 $script:OADUCDhcpRpcHelperScript = @'
 import base64
 import sys
@@ -646,22 +732,33 @@ def message(error):
 
 try:
     from samba import credentials, param
-    from samba.dcerpc import base
+    from samba.dcerpc import base, mgmt
     lp = param.LoadParm()
     lp.load_default()
     creds = credentials.Credentials()
     creds.guess(lp)
     creds.set_kerberos_state(credentials.MUST_USE_KERBEROS)
+    anonymous = credentials.Credentials()
+    anonymous.guess(lp)
+    anonymous.set_anonymous()
     failed = None
 except Exception as error:
     failed = "The RPC client of Samba (python3-samba) is not there: " + message(error)
 
 binding = sys.argv[1]
 syntaxes = {
+    "0": ("e1af8308-5d1f-11c9-91a4-08002b14a0fa", 3),
     "1": ("6bffd098-a112-3610-9833-46c3f874532d", 1),
     "2": ("5b821720-f63b-11d0-aad2-00c04fc324db", 1),
 }
 connections = {}
+
+def connect(iface):
+    if iface == "0":
+        return base.ClientConnection(binding, syntaxes[iface], lp, anonymous)
+    if "basis" not in connections:
+        connections["basis"] = mgmt.mgmt(binding, lp, creds)
+    return base.ClientConnection(binding, syntaxes[iface], basis_connection=connections["basis"])
 
 while True:
     line = sys.stdin.readline()
@@ -676,26 +773,64 @@ while True:
         data = base64.b64decode(parts[2]) if len(parts) > 2 else b""
         connection = connections.get(iface)
         if connection is None:
-            connection = base.ClientConnection(binding, syntaxes[iface], lp, creds)
+            connection = connect(iface)
             connections[iface] = connection
         answer("OK " + base64.b64encode(connection.request(opnum, data)).decode("ascii"))
     except Exception as error:
-        connections.pop(parts[0] if parts else None, None)
+        connections.clear()
         answer("ERR " + message(error))
 '@
 
 # The RPC clients of Samba of this process, by binding: started once, kept.
 $script:OADUCDhcpRpcHelpers = @{}
 
-# The binding of the DHCP server of Windows for the RPC client of Samba: TCP (its port by the
-# endpoint mapper), sealed; its RpcBinding instead when it has one.
+# The TCP ports of the DHCP servers of Windows, by name, as their endpoint mappers gave them: asked
+# again once a call cannot reach the server (started again, it may have another).
+$script:OADUCDhcpRpcPorts = @{}
+
+# The RPC client of Samba of a binding: the one kept, or a new one.
+function Get-OADUCDhcpRpcHelper {
+    [CmdletBinding()]
+    [OutputType([OADUCDhcpRpcHelper])]
+    param([Parameter(Mandatory)] [string]$Binding)
+
+    $helper = $script:OADUCDhcpRpcHelpers[$Binding]
+    if ($helper -and $helper.HasExited) {
+        $helper.Dispose()
+        $helper = $null
+    }
+    if (-not $helper) {
+        $python = Get-Command -Name python3 -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+        if (-not $python) { throw 'The DHCP server of Windows is read from Linux by the RPC client of Samba: install python3 and python3-samba.' }
+        $helper = [OADUCDhcpRpcHelper]::new($python.Source, $script:OADUCDhcpRpcHelperScript, $Binding)
+        $script:OADUCDhcpRpcHelpers[$Binding] = $helper
+    }
+    $helper
+}
+
+# The binding of the DHCP server of Windows for the RPC client of Samba: TCP, the port its endpoint
+# mapper gives (port 135, asked once), sealed; its RpcBinding instead when it has one.
 function Get-OADUCDhcpRpcBinding {
     [CmdletBinding()]
     [OutputType([string])]
     param([Parameter(Mandatory)] [OADUCWindowsDhcpServer]$DhcpServer)
 
     if ($DhcpServer.RpcBinding) { return $DhcpServer.RpcBinding }
-    "ncacn_ip_tcp:$($DhcpServer.Name)[seal]"
+    $port = $script:OADUCDhcpRpcPorts[$DhcpServer.Name]
+    if (-not $port) {
+        $mapper = "ncacn_ip_tcp:$($DhcpServer.Name)[135]"
+        try {
+            $port = [OADUCDhcpRpc]::MapTcpPort($DhcpServer.Name, (Get-OADUCDhcpRpcHelper -Binding $mapper))
+        } finally {
+            # Asked once: its client of Samba is not kept.
+            if ($script:OADUCDhcpRpcHelpers.ContainsKey($mapper)) {
+                $script:OADUCDhcpRpcHelpers[$mapper].Dispose()
+                $script:OADUCDhcpRpcHelpers.Remove($mapper)
+            }
+        }
+        $script:OADUCDhcpRpcPorts[$DhcpServer.Name] = $port
+    }
+    "ncacn_ip_tcp:$($DhcpServer.Name)[$port,seal]"
 }
 
 # A call to the DHCP server of Windows from Linux, as Invoke-OADUCDhcpApi makes it with dhcpsapi.dll.
@@ -708,22 +843,14 @@ function Invoke-OADUCDhcpRpc {
     )
 
     Initialize-OADUCDhcpApi
-    $binding = Get-OADUCDhcpRpcBinding -DhcpServer $DhcpServer
-    $helper = $script:OADUCDhcpRpcHelpers[$binding]
-    if ($helper -and $helper.HasExited) {
-        $helper.Dispose()
-        $helper = $null
-    }
-    if (-not $helper) {
-        $python = Get-Command -Name python3 -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-        if (-not $python) { throw 'The DHCP server of Windows is read from Linux by the RPC client of Samba: install python3 and python3-samba.' }
-        $helper = [OADUCDhcpRpcHelper]::new($python.Source, $script:OADUCDhcpRpcHelperScript, $binding)
-        $script:OADUCDhcpRpcHelpers[$binding] = $helper
-    }
-    $client = [OADUCDhcpRpc]::new($DhcpServer.Name, $helper)
-    try { $client.$Operation.Invoke([object[]]$ArgumentList) }
-    catch {
+    try {
+        $binding = Get-OADUCDhcpRpcBinding -DhcpServer $DhcpServer
+        $client = [OADUCDhcpRpc]::new($DhcpServer.Name, (Get-OADUCDhcpRpcHelper -Binding $binding))
+        $client.$Operation.Invoke([object[]]$ArgumentList)
+    } catch {
         $base = $_.Exception.GetBaseException()
+        # The server not reached (no answer of DHCP): its port is asked again at the next call.
+        if ($base -isnot [OADUCDhcpApiException] -or $base.Code -eq 0) { $script:OADUCDhcpRpcPorts.Remove($DhcpServer.Name) }
         throw $base.Message
     }
 }

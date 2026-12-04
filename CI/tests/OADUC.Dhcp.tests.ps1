@@ -30,7 +30,10 @@ InModuleScope -ModuleName OADUC {
     $WindowsDhcp = $env:OADUC_TEST_DHCP_WINDOWS
     $IscHost = $env:OADUC_TEST_ISC_HOST
     $LdapServer = $env:OADUC_TEST_LDAP_SERVER
-    $Python3 = -not $IsWindows -and $null -ne (Get-Command -Name python3 -CommandType Application -ErrorAction SilentlyContinue)
+    # The RPC client of Samba: python3 and its bindings of Samba (python3-samba).
+    $SambaPython = -not $IsWindows -and $null -ne (Get-Command -Name python3 -CommandType Application -ErrorAction SilentlyContinue) -and $(
+        $null = & python3 -c 'import samba.dcerpc.base' 2>&1
+        $LASTEXITCODE -eq 0)
 
     BeforeAll {
         $SamplePath = Join-Path $PSScriptRoot '..' '..' 'OADUC' 'Samples' 'Directory.sample.json'
@@ -1100,20 +1103,56 @@ public class OADUCTestOmapiServer : IDisposable {
             { $rpc.EnumSubnets() } | Should -Throw '*ends at 4 bytes*'
         }
 
-        It 'Names the binding of the RPC client of Samba: the server, sealed, or the one given' {
+        It 'Names the binding of the RPC client of Samba: the port of the server, sealed, or the one given' {
             $server = [OADUCWindowsDhcpServer]::new('dhcp1.contoso.com')
-            Get-OADUCDhcpRpcBinding -DhcpServer $server | Should -Be 'ncacn_ip_tcp:dhcp1.contoso.com[seal]'
+            $script:OADUCDhcpRpcPorts['dhcp1.contoso.com'] = 49836
+            try { Get-OADUCDhcpRpcBinding -DhcpServer $server | Should -Be 'ncacn_ip_tcp:dhcp1.contoso.com[49836,seal]' }
+            finally { $script:OADUCDhcpRpcPorts.Remove('dhcp1.contoso.com') }
             $server.RpcBinding = 'ncacn_ip_tcp:127.0.0.1[13500,seal,target_hostname=dhcp1.contoso.com]'
             Get-OADUCDhcpRpcBinding -DhcpServer $server | Should -Be $server.RpcBinding
         }
 
-        It 'Sends the requests to the RPC client of Samba, which gives back what it could not do' -Skip:(-not $Python3) {
+        It 'Asks the endpoint mapper the TCP port of dhcpsrv, and says when the server is not registered' {
+            # The tower of dhcpsrv 1.0 over NDR 2.0, connection-oriented RPC, TCP, IP.
+            $tower = '05-00-13-00-0D-98-D0-FF-6B-12-A1-10-36-98-33-46-C3-F8-74-53-2D-01-00-02-00-00-00-13-00-0D-04-5D-88-8A-EB-1C-C9-11-9F-E8-08-00-2B-10-48-60-02-00-02-00-00-00-01-00-0B-02-00-00-00-01-00-07-02-00-00-00-01-00-09-04-00-00-00-00-00'
+            $towerBytes = { param([string]$Hex) , [byte[]]@($Hex -split '-' | ForEach-Object { [Convert]::ToByte($_, 16) }) }
+            $holder = @{ Answer = $null; Requests = [System.Collections.Generic.List[string]]::new() }
+            $transport = [Func[int, int, byte[], byte[]]]{
+                param($Interface, $Opnum, $Stub)
+                $holder.Requests.Add("$Interface/$Opnum $([System.BitConverter]::ToString($Stub))")
+                , [byte[]]$holder.Answer.ToArray()
+            }.GetNewClosure()
+
+            # The answer: no handle, one tower, its port 49836 (C2-AC) on 172.19.0.1.
+            $w = [OADUCNdrWriter]::new()
+            foreach ($i in 1..5) { $w.U32(0) }
+            $w.U32(1); $w.U32(4); $w.U32(0); $w.U32(1); $w.Pointer($true)
+            $answered = & $towerBytes ($tower -replace '07-02-00-00-00-01-00-09-04-00-00-00-00-00$', '07-02-00-C2-AC-01-00-09-04-00-AC-13-00-01')
+            $w.U32($answered.Length); $w.U32($answered.Length); $w.Raw($answered); $w.U32(0)
+            $holder.Answer = $w
+            [OADUCDhcpRpc]::MapTcpPort('dhcp1', $transport) | Should -Be 49836
+            $holder.Requests | Should -Be @("0/3 00-00-00-00-04-00-02-00-4B-00-00-00-4B-00-00-00-$tower-00-$((@('00') * 20) -join '-')-04-00-00-00")
+
+            # Not registered: no tower, EPT_S_NOT_REGISTERED.
+            $w = [OADUCNdrWriter]::new()
+            foreach ($i in 1..5) { $w.U32(0) }
+            $w.U32(0); $w.U32(4); $w.U32(0); $w.U32(0); $w.U32([uint32]0x16C9A0D6)
+            $holder.Answer = $w
+            { [OADUCDhcpRpc]::MapTcpPort('dhcp1', $transport) } | Should -Throw '*dhcp1 is not registered with its endpoint mapper*'
+        }
+
+        It 'Sends the requests to the RPC client of Samba, which gives back what it could not do' -Skip:(-not $SambaPython) {
             $server = [OADUCWindowsDhcpServer]::new('dhcp1.contoso.com')
             $server.RpcBinding = 'ncacn_ip_tcp:127.0.0.1[1,seal]'
             { Invoke-OADUCDhcpRpc -DhcpServer $server -Operation GetVersion } | Should -Throw '*ncacn_ip_tcp:127.0.0.1`[1,seal`]*'
             # The same client of Samba, kept: it answers the next request too.
             $script:OADUCDhcpRpcHelpers['ncacn_ip_tcp:127.0.0.1[1,seal]'].HasExited | Should -BeFalse
             { Invoke-OADUCDhcpRpc -DhcpServer $server -Operation EnumSubnets } | Should -Throw '*ncacn_ip_tcp:127.0.0.1`[1,seal`]*'
+            # The port given by the endpoint mapper is forgotten once the server is not reached.
+            $local = [OADUCWindowsDhcpServer]::new('127.0.0.1')
+            $script:OADUCDhcpRpcPorts['127.0.0.1'] = 1
+            { Invoke-OADUCDhcpRpc -DhcpServer $local -Operation GetVersion } | Should -Throw '*ncacn_ip_tcp:127.0.0.1`[1,seal`]*'
+            $script:OADUCDhcpRpcPorts.ContainsKey('127.0.0.1') | Should -BeFalse
         }
     }
 
