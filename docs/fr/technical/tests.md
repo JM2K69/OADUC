@@ -96,6 +96,23 @@ export XAUTHORITY=$(ls /run/user/$(id -u)/.mutter-Xwaylandauth.* | head -1)
 pwsh -File CI/Invoke-Tests.ps1
 ```
 
+### Face à des serveurs DHCP
+
+Les tests des serveurs DHCP d'un labo (`OADUC.Dhcp.tests.ps1`) tournent quand leurs variables les
+nomment. Ils travaillent dans l'étendue `192.168.250.0/24` (nommée *OADUC Tests*, sa réservation
+`192.168.250.110`, un bail, l'option 3) ou, pour ISC dhcpd, dans sa première étendue, et remettent
+ce qu'ils changent ; les secrets sont lus dans des fichiers, jamais dans une variable :
+
+| Serveur | Variables |
+|---|---|
+| Kea | `OADUC_TEST_KEA_URI` (son API REST), `OADUC_TEST_KEA_USER` (`kea-api` par défaut), `OADUC_TEST_KEA_PASSWORD_FILE` |
+| Windows Server | `OADUC_TEST_DHCP_WINDOWS` (son nom DNS) ; sous Linux un ticket Kerberos, et `OADUC_TEST_DHCP_RPC_BINDING` quand le serveur est joint par un tunnel (`ncacn_ip_tcp:127.0.0.1[13500,seal,target_hostname=adds.powershell.labo]`) |
+| ISC dhcpd | `OADUC_TEST_ISC_HOST` (OMAPI), `OADUC_TEST_ISC_KEY_FILE` (le secret de `omapi_key`), `OADUC_TEST_ISC_CONFIGURATION` et `OADUC_TEST_ISC_LEASES` (ses fichiers) |
+
+L'autorisation d'un serveur DHCP est vérifiée dans le domaine de `OADUC_TEST_LDAP_SERVER` : une
+entrée `oaduc-test-dhcp.<domaine>` ajoutée à `CN=NetServices` de la configuration de la forêt, puis
+retirée.
+
 ### Les labos
 
 Les lots sont vérifiés sur deux labos, un domaine Samba AD et un domaine Windows Server, avec un
@@ -122,7 +139,7 @@ fichiers (réussis, échoués, sautés, non lancés) dans le résumé de son job
 
 ## CI
 
-`.github/workflows/ci.yml` lance quatre jobs à chaque push sur `main` et à chaque pull request, et
+`.github/workflows/ci.yml` lance cinq jobs à chaque push sur `main` et à chaque pull request, et
 pour le workflow de release (avec le seul droit de lire le dépôt ; les actions épinglées à un
 commit, Pester et PSScriptAnalyzer à une version). Un nouveau push d'une pull request arrête le
 lancement du précédent.
@@ -133,6 +150,7 @@ lancement du précédent.
 | `test` | reconstruit le module sous Windows et vérifie qu'il a les mêmes octets (la construction est reproductible), PSScriptAnalyzer sur `Code/` (aucune erreur, aucun avertissement), prépare le runtime Avalonia (`Get-AvaloniaBinaries.ps1 -Rid win-x64`, en cache), puis tous les tests sur `windows-latest` ; les fenêtres doivent tourner (`-RequireRun '* window', 'Errors of the windows', 'Operations in the background'`) |
 | `test-linux` | tous les tests sur `ubuntu-latest`, ceux de l'interface compris, sur un serveur X virtuel (Xvfb, 1920 x 1080), le runtime `linux-x64` préparé ; les fenêtres doivent tourner |
 | `test-samba` | un contrôleur Samba AD provisionné sur la machine de la CI (`CI.TEST`, `dc.ci.test`) avec son serveur DNS (sur l'adresse de la machine, pour les tests du DNS), un ticket Kerberos de son administrateur, l'OU de test `OU=OADUC Tests` créée par LDAP (les tests qui écrivent créent leurs objets en dessous), le domaine lu une fois (une erreur claire d'abord), puis `OADUC.Ldap.tests.ps1` et `OADUC.Audit.tests.ps1` avec `OADUC_TEST_LDAP_SERVER=dc.ci.test` ; *Get-OADUCDirectory against a domain controller* doit tourner. Sur `ubuntu-24.04` et `ubuntu-26.04`, chacune avec son Samba |
+| `test-dhcp` | Kea (son agent de contrôle, le hook `lease_cmds`, un bail ajouté par son API) et ISC dhcpd (OMAPI avec une clé à lui) sur deux interfaces factices de `ubuntu-24.04`, puis `OADUC.Dhcp.tests.ps1` avec leurs variables ; *Kea of the lab* et *ISC dhcpd of the lab* doivent tourner |
 
 La page de chaque commande publique (`docs/<langue>/reference/commands/`, et son entrée dans le
 menu) est écrite à partir de son aide par `CI/Update-CommandReference.ps1`, après

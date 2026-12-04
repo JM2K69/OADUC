@@ -276,3 +276,145 @@ jobs:
         with:
           name: test-results-samba-${{ matrix.image }}
           path: TestResults-samba.xml
+
+  test-dhcp:
+    # The tests against DHCP servers: Kea over the REST API of its control agent, ISC dhcpd over
+    # OMAPI and its files, on dummy interfaces of the runner (no client of a network asks them).
+    # The DHCP server of Windows is checked on the labs only.
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      OADUC_TEST_KEA_URI: http://127.0.0.1:8000/
+      OADUC_TEST_KEA_PASSWORD_FILE: /tmp/oaduc-ci/kea-api-password
+      OADUC_TEST_ISC_HOST: 127.0.0.1
+      OADUC_TEST_ISC_KEY_FILE: /tmp/oaduc-ci/omapi-secret
+      OADUC_TEST_ISC_CONFIGURATION: /etc/dhcp/dhcpd.conf
+      OADUC_TEST_ISC_LEASES: /var/lib/dhcp/dhcpd.leases
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Download the module
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: module
+          path: OADUC
+
+      - name: Install Pester
+        shell: pwsh
+        run: ./CI/Install-CIModule.ps1 -Name Pester -RequiredVersion 6.2.0
+
+      - name: Install Kea, ISC dhcpd and the RPC client of Samba
+        run: |
+          sudo DEBIAN_FRONTEND=noninteractive apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y kea-dhcp4-server kea-ctrl-agent isc-dhcp-server python3-samba
+          sudo systemctl stop kea-ctrl-agent kea-dhcp4-server isc-dhcp-server 2>/dev/null || true
+          kea-dhcp4 -V | head -n 1
+          mkdir -p /tmp/oaduc-ci
+
+      - name: Two dummy interfaces
+        run: |
+          sudo ip link add oaduc-kea0 type dummy
+          sudo ip addr add 192.168.250.1/24 dev oaduc-kea0
+          sudo ip link set oaduc-kea0 up
+          sudo ip link add oaduc-isc0 type dummy
+          sudo ip addr add 192.168.252.1/24 dev oaduc-isc0
+          sudo ip link set oaduc-isc0 up
+
+      - name: Configure and start Kea
+        # The scope of the tests of the labs: 192.168.250.0/24 named OADUC Tests, its router, the
+        # reservation 192.168.250.110, a lease added over the API (no client here). The password of
+        # the API in a file of its own; Kea writes its configuration back (config-write).
+        run: |
+          hook=$(find /usr/lib -name libdhcp_lease_cmds.so | head -n 1)
+          test -n "$hook" || { echo "The hook lease_cmds of Kea is not installed."; exit 1; }
+          owner=$(stat -c %U /var/lib/kea)
+          head -c 18 /dev/urandom | base64 | tr -d '\n' > /tmp/oaduc-ci/kea-api-password
+          sudo install -m 0640 -o root -g "$owner" /tmp/oaduc-ci/kea-api-password /etc/kea/kea-api-password
+          sudo tee /etc/kea/kea-dhcp4.conf >/dev/null <<EOF
+          {
+            "Dhcp4": {
+              "interfaces-config": { "interfaces": [ "oaduc-kea0" ] },
+              "control-socket": { "socket-type": "unix", "socket-name": "/run/kea/kea4-ctrl-socket" },
+              "lease-database": { "type": "memfile", "persist": true, "name": "/var/lib/kea/kea-leases4.csv" },
+              "hooks-libraries": [ { "library": "$hook" } ],
+              "valid-lifetime": 3600,
+              "subnet4": [ {
+                "id": 1,
+                "subnet": "192.168.250.0/24",
+                "pools": [ { "pool": "192.168.250.100 - 192.168.250.149" }, { "pool": "192.168.250.160 - 192.168.250.200" } ],
+                "user-context": { "name": "OADUC Tests" },
+                "option-data": [ { "name": "routers", "data": "192.168.250.1" } ],
+                "reservations": [ { "hw-address": "00:15:5d:00:fa:10", "ip-address": "192.168.250.110", "hostname": "oaduc-test-110" } ]
+              } ]
+            }
+          }
+          EOF
+          sudo tee /etc/kea/kea-ctrl-agent.conf >/dev/null <<'EOF'
+          {
+            "Control-agent": {
+              "http-host": "127.0.0.1",
+              "http-port": 8000,
+              "authentication": {
+                "type": "basic",
+                "realm": "kea-control-agent",
+                "clients": [ { "user": "kea-api", "password-file": "/etc/kea/kea-api-password" } ]
+              },
+              "control-sockets": { "dhcp4": { "socket-type": "unix", "socket-name": "/run/kea/kea4-ctrl-socket" } }
+            }
+          }
+          EOF
+          # config-write: Kea writes its configuration file as its own user.
+          sudo chown "$owner" /etc/kea/kea-dhcp4.conf
+          sudo chmod g+w,o+rx /etc/kea
+          sudo chgrp "$owner" /etc/kea
+          sudo systemctl start kea-dhcp4-server kea-ctrl-agent
+          for i in $(seq 1 30); do
+            if curl -sf -u "kea-api:$(cat /tmp/oaduc-ci/kea-api-password)" -H 'Content-Type: application/json' -d '{ "command": "version-get", "service": [ "dhcp4" ] }' http://127.0.0.1:8000/ >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -s -u "kea-api:$(cat /tmp/oaduc-ci/kea-api-password)" -H 'Content-Type: application/json' \
+            -d '{ "command": "lease4-add", "service": [ "dhcp4" ], "arguments": { "ip-address": "192.168.250.120", "hw-address": "00:15:5d:00:fa:20", "hostname": "oaduc-test-lease" } }' \
+            http://127.0.0.1:8000/
+          echo
+          sudo systemctl --no-pager status kea-dhcp4-server kea-ctrl-agent | head -n 20
+
+      - name: Configure and start ISC dhcpd
+        # Its scope on the second dummy interface, OMAPI on 7911 with a key of its own (HMAC-MD5).
+        run: |
+          head -c 16 /dev/urandom | base64 | tr -d '\n' > /tmp/oaduc-ci/omapi-secret
+          sudo tee /etc/dhcp/dhcpd.conf >/dev/null <<EOF
+          # OADUC tests
+          authoritative;
+          default-lease-time 3600;
+          max-lease-time 86400;
+          omapi-port 7911;
+          key omapi_key { algorithm hmac-md5; secret "$(cat /tmp/oaduc-ci/omapi-secret)"; }
+          omapi-key omapi_key;
+
+          # OADUC Tests
+          subnet 192.168.252.0 netmask 255.255.255.0 {
+              range 192.168.252.100 192.168.252.149;
+              option routers 192.168.252.1;
+          }
+          EOF
+          echo 'INTERFACESv4="oaduc-isc0"' | sudo tee /etc/default/isc-dhcp-server
+          sudo systemctl start isc-dhcp-server
+          for i in $(seq 1 30); do
+            if sudo ss -ltn | grep -q ':7911 '; then break; fi
+            sleep 1
+          done
+          sudo chmod a+r /etc/dhcp/dhcpd.conf /var/lib/dhcp/dhcpd.leases
+          sudo systemctl --no-pager status isc-dhcp-server | head -n 20
+
+      - name: Test against the DHCP servers
+        # -Command, not -File: -File passes the list of test files as separate arguments.
+        # What this job is for must run: a variable misnamed would skip it, green.
+        run: pwsh -NoProfile -Command "./CI/Invoke-Tests.ps1 -NoBuild -Path ./CI/tests/OADUC.Dhcp.tests.ps1 -OutputPath TestResults-dhcp.xml -RequireRun 'Kea of the lab,ISC dhcpd of the lab'"
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-results-dhcp
+          path: TestResults-dhcp.xml
