@@ -5,8 +5,10 @@ function Start-OADUC {
     .DESCRIPTION
         A window with a tile for each console of OADUC: the users and computers
         (Show-OADUCUsersAndComputers), the fine-grained password policies
-        (Show-OADUCPasswordSettings) and the audit log (Show-OADUCAuditLog); LAPS, the delegation by
-        roles, DNS and DHCP come with the next versions.
+        (Show-OADUCPasswordSettings), the delegation and its roles (Show-OADUCDelegation), the DNS
+        (Show-OADUCDnsManager), the DHCP (Show-OADUCDhcpManager), the audit log (Show-OADUCAuditLog)
+        and the configuration of the domain (Show-OADUCConfiguration); LAPS is in the properties of
+        a computer.
         A click on a tile opens the console with its default parameters, in the language of the
         launcher, chosen in its list of languages and kept for the next time. Each console runs in
         a PowerShell process of its own (the same pwsh and OADUC, without the profile): several

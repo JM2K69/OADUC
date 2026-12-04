@@ -11,7 +11,7 @@ d'**Active Directory**.
     journaux, le journal d'audit, les add-ons, les mises à jour et le lanceur ; les consoles des
     utilisateurs et des ordinateurs et des paramètres de mot de passe (lot 1) ; LAPS (lot 2) ; les
     autorisations, la délégation de contrôle et ses rôles (lot 3) ; le DNS du domaine, en LDAP
-    (lot 4). Le DHCP arrive avec le lot suivant : voir [la feuille de route](#feuille-de-route).
+    (lot 4) ; les serveurs DHCP de Windows, Kea et ISC dhcpd (lot 5) : voir [la feuille de route](#feuille-de-route).
 
 ![Le lanceur](assets/screenshots/01-launcher.fr.png)
 
@@ -105,7 +105,7 @@ d'audit sur le même partage ([à côté de HGPM](features/audit-log.md#a-cote-d
 | 2 | LAPS : les mots de passe de Windows LAPS (chiffrés aussi) et de l'ancien LAPS, dans les propriétés d'un ordinateur | cette version |
 | 3 | La délégation par rôles (RBAC) : la page Sécurité et son éditeur, la délégation de contrôle, ce qu'un compte gère, les rôles du domaine et la console Délégation et rôles | cette version |
 | 4 | Le DNS, en LDAP : le Gestionnaire DNS, ses zones et enregistrements lus et écrits, leurs autorisations, la délégation du DNS | cette version |
-| 5 | Le DHCP : Windows Server, Kea (REST), ISC dhcpd | la suivante |
+| 5 | Le DHCP : la console DHCP, les étendues, baux, réservations et options de Windows Server (MS-DHCPM), Kea (REST) et ISC dhcpd (OMAPI), l'autorisation des serveurs | cette version |
 
 Chaque console arrive comme une tuile du lanceur, et comme une commande.
 

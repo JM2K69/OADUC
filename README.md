@@ -13,7 +13,7 @@ domain, in the spirit of Active Directory Users and Computers, written in PowerS
 **Documentation: <https://jm2k69.github.io/OADUC/en/>** ([français](https://jm2k69.github.io/OADUC/fr/))
 
 OADUC is in alpha (0.1.0): its foundation, the consoles of the users and computers, of the password
-settings, of the delegation and of the DNS, and LAPS are done; DHCP comes with the next version. It is not on the PowerShell Gallery
+settings, of the delegation, of the DNS and of the DHCP, and LAPS are done. It is not on the PowerShell Gallery
 yet.
 
 ![The launcher of OADUC](docs/assets/screenshots/01-launcher.png)
@@ -29,7 +29,7 @@ OADUC is built in lots:
 | 2 | LAPS: the passwords of Windows LAPS (encrypted ones too) and of legacy LAPS | 0.1.0-alpha |
 | 3 | The delegation by roles (RBAC): the editor of the permissions of an object, the delegation of control, its roles and the console Delegation and Roles | 0.1.0-alpha |
 | 4 | DNS, over LDAP: the DNS Manager, its zones and records read and written, their permissions, the delegation of the DNS | 0.1.0-alpha |
-| 5 | DHCP: Windows Server, Kea (REST), ISC dhcpd | to come |
+| 5 | DHCP: the DHCP console, the scopes, leases, reservations and options of Windows Server (MS-DHCPM), Kea (REST) and ISC dhcpd (OMAPI), the authorization of the servers | 0.1.0-alpha |
 
 What version 0.1.0 has:
 
@@ -49,6 +49,10 @@ What version 0.1.0 has:
 - **DNS Manager**: `Show-OADUCDnsManager`, the DNS of the domain as the DNS Manager over LDAP, for
   Windows and Samba AD alike: its forward and reverse zones and their records, made, changed and
   deleted, their properties (SOA, dynamic updates, aging), their permissions and their delegation.
+- **DHCP**: `Show-OADUCDhcpManager`, the DHCP servers as the DHCP console of Windows: those of
+  Windows Server (over their RPC, from Windows and Linux), Kea and ISC dhcpd; their scopes, address
+  pools, leases, reservations and options, made, changed and deleted; the authorization of the
+  servers in the domain.
 - **The directory of a domain**: `Get-OADUCDirectory` reads the domain, its organizational units,
   its containers and its builtin domain as Active Directory Users and Computers shows them, with
   the rights of the account (the classes of objects it may create in each container).
@@ -64,7 +68,7 @@ What version 0.1.0 has:
 - **Add-ons**: modules `OADUC.<name>` that give the logo of the windows, refuse a change (a ticket
   first) or complete the lines of the audit log.
 - **Launcher**: `Start-OADUC`, a tile for each console: the users and computers, the password settings,
-  the delegation, the DNS, the audit log, the configuration.
+  the delegation, the DNS, the DHCP, the audit log, the configuration.
 
 Everything is also a PowerShell command (`Get-OADUCDirectory`, `Get-OADUCConfiguration`,
 `Get-OADUCAuditLog`...): see the

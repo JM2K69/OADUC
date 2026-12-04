@@ -22,11 +22,11 @@ Start-OADUC -Language fr-FR      # the launcher and the consoles in French
 | [Password Settings](password-settings.md) | `Show-OADUCPasswordSettings` | The fine-grained password policies (PSO) of the domain and the ones a user or a group gets, as the Active Directory Administrative Center |
 | [Delegation and Roles](delegation.md) | `Show-OADUCDelegation` | The roles of the domain, who holds them and where, the tasks delegated and their drift |
 | [DNS Manager](dns.md) | `Show-OADUCDnsManager` | The DNS zones of the domain integrated in Active Directory and their records, as the DNS Manager |
+| [DHCP](dhcp.md) | `Show-OADUCDhcpManager` | The DHCP servers of Windows, Kea and ISC dhcpd: their scopes, leases, reservations and options, as the DHCP console |
 | [Audit Log](audit-log.md) | `Show-OADUCAuditLog` | What the consoles and the commands changed in the domain: who, when, from where, on which object |
 | [Configuration](../reference/configuration.md#configuration-window) | `Show-OADUCConfiguration` | The settings of OADUC for the domain: the audit log, the passwords, what the accounts that manage a part of it see |
 
-LAPS is in the console of the users and computers (the LAPS page of a computer). DHCP comes with the
-next versions, as a tile ([the roadmap](../index.md#roadmap)).
+LAPS is in the console of the users and computers (the LAPS page of a computer).
 
 A tile opens its console with its default parameters: the domain of the computer. Its tooltip
 gives its command. To give a console parameters (`-Server`, `-Credential`, `-Path`...), run its

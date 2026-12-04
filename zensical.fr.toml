@@ -28,6 +28,7 @@ nav = [
     "features/password-settings.md",
     "features/delegation.md",
     "features/dns.md",
+    "features/dhcp.md",
     { "Outils" = [
       "features/audit-log.md",
     ] },

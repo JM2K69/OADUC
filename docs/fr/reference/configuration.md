@@ -139,6 +139,29 @@ Delegation = @{
 }
 ```
 
+## Dhcp
+
+| Paramètre | Par défaut | |
+|---|---|---|
+| `Dhcp.Servers` | `@()` | les serveurs DHCP Kea et ISC dhcpd du domaine, une table pour chacun : son `Name` (affiché par les consoles) et son `Kind`, `Kea` (son `Uri`, l'adresse de l'API REST de son agent de contrôle, et son `UserName` quand l'API en demande un) ou `Isc` (son `Host` et son `Port` pour OMAPI, 7911 par défaut, le `KeyName` de sa clé OMAPI, le `ConfigurationPath` de son `dhcpd.conf` et le `LeasesPath` de son `dhcpd.leases`, sur un partage que les consoles lisent) |
+
+Les serveurs DHCP de Windows n'y sont pas : ce sont ceux autorisés dans le domaine. Les secrets n'y
+sont jamais : la console du [DHCP](../features/dhcp.md) demande le mot de passe de l'API de Kea et le
+secret de la clé OMAPI, `Get-OADUCDhcpServer` les prend (`-KeaCredential`, `-OmapiKey`), gardés pour
+la session seulement ; un paramètre qu'OADUC ne connaît pas est refusé. `Register-OADUCDhcpServer` et
+`Unregister-OADUCDhcpServer` les écrivent (un administrateur du domaine), les autres paramètres tels
+qu'ils sont.
+
+```powershell
+Dhcp = @{
+    Servers = @(
+        @{ Name = 'Kea Lyon'; Kind = 'Kea'; Uri = 'http://kea1.corp.contoso.com:8000/'; UserName = 'kea-api' }
+        @{ Name = 'ISC Lille'; Kind = 'Isc'; Host = 'isc1.corp.contoso.com'; KeyName = 'omapi_key'
+           ConfigurationPath = '\\isc1\dhcp\dhcpd.conf'; LeasesPath = '\\isc1\dhcp\dhcpd.leases' }
+    )
+}
+```
+
 ## AddOns
 
 Les réglages des [add-ons](../technical/add-ons.md) pour le domaine : une table par add-on, nommée
