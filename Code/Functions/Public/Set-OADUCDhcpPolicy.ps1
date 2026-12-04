@@ -41,7 +41,7 @@ function Set-OADUCDhcpPolicy {
     .PARAMETER Range
         Its ranges, replaced; @() takes them out.
     .PARAMETER LeaseDuration
-        How long its clients keep their address (Windows).
+        How long its clients keep their address; 0 takes it out: its clients get that of the scope.
     .PARAMETER PassThru
         Gives the policy written.
     .EXAMPLE
@@ -110,7 +110,7 @@ function Set-OADUCDhcpPolicy {
                 $new.Conditions = [OADUCDhcpPolicyCondition[]]@($kept + @($given | Where-Object { @($_.Value).Count }))
             }
             if ($PSBoundParameters.ContainsKey('Range')) { $new.Ranges = ConvertTo-OADUCDhcpRangeList -Value $Range }
-            if ($PSBoundParameters.ContainsKey('LeaseDuration')) { $new.LeaseDuration = $LeaseDuration }
+            if ($PSBoundParameters.ContainsKey('LeaseDuration')) { $new.LeaseDuration = if ($LeaseDuration -eq [timespan]::Zero) { $null } else { $LeaseDuration } }
             $where = if ($scope) { "$($server.Name) $($scope.ScopeId)" } else { $server.Name }
             if (-not $PSCmdlet.ShouldProcess($where, "Change the policy $($old.Name)")) { return }
             $written = $server.SetPolicy($scope, $old, $new)

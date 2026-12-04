@@ -134,12 +134,14 @@ class AvaloniaDhcpRow {
     [string]$Column1
     [string]$Column2
     [string]$Column3
-    # Server, Scope, Folder, Range, Exclusion, Lease, Reservation, Option
+    [string]$Column4
+    # Server, Scope, Folder, Range, Exclusion, Lease, Reservation, Option, Policy, Definition, Class
     [string]$Kind
     # The OADUCDhcpServer, OADUCDhcpScope, the kind of the folder, the OADUCDhcpRange, the
-    # OADUCDhcpLease, OADUCDhcpReservation or OADUCDhcpOption
+    # OADUCDhcpLease, OADUCDhcpReservation, OADUCDhcpOption, OADUCDhcpPolicy,
+    # OADUCDhcpOptionDefinition or OADUCDhcpClass
     [object]$Item
-    # Greyed: an inactive scope, an expired lease
+    # Greyed: an inactive scope, an expired lease, a policy disabled
     [double]$Opacity = 1.0
 }
 

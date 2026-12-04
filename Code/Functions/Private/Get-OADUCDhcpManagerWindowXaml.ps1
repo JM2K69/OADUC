@@ -2,8 +2,9 @@
     XAML of the console of the DHCP (Start-OADUCDhcpManagerWindow), as the DHCP console of Windows:
     the tree (the DHCP servers, their scopes and their folders, the reservations) and the list of the
     node selected, its columns those of its kind. A right-click gives what can be done where it is
-    clicked: New Scope, New Exclusion Range, New Reservation, Add to Reservation, Configure Options,
-    Activate, Deactivate, Credentials, Authorize, Unauthorize, Delete, Properties. The header has
+    clicked: New Scope, New Exclusion Range, New Reservation, Add to Reservation, New Policy, New
+    Option Definition, New Class, Configure Options, Activate, Deactivate, Enable, Disable, Move Up,
+    Move Down, Credentials, Authorize, Unauthorize, Delete, Properties. The header has
     Refresh and the theme; the status bar the computer, the domain and the domain controller read.
 #>
 
@@ -25,12 +26,25 @@ function Get-OADUCDhcpManagerMenuXaml {
                                     <MenuItem Name='$($Prefix)AddReservationMenuItem' Header='Add to Reservation'>
                                         <MenuItem.Icon><PathIcon Data='{StaticResource Icon.lock-closed}' Width='14' Height='14'/></MenuItem.Icon>
                                     </MenuItem>
+                                    <MenuItem Name='$($Prefix)NewPolicyMenuItem' Header='New Policy...'>
+                                        <MenuItem.Icon><PathIcon Data='{StaticResource Icon.filter}' Width='14' Height='14'/></MenuItem.Icon>
+                                    </MenuItem>
+                                    <MenuItem Name='$($Prefix)NewDefinitionMenuItem' Header='New Option Definition...'>
+                                        <MenuItem.Icon><PathIcon Data='{StaticResource Icon.document-settings}' Width='14' Height='14'/></MenuItem.Icon>
+                                    </MenuItem>
+                                    <MenuItem Name='$($Prefix)NewClassMenuItem' Header='New Class...'>
+                                        <MenuItem.Icon><PathIcon Data='{StaticResource Icon.people}' Width='14' Height='14'/></MenuItem.Icon>
+                                    </MenuItem>
                                     <MenuItem Name='$($Prefix)OptionsMenuItem' Header='Configure Options...'>
                                         <MenuItem.Icon><PathIcon Data='{StaticResource Icon.settings}' Width='14' Height='14'/></MenuItem.Icon>
                                     </MenuItem>
                                     <Separator/>
                                     <MenuItem Name='$($Prefix)ActivateMenuItem' Header='Activate'/>
                                     <MenuItem Name='$($Prefix)DeactivateMenuItem' Header='Deactivate'/>
+                                    <MenuItem Name='$($Prefix)EnablePolicyMenuItem' Header='Enable'/>
+                                    <MenuItem Name='$($Prefix)DisablePolicyMenuItem' Header='Disable'/>
+                                    <MenuItem Name='$($Prefix)MoveUpMenuItem' Header='Move Up'/>
+                                    <MenuItem Name='$($Prefix)MoveDownMenuItem' Header='Move Down'/>
                                     <MenuItem Name='$($Prefix)CredentialMenuItem' Header='Credentials...'>
                                         <MenuItem.Icon><PathIcon Data='{StaticResource Icon.key}' Width='14' Height='14'/></MenuItem.Icon>
                                     </MenuItem>
@@ -180,6 +194,7 @@ $(Get-OADUCDhcpManagerMenuXaml -Prefix 'row')
                                 <DataGridTextColumn Binding='{Binding Column1}' Width='1.4*'/>
                                 <DataGridTextColumn Binding='{Binding Column2}' Width='1.4*'/>
                                 <DataGridTextColumn Binding='{Binding Column3}' Width='1.6*'/>
+                                <DataGridTextColumn Binding='{Binding Column4}' Width='1.6*'/>
                             </DataGrid.Columns>
                         </DataGrid>
                         <TextBlock Name='rowEmptyTextBlock' IsVisible='False' IsHitTestVisible='False' TextWrapping='Wrap' Margin='24,56,24,24' VerticalAlignment='Top'

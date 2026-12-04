@@ -2,8 +2,8 @@
 
 `Show-OADUCDhcpManager` (ou la tuile **DHCP** de `Start-OADUC`) ouvre la console des **serveurs
 DHCP** du domaine, comme la console *DHCP* de Windows (dhcpmgmt.msc) : leurs étendues, le pool
-d'adresses, les baux, les réservations et les options de chacune, pour trois sortes de serveurs,
-depuis Windows ou Linux.
+d'adresses, les baux, les réservations et les options de chacune, leurs stratégies, les définitions
+de leurs options et leurs classes, pour trois sortes de serveurs, depuis Windows ou Linux.
 
 ```powershell
 Show-OADUCDhcpManager                                         # le domaine de l'ordinateur
@@ -25,10 +25,12 @@ menu du serveur), gardés pour la session seulement.
 
 ## L'arborescence et la liste
 
-L'arborescence : les serveurs, leurs étendues et les **Options de serveur** ; une étendue son **Pool
-d'adresses**, ses **Baux d'adresses**, ses **Réservations** (chacune avec ses options) et ses
-**Options d'étendue**. Un serveur est lu quand il est sélectionné ; ce qui l'empêche d'être lu est
-dit au-dessus de la liste.
+L'arborescence : les serveurs, leurs étendues, les **Options de serveur**, les **Stratégies**, les
+**Définitions d'options** et, sur un serveur de Windows, les **Classes utilisateur et de
+fournisseur** ; une étendue son **Pool d'adresses**, ses **Baux d'adresses**, ses **Réservations**
+(chacune avec ses options), ses **Options d'étendue** et ses **Stratégies** (chacune avec ses
+options). Un serveur est lu quand il est sélectionné ; ce qui l'empêche d'être lu est dit au-dessus
+de la liste.
 
 ![La console DHCP](../assets/screenshots/44-dhcp-console.fr.png)
 
@@ -37,15 +39,19 @@ La liste : ce que contient le nœud sélectionné, ses colonnes celles de son ty
 | Nœud | Colonnes |
 |---|---|
 | Le domaine | les serveurs : leur nom, leur type, leur version, d'où ils sont lus |
-| Un serveur | ses étendues : leur nom (`Étendue [10.0.1.0] Paris - Workstations`), leur état (une étendue inactive grisée), leur plage d'adresses, leur description ; et ses options de serveur |
+| Un serveur | ses étendues : leur nom (`Étendue [10.0.1.0] Paris - Workstations`), leur état (une étendue inactive grisée), leur plage d'adresses, leur description ; et ses dossiers |
 | Une étendue | ses dossiers, et sur la ligne sous son nom son réseau, la durée de ses baux et son état |
 | Pool d'adresses | la plage de l'étendue et ses plages d'exclusion |
 | Baux d'adresses | l'adresse, le nom, la fin du bail et l'ID unique (l'adresse MAC) de chaque client ; une réservation qu'aucun client ne tient (*Réservation (inactive)*) ; un bail expiré et une adresse refusée (*BAD_ADDRESS*) grisés |
 | Réservations | l'adresse, le nom, l'ID unique et la description de chaque réservation |
-| Options | les options du serveur, d'une étendue ou d'une réservation : `003 Routeur`, leurs valeurs, leur niveau |
+| Options | les options du serveur, d'une étendue, d'une réservation ou d'une stratégie : `003 Routeur`, leur classe de fournisseur (*Standard* pour les options standard), leurs valeurs, la classe utilisateur et la stratégie auxquelles elles sont données |
+| Stratégies | les stratégies du serveur ou d'une étendue par leur ordre de traitement : leur état (une stratégie désactivée grisée), leurs conditions (`Classe utilisateur = IP Phones ET Adresse MAC <> 00-15-5d*`), leur description |
+| Définitions d'options | les options que le serveur connaît : leur type, leur classe de fournisseur, standard ou personnalisée, leur description |
+| Classes utilisateur et de fournisseur | les classes d'un serveur de Windows : utilisateur ou de fournisseur, ce qu'envoient leurs clients, leur description |
 
-Un double-clic sur un serveur, une étendue, un dossier ou une réservation de la liste l'ouvre ;
-**Actualiser** (F5) relit les serveurs, le nœud affiché gardé.
+Un double-clic sur un serveur, une étendue, un dossier, une réservation ou une stratégie de la liste
+l'ouvre, sur une définition ou une classe ses propriétés ; **Actualiser** (F5) relit les serveurs, le
+nœud affiché gardé.
 
 ![Les baux d'une étendue](../assets/screenshots/45-dhcp-leases.fr.png)
 
@@ -78,15 +84,65 @@ nom et son adresse MAC remplis. Sur une réservation : **Configurer les options.
 
 ## Options
 
-**Configurer les options...** sur les options de serveur, les options d'étendue ou une réservation :
-l'option choisie dans la liste des options que les consoles nomment (`003 Routeur`, `006 Serveurs
-DNS`, `015 Nom de domaine DNS`, `042 Serveurs NTP`, `066 Nom d'hôte du serveur de démarrage`...), le
-type de sa valeur dit (une adresse, un nombre, un texte, un ou plusieurs), ses valeurs une par ligne,
-vérifiées comme l'option les veut. L'option d'une réservation prend la place de celle de son
-étendue, celle d'une étendue celle du serveur. Sur une option, **Propriétés** et **Supprimer** : les
-clients la reçoivent du niveau au-dessus.
+**Configurer les options...** sur les options de serveur, les options d'étendue, une réservation ou
+une stratégie : l'option choisie dans la liste des options que le serveur définit (`003 Routeur`,
+`006 Serveurs DNS`, `015 Nom de domaine DNS`, `042 Serveurs NTP`, `066 Nom d'hôte du serveur de
+démarrage`... et celles de son administrateur), le type de sa valeur dit (une adresse, un nombre, un
+texte, un ou plusieurs), ses valeurs une par ligne, vérifiées comme sa définition les veut. Sur un
+serveur de Windows, la classe de fournisseur choisit parmi les options qu'elle définit (*Microsoft
+Windows 2000 Options*...), la classe utilisateur donne l'option à ses seuls clients. L'option d'une
+réservation prend la place de celle de son étendue, celle d'une étendue celle du serveur. Sur une
+option, **Propriétés** et **Supprimer** : les clients la reçoivent du niveau au-dessus.
 
 ![Configurer les options](../assets/screenshots/48-dhcp-options.fr.png)
+
+## Stratégies
+
+Une stratégie donne ses options, dans une étendue les adresses de ses plages aussi, aux clients que
+ses conditions choisissent. **Nouvelle stratégie...** sur les stratégies du serveur ou d'une étendue :
+son nom, sa description, si elle est activée, et ses conditions : pour chaque chose que le client
+envoie (sa classe de fournisseur, sa classe utilisateur, son adresse MAC, son identificateur, son nom
+de domaine complet, ce qu'ajoute son agent de relais : les informations, l'ID de circuit, l'ID
+distant, l'ID d'abonné), si elle est égale à l'une des valeurs ou à aucune ; toutes les conditions
+vraies (ET) ou l'une d'elles (OU). Une valeur finissant par `*` vaut pour ce qui commence ainsi, un nom
+commençant par `*` pour ce qui finit ainsi ; les classes de Windows se donnent par leur nom. Une
+stratégie d'étendue a ses plages d'adresses (dans la plage de l'étendue, sans chevaucher celles d'une
+autre stratégie), et peut donner à ses clients une durée de bail à elle.
+
+![Les stratégies d'une étendue](../assets/screenshots/49-dhcp-policies.fr.png)
+
+Sur une stratégie : **Configurer les options...** (les options que reçoivent ses clients),
+**Activer** ou **Désactiver**, **Monter** et **Descendre** (la première stratégie dont les
+conditions sont vraies donne ses options d'abord ; celles du serveur viennent après celles de
+l'étendue), **Propriétés** et **Supprimer** (avec ses options, après confirmation).
+
+| Serveur | Ses stratégies |
+|---|---|
+| Windows | celles du serveur et de chaque étendue (Windows Server 2012 et suivants) |
+| Kea | ses classes de clients : une stratégie s'écrit comme une classe de clients (son test, ses options, sa durée de bail ; ses plages comme des pools gardés pour elle), que son sous-réseau demande ; une classe de clients qu'OADUC n'a pas écrite est affichée, son test gardé |
+| ISC dhcpd | ses classes, lues dans `dhcpd.conf` |
+
+![Une stratégie](../assets/screenshots/50-dhcp-policy.fr.png)
+
+## Définitions d'options et classes
+
+Les **Définitions d'options** d'un serveur : les options standard qu'il connaît, et celles que son
+administrateur a définies (*Personnalisée*), comme **Définir les options prédéfinies** de la console
+DHCP de Windows ou `option-def` de Kea. **Nouvelle définition d'option...** : sa classe de
+fournisseur (Windows), son code (224 à 254 pour une option du site), son nom, le type de ses valeurs,
+si elle en prend une liste (*Tableau*), sa description, sa valeur par défaut (Windows), les champs
+d'un enregistrement (Kea). Sur une définition, **Propriétés** (son nom, sa description et sa valeur
+par défaut ; son code et son type restent) et **Supprimer** (pas une standard ; ses valeurs avec
+elle). ISC dhcpd : les instructions `option ... code ...` de `dhcpd.conf`, en lecture seule.
+
+![Les définitions d'options d'un serveur](../assets/screenshots/51-dhcp-definitions.fr.png)
+
+Les **Classes utilisateur et de fournisseur** d'un serveur de Windows : ce qu'un client envoie comme
+classe utilisateur (option 77) ou classe de fournisseur (option 60), nommé. **Nouvelle classe...** :
+son nom, son type, sa description, son ID en texte ou en hexadécimal ; sur une classe, **Propriétés**
+(sa description et son ID) et **Supprimer** (pas une que nomme une stratégie). Les stratégies nomment
+les classes dans leurs conditions ; **Configurer les options...** donne une option aux clients d'une
+classe utilisateur.
 
 ## Autorisation
 
@@ -100,7 +156,9 @@ après confirmation.
 Chaque changement est d'abord demandé aux add-ons du domaine, puis écrit dans son journal d'audit :
 `NewDhcpScope`, `SetDhcpScope`, `RemoveDhcpScope`, `AddDhcpReservation`, `SetDhcpReservation`,
 `RemoveDhcpReservation`, `RemoveDhcpLease`, `SetDhcpOption`, `RemoveDhcpOption`,
-`AuthorizeDhcpServer`, `UnauthorizeDhcpServer` (ID d'événement 1171-1181). Un serveur hors d'un
+`AuthorizeDhcpServer`, `UnauthorizeDhcpServer`, `AddDhcpOptionDefinition`, `SetDhcpOptionDefinition`,
+`RemoveDhcpOptionDefinition`, `AddDhcpClass`, `SetDhcpClass`, `RemoveDhcpClass`, `NewDhcpPolicy`,
+`SetDhcpPolicy`, `RemoveDhcpPolicy` (ID d'événement 1171-1190). Un serveur hors d'un
 domaine (`-DhcpServer`) n'a pas de journal d'audit : ses changements sont écrits dans le journal
 d'OADUC seulement.
 
@@ -113,6 +171,9 @@ d'OADUC seulement.
 | Les étendues | [`Get-OADUCDhcpScope`](../reference/commands/get-oaducdhcpscope.md), [`New-OADUCDhcpScope`](../reference/commands/new-oaducdhcpscope.md), [`Set-OADUCDhcpScope`](../reference/commands/set-oaducdhcpscope.md), [`Remove-OADUCDhcpScope`](../reference/commands/remove-oaducdhcpscope.md) |
 | Les réservations et les baux | [`Get-OADUCDhcpReservation`](../reference/commands/get-oaducdhcpreservation.md), [`Add-OADUCDhcpReservation`](../reference/commands/add-oaducdhcpreservation.md), [`Set-OADUCDhcpReservation`](../reference/commands/set-oaducdhcpreservation.md), [`Remove-OADUCDhcpReservation`](../reference/commands/remove-oaducdhcpreservation.md), [`Get-OADUCDhcpLease`](../reference/commands/get-oaducdhcplease.md), [`Remove-OADUCDhcpLease`](../reference/commands/remove-oaducdhcplease.md) |
 | Les options | [`Get-OADUCDhcpOption`](../reference/commands/get-oaducdhcpoption.md), [`Set-OADUCDhcpOption`](../reference/commands/set-oaducdhcpoption.md), [`Remove-OADUCDhcpOption`](../reference/commands/remove-oaducdhcpoption.md) |
+| Les définitions d'options | [`Get-OADUCDhcpOptionDefinition`](../reference/commands/get-oaducdhcpoptiondefinition.md), [`Add-OADUCDhcpOptionDefinition`](../reference/commands/add-oaducdhcpoptiondefinition.md), [`Set-OADUCDhcpOptionDefinition`](../reference/commands/set-oaducdhcpoptiondefinition.md), [`Remove-OADUCDhcpOptionDefinition`](../reference/commands/remove-oaducdhcpoptiondefinition.md) |
+| Les classes | [`Get-OADUCDhcpClass`](../reference/commands/get-oaducdhcpclass.md), [`Add-OADUCDhcpClass`](../reference/commands/add-oaducdhcpclass.md), [`Set-OADUCDhcpClass`](../reference/commands/set-oaducdhcpclass.md), [`Remove-OADUCDhcpClass`](../reference/commands/remove-oaducdhcpclass.md) |
+| Les stratégies | [`Get-OADUCDhcpPolicy`](../reference/commands/get-oaducdhcppolicy.md), [`New-OADUCDhcpPolicy`](../reference/commands/new-oaducdhcppolicy.md), [`Set-OADUCDhcpPolicy`](../reference/commands/set-oaducdhcppolicy.md), [`Remove-OADUCDhcpPolicy`](../reference/commands/remove-oaducdhcppolicy.md) |
 
 ```powershell
 # Les étendues des serveurs DHCP du domaine
@@ -123,6 +184,11 @@ $dhcp = Get-OADUCDhcpServer -ComputerName dhcp1.corp.contoso.com
 $scope = $dhcp | New-OADUCDhcpScope -ScopeId 10.0.4.0 -PrefixLength 24 -StartRange 10.0.4.50 -EndRange 10.0.4.250 -Name 'Lyon - Workstations'
 $scope | Set-OADUCDhcpOption -OptionId 3 -Value 10.0.4.1
 $scope | Get-OADUCDhcpLease | Where-Object HostName -Like 'lyo-prn-*' | Add-OADUCDhcpReservation
+
+# Une classe de téléphones, leur stratégie dans l'étendue : leur propre plage et serveur de démarrage
+$dhcp | Add-OADUCDhcpClass -Name 'IP Phones' -Type User -Data PHONE
+$phones = $scope | New-OADUCDhcpPolicy -Name Phones -UserClass EQ, 'IP Phones' -Range 10.0.4.220-10.0.4.239 -PassThru
+$phones | Set-OADUCDhcpOption -OptionId 66 -Value tftp.corp.contoso.com
 
 # Kea et ISC dhcpd dans la configuration du domaine, sans leurs secrets
 Register-OADUCDhcpServer -Name 'Kea Lyon' -KeaUri http://kea1.corp.contoso.com:8000/ -UserName kea-api

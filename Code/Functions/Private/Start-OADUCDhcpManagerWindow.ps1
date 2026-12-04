@@ -2,12 +2,14 @@
     Private implementation of Show-OADUCDhcpManager: the console of the DHCP servers of a domain, as
     the DHCP console of Windows (dhcpmgmt.msc), for the DHCP servers of Windows (authorized in the
     domain), Kea and ISC dhcpd (Dhcp.Servers of the configuration of the domain). The tree: the
-    servers, their scopes (read when the server is selected) and server options; a scope its address
-    pool, address leases, reservations (each with its options) and scope options. The list: what the
-    node selected holds, its columns those of its kind (a double-click on a server, a scope, a folder
-    or a reservation opens it). A right-click gives what can be done where it is clicked: New Scope,
-    New Exclusion Range, New Reservation, Add to Reservation, Configure Options, Activate,
-    Deactivate, Credentials, Authorize, Unauthorize, Delete, Properties. Refresh (F5) reads the
+    servers, their scopes (read when the server is selected), server options, policies, option
+    definitions and user and vendor classes (Windows); a scope its address pool, address leases,
+    reservations (each with its options), scope options and policies (each with its options). The
+    list: what the node selected holds, its columns those of its kind (a double-click on a server, a
+    scope, a folder, a reservation or a policy opens it). A right-click gives what can be done where
+    it is clicked: New Scope, New Exclusion Range, New Reservation, Add to Reservation, New Policy,
+    New Option Definition, New Class, Configure Options, Activate, Deactivate, Enable, Disable, Move
+    Up, Move Down, Credentials, Authorize, Unauthorize, Delete, Properties. Refresh (F5) reads the
     servers again.
 
     The functions and handlers live in the scope of this function, its state in the hashtable $dhcp
@@ -87,21 +89,22 @@ function Start-OADUCDhcpManagerWindow {
         $dhcpUi.errorBannerTextBlock.Foreground = if ($Problem) { $dhcpRed } else { $dhcpGreen }
     }
 
-    # The path of a node: its kind, its server, its scope, its reservation.
+    # The path of a node: its kind, its server, its scope, its reservation, its policy.
     function Get-DhcpNodePath {
         param([AvaloniaTreeNode]$Node)
         if (-not $Node) { return $null }
-        @{ Kind = $Node.Tag.Kind; Server = $Node.Tag.Server.Name; ScopeId = $Node.Tag.Scope.ScopeId; Reservation = $Node.Tag.Reservation.IPAddress }
+        @{ Kind = $Node.Tag.Kind; Server = $Node.Tag.Server.Name; ScopeId = $Node.Tag.Scope.ScopeId; Reservation = $Node.Tag.Reservation.IPAddress; Policy = $Node.Tag.Policy.Name }
     }
 
     function Get-DhcpNodeKey {
         param([hashtable]$Tag)
-        "$($Tag.Kind)|$($Tag.Server.Name)|$($Tag.Scope.ScopeId)|$($Tag.Reservation.IPAddress)"
+        "$($Tag.Kind)|$($Tag.Server.Name)|$($Tag.Scope.ScopeId)|$($Tag.Reservation.IPAddress)|$($Tag.Policy.Name)"
     }
 
     # What a node lists, read from its server once: the scopes of a server (added below its node),
     # the leases, reservations (added below their node) or options of a scope, the options of the
-    # server or of a reservation.
+    # server or of a reservation, the policies of the server or of a scope (added below their node),
+    # the options of a policy, the definitions of the options and the classes of the server.
     function Read-DhcpNodeData {
         param([AvaloniaTreeNode]$Node)
         $tag = $Node.Tag
@@ -126,6 +129,13 @@ function Start-OADUCDhcpManagerWindow {
             'ScopeOptions' { $data.Options = @($server.ReadOptions($tag.Scope, '')) }
             'ServerOptions' { $data.Options = @($server.ReadOptions($null, '')) }
             'Reservation' { $data.Options = @($server.ReadOptions($tag.Scope, $tag.Reservation.IPAddress)) }
+            'Policies' {
+                $data.Policies = @($server.ReadPolicies($tag.Scope))
+                Add-OADUCDhcpPolicyNode -PoliciesNode $Node -Policy $data.Policies
+            }
+            'Policy' { $data.Options = @($server.ReadOptions($tag.Scope, '') | Where-Object { $_.PolicyName -eq $tag.Policy.Name }) }
+            'Definitions' { $data.Definitions = @($server.ReadOptionDefinitions()) }
+            'Classes' { $data.Classes = @($server.ReadClasses()) }
         }
         $dhcp.Cache[$key] = $data
         $data
@@ -157,15 +167,18 @@ function Start-OADUCDhcpManagerWindow {
         # gets its width again.
         $headers = Get-OADUCDhcpColumn -Kind $Node.Tag.Kind
         $widths = switch ($Node.Tag.Kind) {
-            'Root' { @(2.2, 1.2, 1.6, 1.6) }
-            'Server' { @(2.6, 1, 1.6, 1.6) }
-            'Pool' { @(1.4, 1.4, 2.6, 1) }
-            'Leases' { @(1.1, 2.2, 1.7, 1.4) }
-            'Reservations' { @(1.1, 1.6, 1.4, 2.2) }
-            { $_ -in 'ServerOptions', 'ScopeOptions', 'Reservation' } { @(2, 2.6, 1, 1) }
-            default { @(1.6, 1.4, 1.4, 1.6) }
+            'Root' { @(2.2, 1.2, 1.6, 1.6, 1) }
+            'Server' { @(2.6, 1, 1.6, 1.6, 1) }
+            'Pool' { @(1.4, 1.4, 2.6, 1, 1) }
+            'Leases' { @(1.1, 2.2, 1.7, 1.4, 1) }
+            'Reservations' { @(1.1, 1.6, 1.4, 2.2, 1) }
+            'Policies' { @(1.3, 1.4, 0.8, 2.3, 1.5) }
+            'Definitions' { @(2.3, 2.1, 1.5, 1.1, 1.5) }
+            'Classes' { @(1.8, 1, 1.6, 2.6, 1) }
+            { $_ -in 'ServerOptions', 'ScopeOptions', 'Reservation', 'Policy' } { @(2, 1, 2.4, 1, 1.2) }
+            default { @(1.6, 1.4, 1.4, 1.6, 1) }
         }
-        for ($index = 0; $index -lt 4; $index++) {
+        for ($index = 0; $index -lt 5; $index++) {
             $column = $dhcpUi.dhcpGrid.Columns[$index]
             $column.Header = $headers[$index]
             $column.IsVisible = [bool]$headers[$index]
@@ -183,6 +196,9 @@ function Start-OADUCDhcpManagerWindow {
             'Pool' { Get-OADUCText 'No address range in this scope.' }
             'Leases' { Get-OADUCText 'No client holds an address of this scope.' }
             'Reservations' { Get-OADUCText 'No reservation in this scope: New Reservation... in the menu.' }
+            'Policies' { Get-OADUCText 'No policy here: New Policy... in the menu.' }
+            'Definitions' { Get-OADUCText 'No option definition on this server.' }
+            'Classes' { Get-OADUCText 'No class on this server: New Class... in the menu.' }
             default { Get-OADUCText 'No option set here: Configure Options... in the menu.' }
         }
     }
@@ -212,14 +228,16 @@ function Start-OADUCDhcpManagerWindow {
         }
     }
 
-    # The child of a node of a kind (and of a scope, of a reservation); $null when it has none.
+    # The child of a node of a kind (and of a scope, of a reservation, of a policy); $null when it
+    # has none.
     function Find-DhcpChild {
-        param([AvaloniaTreeNode]$Node, [string]$Kind, [string]$ScopeId, [string]$Reservation)
+        param([AvaloniaTreeNode]$Node, [string]$Kind, [string]$ScopeId, [string]$Reservation, [string]$Policy)
         if (-not $Node) { return $null }
         foreach ($child in $Node.Children) {
             if ($child.Tag.Kind -ne $Kind) { continue }
             if ($ScopeId -and $child.Tag.Scope.ScopeId -ne $ScopeId) { continue }
             if ($Reservation -and $child.Tag.Reservation.IPAddress -ne $Reservation) { continue }
+            if ($Policy -and $child.Tag.Policy.Name -ne $Policy) { continue }
             return $child
         }
         $null
@@ -236,16 +254,16 @@ function Start-OADUCDhcpManagerWindow {
             $target = $server
             if ($Path.Kind -ne 'Server') {
                 try { $null = Read-DhcpNodeData -Node $server } catch { $null = $_ }
-                $found = if ($Path.Kind -eq 'ServerOptions') { Find-DhcpChild -Node $server -Kind 'ServerOptions' } elseif ($Path.ScopeId) { Find-DhcpChild -Node $server -Kind 'Scope' -ScopeId $Path.ScopeId }
-                if ($found) { $target = $found }
-                if ($found -and $found.Tag.Kind -eq 'Scope' -and $Path.Kind -ne 'Scope') {
-                    $folder = Find-DhcpChild -Node $found -Kind $(if ($Path.Kind -eq 'Reservation') { 'Reservations' } else { $Path.Kind })
-                    if ($folder) { $target = $folder }
-                    if ($folder -and $Path.Kind -eq 'Reservation') {
-                        try { $null = Read-DhcpNodeData -Node $folder } catch { $null = $_ }
-                        $reservation = Find-DhcpChild -Node $folder -Kind 'Reservation' -Reservation $Path.Reservation
-                        if ($reservation) { $target = $reservation }
-                    }
+                # The folders of a scope below its node, those of the server below the server.
+                $parent = if ($Path.ScopeId) { Find-DhcpChild -Node $server -Kind 'Scope' -ScopeId $Path.ScopeId } else { $server }
+                if ($parent) { $target = $parent }
+                $kind = switch ($Path.Kind) { 'Reservation' { 'Reservations' } 'Policy' { 'Policies' } default { $Path.Kind } }
+                $folder = if ($parent -and $kind -ne 'Scope') { Find-DhcpChild -Node $parent -Kind $kind }
+                if ($folder) { $target = $folder }
+                if ($folder -and $Path.Kind -in 'Reservation', 'Policy') {
+                    try { $null = Read-DhcpNodeData -Node $folder } catch { $null = $_ }
+                    $leaf = Find-DhcpChild -Node $folder -Kind $Path.Kind -Reservation $Path.Reservation -Policy $Path.Policy
+                    if ($leaf) { $target = $leaf }
                 }
             }
         }
@@ -254,8 +272,8 @@ function Start-OADUCDhcpManagerWindow {
         $target
     }
 
-    # A double-click on a row: a server, a scope, a folder or a reservation opened in the tree; the
-    # properties of an option or of the range of a scope.
+    # A double-click on a row: a server, a scope, a folder, a reservation or a policy opened in the
+    # tree; the properties of an option, of the range of a scope, of a definition or of a class.
     function Open-DhcpRow {
         param([AvaloniaDhcpRow]$Row)
         if (-not $Row -or -not $dhcp.Node) { return }
@@ -265,8 +283,11 @@ function Start-OADUCDhcpManagerWindow {
             'Scope' { $null = Select-DhcpPath -Path @{ Kind = 'Scope'; Server = $path.Server; ScopeId = $Row.Item.ScopeId } }
             'Folder' { $path.Kind = $Row.Item; $null = Select-DhcpPath -Path $path }
             'Reservation' { $null = Select-DhcpPath -Path @{ Kind = 'Reservation'; Server = $path.Server; ScopeId = $path.ScopeId; Reservation = $Row.Item.IPAddress } }
+            'Policy' { $null = Select-DhcpPath -Path @{ Kind = 'Policy'; Server = $path.Server; ScopeId = $path.ScopeId; Policy = $Row.Item.Name } }
             'Option' { Open-DhcpOptionWindow -Target (Get-DhcpMenuTarget -Prefix 'row') -Option $Row.Item }
             'Range' { Open-DhcpScopeWindow -Server $dhcp.Node.Tag.Server -Scope $dhcp.Node.Tag.Scope }
+            'Definition' { Open-DhcpDefinitionWindow -Server $dhcp.Node.Tag.Server -Definition $Row.Item }
+            'Class' { Open-DhcpClassWindow -Server $dhcp.Node.Tag.Server -Class $Row.Item }
         }
     }
 
@@ -318,7 +339,8 @@ function Start-OADUCDhcpManagerWindow {
         }
     }
 
-    # A server can change this part (Scopes, Reservations, Leases, Options).
+    # A server can change this part (Scopes, Reservations, Leases, Options, Policies,
+    # OptionDefinitions, Classes).
     function Test-DhcpWritable {
         param([OADUCDhcpServer]$Server, [string]$Part)
         [bool]($Server -and -not $Server.IsReadOnly -and $Server.ReadOnlyParts -notcontains $Part)
@@ -326,13 +348,13 @@ function Start-OADUCDhcpManagerWindow {
 
     # What a menu acts on: the node of the tree (Prefix tree), or the node listed and its rows
     # selected (Prefix row). A single row of a server, a scope or a folder stands for that node; the
-    # other rows are the objects acted on (Items).
+    # other rows are the objects acted on (Items), a single reservation or policy its object too.
     function Get-DhcpMenuTarget {
         param([string]$Prefix)
         $node = if ($Prefix -eq 'tree') { $dhcpUi.dhcpTreeView.SelectedItem } else { $dhcp.Node }
-        $target = @{ Node = $node; Kind = $null; Server = $null; Scope = $null; Reservation = $null; Items = @() }
+        $target = @{ Node = $node; Kind = $null; Server = $null; Scope = $null; Reservation = $null; Policy = $null; Items = @() }
         if ($node -is [AvaloniaTreeNode]) {
-            $target.Kind = $node.Tag.Kind; $target.Server = $node.Tag.Server; $target.Scope = $node.Tag.Scope; $target.Reservation = $node.Tag.Reservation
+            $target.Kind = $node.Tag.Kind; $target.Server = $node.Tag.Server; $target.Scope = $node.Tag.Scope; $target.Reservation = $node.Tag.Reservation; $target.Policy = $node.Tag.Policy
         }
         $rows = @(if ($Prefix -eq 'row') { $dhcpUi.dhcpGrid.SelectedItems | Where-Object { $_ -is [AvaloniaDhcpRow] } })
         if ($rows.Count -eq 1 -and $rows[0].Kind -in 'Server', 'Scope', 'Folder') {
@@ -344,6 +366,9 @@ function Start-OADUCDhcpManagerWindow {
         } elseif ($rows.Count -eq 1 -and $rows[0].Kind -eq 'Reservation') {
             $target.Items = $rows
             $target.Reservation = $rows[0].Item
+        } elseif ($rows.Count -eq 1 -and $rows[0].Kind -eq 'Policy') {
+            $target.Items = $rows
+            $target.Policy = $rows[0].Item
         } else {
             $target.Items = $rows
         }
@@ -362,7 +387,20 @@ function Start-OADUCDhcpManagerWindow {
         $set.NewExclusion = $t.Kind -eq 'Pool' -and (-not $items.Count -or $only -in 'Range', 'Exclusion') -and (Test-DhcpWritable -Server $t.Server -Part 'Scopes')
         $set.NewReservation = $t.Kind -in 'Reservations', 'Scope' -and (-not $items.Count -or $only -eq 'Reservation') -and (Test-DhcpWritable -Server $t.Server -Part 'Reservations')
         $set.AddReservation = $items.Count -eq 1 -and $only -eq 'Lease' -and $items[0].Item.State -ne 'Reserved' -and (Test-DhcpWritable -Server $t.Server -Part 'Reservations')
-        $set.Options = (($t.Kind -in 'ServerOptions', 'ScopeOptions', 'Reservation' -and -not $items.Count) -or ($items.Count -eq 1 -and $only -eq 'Reservation') -or ($only -eq 'Option' -and $items.Count -eq 1)) -and (Test-DhcpWritable -Server $t.Server -Part 'Options')
+        $set.Options = (($t.Kind -in 'ServerOptions', 'ScopeOptions', 'Reservation', 'Policy' -and -not $items.Count) -or ($items.Count -eq 1 -and $only -in 'Reservation', 'Policy', 'Option')) -and (Test-DhcpWritable -Server $t.Server -Part 'Options')
+        $set.NewPolicy = $t.Kind -eq 'Policies' -and (-not $items.Count -or $only -eq 'Policy') -and (Test-DhcpWritable -Server $t.Server -Part 'Policies')
+        $set.NewDefinition = $t.Kind -eq 'Definitions' -and (-not $items.Count -or $only -eq 'Definition') -and (Test-DhcpWritable -Server $t.Server -Part 'OptionDefinitions')
+        $set.NewClass = $t.Kind -eq 'Classes' -and (-not $items.Count -or $only -eq 'Class') -and (Test-DhcpWritable -Server $t.Server -Part 'Classes')
+        # A policy: from its node in the tree, or its row; enabled or disabled, moved among those of
+        # its level (the nodes of its folder).
+        $policy = if ($items.Count -eq 1 -and $only -eq 'Policy') { $items[0].Item } elseif (-not $items.Count -and $t.Kind -eq 'Policy' -and $Prefix -eq 'tree') { $t.Policy }
+        $policyWritable = $policy -and (Test-DhcpWritable -Server $t.Server -Part 'Policies')
+        $folder = if ($t.Node -is [AvaloniaTreeNode] -and $t.Node.Tag.Kind -eq 'Policy') { $t.Node.Parent } else { $t.Node }
+        $others = @(if ($policy -and $folder -is [AvaloniaTreeNode]) { foreach ($child in $folder.Children) { if ($child.Tag.Policy -and $child.Tag.Policy.Name -ne $policy.Name) { $child.Tag.Policy } } })
+        $set.EnablePolicy = $policyWritable -and -not $policy.Enabled
+        $set.DisablePolicy = $policyWritable -and $policy.Enabled
+        $set.MoveUp = $policyWritable -and @($others | Where-Object { $_.ProcessingOrder -lt $policy.ProcessingOrder }).Count
+        $set.MoveDown = $policyWritable -and @($others | Where-Object { $_.ProcessingOrder -gt $policy.ProcessingOrder }).Count
         $windows = $t.Server -and (Get-OADUCDhcpServerBehavior -DhcpServer $t.Server) -eq 'Windows'
         $scopeAlone = $t.Kind -eq 'Scope' -and -not $items.Count -and $t.Scope -and $windows -and (Test-DhcpWritable -Server $t.Server -Part 'Scopes')
         $set.Activate = $scopeAlone -and $t.Scope.State -eq 'Inactive'
@@ -371,10 +409,16 @@ function Start-OADUCDhcpManagerWindow {
         $writableDomain = $dhcp.Directory -and -not $dhcp.Directory.IsReadOnly -and -not $dhcp.Given.Count
         $set.Authorize = $writableDomain -and $t.Kind -eq 'Root' -and -not $items.Count
         $set.Unauthorize = $writableDomain -and $t.Kind -eq 'Server' -and -not $items.Count -and $windows
-        $part = @{ Lease = 'Leases'; Reservation = 'Reservations'; Option = 'Options'; Exclusion = 'Scopes' }
-        $set.Delete = if ($items.Count) { $only -and $part.ContainsKey($only) -and (Test-DhcpWritable -Server $t.Server -Part $part[$only]) }
-        else { ($t.Kind -eq 'Scope' -and (Test-DhcpWritable -Server $t.Server -Part 'Scopes')) -or ($t.Kind -eq 'Reservation' -and $Prefix -eq 'tree' -and (Test-DhcpWritable -Server $t.Server -Part 'Reservations')) }
-        $set.Properties = if ($items.Count) { $items.Count -eq 1 -and $only -in 'Reservation', 'Option', 'Range' } else { $t.Kind -eq 'Scope' -or ($t.Kind -eq 'Reservation' -and $Prefix -eq 'tree') }
+        $part = @{ Lease = 'Leases'; Reservation = 'Reservations'; Option = 'Options'; Exclusion = 'Scopes'; Policy = 'Policies'; Definition = 'OptionDefinitions'; Class = 'Classes' }
+        # A standard option keeps its definition.
+        $standard = @($items | Where-Object { $_.Kind -eq 'Definition' -and $_.Item.IsStandard }).Count
+        $set.Delete = if ($items.Count) { $only -and $part.ContainsKey($only) -and -not $standard -and (Test-DhcpWritable -Server $t.Server -Part $part[$only]) }
+        else {
+            ($t.Kind -eq 'Scope' -and (Test-DhcpWritable -Server $t.Server -Part 'Scopes')) -or
+            ($Prefix -eq 'tree' -and $t.Kind -eq 'Reservation' -and (Test-DhcpWritable -Server $t.Server -Part 'Reservations')) -or
+            ($Prefix -eq 'tree' -and $t.Kind -eq 'Policy' -and (Test-DhcpWritable -Server $t.Server -Part 'Policies'))
+        }
+        $set.Properties = if ($items.Count) { $items.Count -eq 1 -and $only -in 'Reservation', 'Option', 'Range', 'Policy', 'Definition', 'Class' } else { $t.Kind -eq 'Scope' -or ($t.Kind -in 'Reservation', 'Policy' -and $Prefix -eq 'tree') }
         foreach ($name in $set.Keys) { $dhcpUi["$Prefix$($name)MenuItem"].IsVisible = [bool]$set[$name] }
         Update-OADUCMenuSeparator -Menu $dhcpUi["$($Prefix)ContextMenu"]
     }
@@ -432,10 +476,10 @@ function Start-OADUCDhcpManagerWindow {
         }
     }
 
-    # Configure Options of the level of $Target (the server, a scope, a reservation), or the
-    # properties of $Option.
+    # Configure Options of the level of $Target (the server, a scope, a reservation, a policy), or
+    # the properties of $Option.
     function Open-DhcpOptionWindow {
-        param([hashtable]$Target, [OADUCDhcpOption]$Option)
+        param([hashtable]$Target, [OADUCDhcpOption]$Option, [OADUCDhcpPolicy]$Policy)
         $server = $Target.Server
         $scope = $Target.Scope
         $reservation = $Target.Reservation
@@ -443,13 +487,54 @@ function Start-OADUCDhcpManagerWindow {
             $scope = if ($Option.Level -ne 'Server') { $Target.Scope }
             if ($Option.Level -eq 'Reservation' -and -not $reservation) { $reservation = @($server.ReadReservations($scope) | Where-Object IPAddress -EQ $Option.ReservationAddress)[0] }
             if ($Option.Level -ne 'Reservation') { $reservation = $null }
-        } elseif ($Target.Kind -eq 'ServerOptions') { $scope = $null; $reservation = $null }
+            $Policy = if ($Option.PolicyName -and $Target.Policy -and $Target.Policy.Name -eq $Option.PolicyName) { $Target.Policy }
+        } elseif ($Policy) { $scope = if ($Policy.ScopeId) { $Target.Scope }; $reservation = $null }
+        elseif ($Target.Kind -eq 'ServerOptions') { $scope = $null; $reservation = $null }
         elseif ($Target.Kind -eq 'ScopeOptions') { $reservation = $null }
         Show-DhcpEditor -Create {
+            # The policy of an option shown from the options of its scope or of the server.
+            $policyOf = $Policy
+            if ($Option -and $Option.PolicyName -and -not $policyOf) { $policyOf = @($server.ReadPolicies($scope) | Where-Object Name -EQ $Option.PolicyName)[0] }
             $current = @($server.ReadOptions($scope, $(if ($reservation) { $reservation.IPAddress } else { '' })))
-            New-OADUCDhcpOptionWindow -DhcpServer $server -Scope $scope -Reservation $reservation -Option $Option -Current $current -OnSaved {
+            New-OADUCDhcpOptionWindow -DhcpServer $server -Scope $scope -Reservation $reservation -Policy $policyOf -Option $Option -Current $current -OnSaved {
                 param($Saved)
                 Update-DhcpAfterChange -ServerName $Saved.Server -Text (Get-OADUCText 'Saved: {0}.' ('{0:000} {1}' -f $Saved.OptionId, (Get-OADUCText $Saved.Name)))
+            }
+        }
+    }
+
+    # New Policy of the server or of $Scope, or the properties of $Policy; the node of the policy
+    # shown again when it was.
+    function Open-DhcpPolicyWindow {
+        param([OADUCDhcpServer]$Server, [OADUCDhcpScope]$Scope, [OADUCDhcpPolicy]$Policy)
+        Show-DhcpEditor -Create {
+            New-OADUCDhcpPolicyWindow -DhcpServer $Server -Scope $Scope -Policy $Policy -OnSaved {
+                param($Saved)
+                $path = Get-DhcpNodePath -Node $dhcp.Node
+                if ($path -and $path.Kind -eq 'Policy') { $path.Policy = $Saved.Name }
+                Update-DhcpAfterChange -ServerName $Saved.Server -Text (Get-OADUCText 'Saved: {0}.' $Saved.Name) -Path $path
+            }
+        }
+    }
+
+    # New Option Definition of a server, or the properties of $Definition.
+    function Open-DhcpDefinitionWindow {
+        param([OADUCDhcpServer]$Server, [OADUCDhcpOptionDefinition]$Definition)
+        Show-DhcpEditor -Create {
+            New-OADUCDhcpDefinitionWindow -DhcpServer $Server -Definition $Definition -OnSaved {
+                param($Saved)
+                Update-DhcpAfterChange -ServerName $Saved.Server -Text (Get-OADUCText 'Saved: {0}.' ('{0:000} {1}' -f $Saved.OptionId, (Get-OADUCText $Saved.Name)))
+            }
+        }
+    }
+
+    # New Class of a server of Windows, or the properties of $Class.
+    function Open-DhcpClassWindow {
+        param([OADUCDhcpServer]$Server, [OADUCDhcpClass]$Class)
+        Show-DhcpEditor -Create {
+            New-OADUCDhcpClassWindow -DhcpServer $Server -Class $Class -OnSaved {
+                param($Saved)
+                Update-DhcpAfterChange -ServerName $Saved.Server -Text (Get-OADUCText 'Saved: {0}.' $Saved.Name)
             }
         }
     }
@@ -516,8 +601,8 @@ function Start-OADUCDhcpManagerWindow {
         $action.Show($dhcpWindow)
     }
 
-    # Delete: a scope (with all it holds), the reservations, leases, options or exclusion ranges
-    # selected, once confirmed.
+    # Delete: a scope (with all it holds), the reservations, leases, options, exclusion ranges,
+    # policies, option definitions or classes selected, once confirmed.
     function Show-DhcpDelete {
         param([hashtable]$Target)
         $items = @($Target.Items | Where-Object { $_ })
@@ -530,6 +615,8 @@ function Start-OADUCDhcpManagerWindow {
                 }
             } elseif ($Target.Kind -eq 'Reservation') {
                 Show-DhcpDelete -Target @{ Kind = 'Reservations'; Server = $Target.Server; Scope = $Target.Scope; Items = @([AvaloniaDhcpRow]@{ Kind = 'Reservation'; Item = $Target.Reservation }) }
+            } elseif ($Target.Kind -eq 'Policy') {
+                Show-DhcpDelete -Target @{ Kind = 'Policies'; Server = $Target.Server; Scope = $Target.Scope; Items = @([AvaloniaDhcpRow]@{ Kind = 'Policy'; Item = $Target.Policy }) }
             }
             return
         }
@@ -538,13 +625,17 @@ function Start-OADUCDhcpManagerWindow {
         $one = switch ($kind) {
             'Reservation' { "[$($objects[0].IPAddress)] $($objects[0].Name)".TrimEnd() }
             'Lease' { "$($objects[0].IPAddress) $($objects[0].HostName)".TrimEnd() }
-            'Option' { '{0:000} {1}' -f $objects[0].OptionId, (Get-OADUCText $objects[0].Name) }
+            { $_ -in 'Option', 'Definition' } { '{0:000} {1}' -f $objects[0].OptionId, (Get-OADUCText $objects[0].Name) }
+            { $_ -in 'Policy', 'Class' } { $objects[0].Name }
             default { "$($objects[0])" }
         }
         $message = switch ($kind) {
             'Reservation' { if ($objects.Count -eq 1) { Get-OADUCText 'Do you want to delete the reservation {0}?' $one } else { Get-OADUCText 'Do you want to delete the {0} reservations selected?' $objects.Count } }
             'Lease' { if ($objects.Count -eq 1) { Get-OADUCText 'Do you want to delete the lease of {0}? Its address is free again.' $one } else { Get-OADUCText 'Do you want to delete the {0} leases selected? Their addresses are free again.' $objects.Count } }
             'Option' { if ($objects.Count -eq 1) { Get-OADUCText 'Do you want to delete the option {0}?' $one } else { Get-OADUCText 'Do you want to delete the {0} options selected?' $objects.Count } }
+            'Policy' { if ($objects.Count -eq 1) { Get-OADUCText 'Do you want to delete the policy {0}? Its options are deleted with it.' $one } else { Get-OADUCText 'Do you want to delete the {0} policies selected? Their options are deleted with them.' $objects.Count } }
+            'Definition' { if ($objects.Count -eq 1) { Get-OADUCText 'Do you want to delete the definition of the option {0}? Its values are deleted with it.' $one } else { Get-OADUCText 'Do you want to delete the {0} option definitions selected? Their values are deleted with them.' $objects.Count } }
+            'Class' { if ($objects.Count -eq 1) { Get-OADUCText 'Do you want to delete the class {0}?' $one } else { Get-OADUCText 'Do you want to delete the {0} classes selected?' $objects.Count } }
             default { if ($objects.Count -eq 1) { Get-OADUCText 'Do you want to delete the exclusion range {0}? Its addresses are given again.' $one } else { Get-OADUCText 'Do you want to delete the {0} exclusion ranges selected? Their addresses are given again.' $objects.Count } }
         }
         Show-DhcpConfirm -Message $message -Context @{ Kind = $kind; Objects = $objects; Scope = $Target.Scope; Server = $Target.Server; One = $one } -OnAccept {
@@ -553,6 +644,9 @@ function Start-OADUCDhcpManagerWindow {
                 'Reservation' { foreach ($each in $Context.Objects) { Remove-OADUCDhcpReservation -Reservation $each -ErrorAction Stop -Confirm:$false } }
                 'Lease' { foreach ($each in $Context.Objects) { Remove-OADUCDhcpLease -Lease $each -ErrorAction Stop -Confirm:$false } }
                 'Option' { foreach ($each in $Context.Objects) { Remove-OADUCDhcpOption -Option $each -ErrorAction Stop -Confirm:$false } }
+                'Policy' { foreach ($each in $Context.Objects) { Remove-OADUCDhcpPolicy -Policy $each -ErrorAction Stop -Confirm:$false } }
+                'Definition' { foreach ($each in $Context.Objects) { Remove-OADUCDhcpOptionDefinition -Definition $each -ErrorAction Stop -Confirm:$false } }
+                'Class' { foreach ($each in $Context.Objects) { Remove-OADUCDhcpClass -Class $each -ErrorAction Stop -Confirm:$false } }
                 default {
                     $removed = @($Context.Objects | ForEach-Object { "$($_.StartAddress)-$($_.EndAddress)" })
                     $kept = @($Context.Scope.Exclusions | ForEach-Object { "$($_.StartAddress)-$($_.EndAddress)" } | Where-Object { $_ -notin $removed })
@@ -560,9 +654,10 @@ function Start-OADUCDhcpManagerWindow {
                 }
             }
             $text = if ($Context.Objects.Count -eq 1) { Get-OADUCText 'Deleted: {0}.' $Context.One } else { Get-OADUCText '{0} items deleted.' $Context.Objects.Count }
-            # A reservation deleted from its own node: its folder shown.
+            # A reservation or a policy deleted from its own node: its folder shown.
             $path = Get-DhcpNodePath -Node $dhcp.Node
             if ($path -and $path.Kind -eq 'Reservation' -and $Context.Kind -eq 'Reservation') { $path.Kind = 'Reservations'; $path.Reservation = $null }
+            if ($path -and $path.Kind -eq 'Policy' -and $Context.Kind -eq 'Policy') { $path.Kind = 'Policies'; $path.Policy = $null }
             Update-DhcpAfterChange -ServerName $Context.Server.Name -Text $text -Path $path
         }
     }
@@ -592,9 +687,33 @@ function Start-OADUCDhcpManagerWindow {
             'NewExclusion' { Open-DhcpExclusionWindow -Scope $t.Scope }
             'NewReservation' { Open-DhcpReservationWindow -Server $t.Server -Scope $t.Scope }
             'AddReservation' { Open-DhcpReservationWindow -Server $t.Server -Scope $t.Scope -Lease $items[0].Item }
+            'NewPolicy' { Open-DhcpPolicyWindow -Server $t.Server -Scope $t.Scope }
+            'NewDefinition' { Open-DhcpDefinitionWindow -Server $t.Server }
+            'NewClass' { Open-DhcpClassWindow -Server $t.Server }
             'Options' {
                 if ($items.Count -eq 1 -and $items[0].Kind -eq 'Option') { Open-DhcpOptionWindow -Target $t -Option $items[0].Item }
+                elseif ($t.Policy) { Open-DhcpOptionWindow -Target $t -Policy $t.Policy }
                 else { Open-DhcpOptionWindow -Target $t }
+            }
+            { $_ -in 'EnablePolicy', 'DisablePolicy', 'MoveUp', 'MoveDown' } {
+                $policy = $t.Policy
+                $change = switch ($Action) {
+                    'EnablePolicy' { @{ Enabled = $true } }
+                    'DisablePolicy' { @{ Enabled = $false } }
+                    'MoveUp' { @{ ProcessingOrder = $policy.ProcessingOrder - 1 } }
+                    default { @{ ProcessingOrder = $policy.ProcessingOrder + 1 } }
+                }
+                try {
+                    $saved = Set-OADUCDhcpPolicy -Policy $policy @change -PassThru -ErrorAction Stop -Confirm:$false
+                    $text = switch ($Action) {
+                        'EnablePolicy' { Get-OADUCText '{0}: enabled.' $policy.Name }
+                        'DisablePolicy' { Get-OADUCText '{0}: disabled.' $policy.Name }
+                        default { Get-OADUCText '{0}: processing order {1}.' $policy.Name $saved.ProcessingOrder }
+                    }
+                    Update-DhcpAfterChange -ServerName $t.Server.Name -Text $text
+                } catch {
+                    Show-DhcpStatus -Text (Get-OADUCText 'Not saved: {0}' $_.Exception.GetBaseException().Message) -Problem
+                }
             }
             { $_ -in 'Activate', 'Deactivate' } {
                 $state = if ($Action -eq 'Activate') { 'Active' } else { 'Inactive' }
@@ -615,9 +734,13 @@ function Start-OADUCDhcpManagerWindow {
                         'Reservation' { Open-DhcpReservationWindow -Server $t.Server -Scope $t.Scope -Reservation $items[0].Item }
                         'Option' { Open-DhcpOptionWindow -Target $t -Option $items[0].Item }
                         'Range' { Open-DhcpScopeWindow -Server $t.Server -Scope $t.Scope }
+                        'Policy' { Open-DhcpPolicyWindow -Server $t.Server -Scope $t.Scope -Policy $items[0].Item }
+                        'Definition' { Open-DhcpDefinitionWindow -Server $t.Server -Definition $items[0].Item }
+                        'Class' { Open-DhcpClassWindow -Server $t.Server -Class $items[0].Item }
                     }
                 } elseif ($t.Kind -eq 'Scope') { Open-DhcpScopeWindow -Server $t.Server -Scope $t.Scope }
                 elseif ($t.Kind -eq 'Reservation') { Open-DhcpReservationWindow -Server $t.Server -Scope $t.Scope -Reservation $t.Reservation }
+                elseif ($t.Kind -eq 'Policy') { Open-DhcpPolicyWindow -Server $t.Server -Scope $t.Scope -Policy $t.Policy }
             }
         }
     }
@@ -632,7 +755,7 @@ function Start-OADUCDhcpManagerWindow {
         })
     $dhcpUi.dhcpTreeView.add_SelectionChanged({ Show-DhcpNode -Node $dhcpUi.dhcpTreeView.SelectedItem })
     $dhcpUi.dhcpGrid.add_DoubleTapped({ Open-DhcpRow -Row $dhcpUi.dhcpGrid.SelectedItem })
-    $dhcpActions = 'NewScope', 'NewExclusion', 'NewReservation', 'AddReservation', 'Options', 'Activate', 'Deactivate', 'Credential', 'Authorize', 'Unauthorize', 'Delete', 'Properties'
+    $dhcpActions = 'NewScope', 'NewExclusion', 'NewReservation', 'AddReservation', 'NewPolicy', 'NewDefinition', 'NewClass', 'Options', 'Activate', 'Deactivate', 'EnablePolicy', 'DisablePolicy', 'MoveUp', 'MoveDown', 'Credential', 'Authorize', 'Unauthorize', 'Delete', 'Properties'
     foreach ($prefix in 'tree', 'row') {
         $dhcpUi["$($prefix)ContextMenu"].Tag = $prefix
         $dhcpUi["$($prefix)ContextMenu"].add_Opening({ param($menu, $e) if (-not (Update-DhcpMenu -Prefix $menu.Tag)) { $e.Cancel = $true } })

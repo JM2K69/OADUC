@@ -2606,7 +2606,7 @@ InModuleScope -ModuleName OADUC {
     Describe 'DHCP window' -Skip:$AvaloniaMissing {
         BeforeAll {
             # The actions a menu of the DHCP console shows, as its opening sets them.
-            $DhcpActions = 'NewScope', 'NewExclusion', 'NewReservation', 'AddReservation', 'Options', 'Activate', 'Deactivate', 'Credential', 'Authorize', 'Unauthorize', 'Delete', 'Properties'
+            $DhcpActions = 'NewScope', 'NewExclusion', 'NewReservation', 'AddReservation', 'NewPolicy', 'NewDefinition', 'NewClass', 'Options', 'Activate', 'Deactivate', 'EnablePolicy', 'DisablePolicy', 'MoveUp', 'MoveDown', 'Credential', 'Authorize', 'Unauthorize', 'Delete', 'Properties'
         }
 
         It 'Shows the DHCP servers of the domain, their scopes, pools, leases, reservations and options as the DHCP console does' {
@@ -2622,19 +2622,23 @@ InModuleScope -ModuleName OADUC {
                     'dhcp01.corp.contoso.com | Windows Server 2025 (10.0) | in memory (Windows)', 'http://kea01.corp.contoso.com:8000/ | Kea 2.6.3 | in memory (Kea)')
                 $Ui.rowCountTextBlock.Text | Should -Be '2 item(s)'
 
-                # A server: its scopes, an inactive one greyed, and its server options.
+                # A server: its scopes, an inactive one greyed, its server options, policies, option
+                # definitions and classes.
                 $null = & $Ui.SelectPath @{ Kind = 'Server'; Server = 'dhcp01.corp.contoso.com' }
                 @($Ui.dhcpGrid.Columns | Where-Object IsVisible | ForEach-Object Header) | Should -Be @('Name', 'State', 'Address range', 'Description')
                 @($Ui.dhcpGrid.ItemsSource | ForEach-Object { "$($_.Name) | $($_.Column1) | $($_.Column2) | $($_.Column3) | $($_.Opacity)" }) | Should -Be @(
                     'Scope [10.0.1.0] Paris - Workstations | Active | 10.0.1.50 - 10.0.1.250 | Floors 1 to 3 | 1'
                     'Scope [10.0.2.0] Paris - Guests | Inactive | 10.0.2.10 - 10.0.2.200 |  | 0.55'
-                    'Server Options |  |  |  | 1')
+                    'Server Options |  |  |  | 1'
+                    'Policies |  |  |  | 1'
+                    'Option Definitions |  |  |  | 1'
+                    'User and Vendor Classes |  |  |  | 1')
 
                 # A scope: its folders, opened from the list.
                 $null = & $Ui.SelectPath @{ Kind = 'Scope'; Server = 'dhcp01.corp.contoso.com'; ScopeId = '10.0.1.0' }
                 $Ui.nodeTitleTextBlock.Text | Should -Be 'Scope [10.0.1.0] Paris - Workstations'
                 $Ui.nodePathTextBlock.Text | Should -Be 'dhcp01.corp.contoso.com - 10.0.1.0/24 - Lease duration: 8 day(s) - Active'
-                @($Ui.dhcpGrid.ItemsSource.Name) | Should -Be @('Address Pool', 'Address Leases', 'Reservations', 'Scope Options')
+                @($Ui.dhcpGrid.ItemsSource.Name) | Should -Be @('Address Pool', 'Address Leases', 'Reservations', 'Scope Options', 'Policies')
                 & $Ui.OpenRow @($Ui.dhcpGrid.ItemsSource)[0]
                 $Ui.nodeTitleTextBlock.Text | Should -Be 'Address Pool'
                 @($Ui.dhcpGrid.ItemsSource | ForEach-Object { "$($_.Kind) $($_.Name) - $($_.Column1)" }) | Should -Be @('Range 10.0.1.50 - 10.0.1.250', 'Exclusion 10.0.1.200 - 10.0.1.219')
@@ -2655,11 +2659,12 @@ InModuleScope -ModuleName OADUC {
                     '10.0.1.60 | par-prn-001 | 00-15-5d-01-02-60 | Printer, 2nd floor', '10.0.1.61 | par-prn-002 | 00-15-5d-01-02-61 | Printer, 3rd floor')
                 & $Ui.OpenRow @($Ui.dhcpGrid.ItemsSource)[0]
                 $Ui.nodeTitleTextBlock.Text | Should -Be '[10.0.1.60] par-prn-001'
-                @($Ui.dhcpGrid.ItemsSource | ForEach-Object { "$($_.Name) | $($_.Column1) | $($_.Column2)" }) | Should -Be @('015 DNS Domain Name | print.corp.contoso.com | Reservation')
+                @($Ui.dhcpGrid.ItemsSource | ForEach-Object { "$($_.Name) | $($_.Column1) | $($_.Column2)" }) | Should -Be @('015 DNS Domain Name | Standard | print.corp.contoso.com')
                 $null = & $Ui.SelectPath @{ Kind = 'ScopeOptions'; Server = 'dhcp01.corp.contoso.com'; ScopeId = '10.0.1.0' }
-                @($Ui.dhcpGrid.ItemsSource | ForEach-Object { "$($_.Name) | $($_.Column1) | $($_.Column2)" }) | Should -Be @('003 Router | 10.0.1.1 | Scope')
+                @($Ui.dhcpGrid.Columns | Where-Object IsVisible | ForEach-Object Header) | Should -Be @('Option Name', 'Vendor', 'Value', 'Class', 'Policy Name')
+                @($Ui.dhcpGrid.ItemsSource | ForEach-Object { "$($_.Name) | $($_.Column1) | $($_.Column2)" }) | Should -Be @('003 Router | Standard | 10.0.1.1')
                 $null = & $Ui.SelectPath @{ Kind = 'ServerOptions'; Server = 'dhcp01.corp.contoso.com' }
-                @($Ui.dhcpGrid.ItemsSource | ForEach-Object { "$($_.Name) | $($_.Column1)" }) | Should -Be @('006 DNS Servers | 10.0.0.10, 10.0.0.11', '015 DNS Domain Name | corp.contoso.com')
+                @($Ui.dhcpGrid.ItemsSource | ForEach-Object { "$($_.Name) | $($_.Column2)" }) | Should -Be @('006 DNS Servers | 10.0.0.10, 10.0.0.11', '015 DNS Domain Name | corp.contoso.com')
 
                 # Refresh: the node shown stays.
                 & $Ui.Refresh
@@ -2818,7 +2823,7 @@ InModuleScope -ModuleName OADUC {
 
                 # The reservation opened: its option, deleted; then the reservation, from the tree.
                 $null = & $Ui.SelectPath @{ Kind = 'Reservation'; Server = 'dhcp01.corp.contoso.com'; ScopeId = '10.0.1.0'; Reservation = '10.0.1.101' }
-                @($Ui.dhcpGrid.ItemsSource | ForEach-Object { "$($_.Name) | $($_.Column1) | $($_.Column2)" }) | Should -Be @('003 Router | 10.0.1.254 | Reservation')
+                @($Ui.dhcpGrid.ItemsSource | ForEach-Object { "$($_.Name) | $($_.Column1) | $($_.Column2)" }) | Should -Be @('003 Router | Standard | 10.0.1.254')
                 & $Shown 'tree' | Should -Be @('Options', 'Delete', 'Properties')
                 $Ui.dhcpGrid.SelectedItem = @($Ui.dhcpGrid.ItemsSource)[0]
                 & $Shown 'row' | Should -Be @('Options', 'Delete', 'Properties')
@@ -2845,7 +2850,7 @@ InModuleScope -ModuleName OADUC {
                     '015 DNS Domain Name Properties', $false, 'corp.contoso.com', 'Server options of dhcp01.corp.contoso.com')
                 $Option.optionValueTextBox.Text = 'paris.corp.contoso.com'
                 Invoke-Click $Option.optionOkButton
-                @($Ui.dhcpGrid.ItemsSource | Where-Object Name -EQ '015 DNS Domain Name').Column1 | Should -Be 'paris.corp.contoso.com'
+                @($Ui.dhcpGrid.ItemsSource | Where-Object Name -EQ '015 DNS Domain Name').Column2 | Should -Be 'paris.corp.contoso.com'
                 $null = & $Ui.SelectPath @{ Kind = 'Leases'; Server = 'dhcp01.corp.contoso.com'; ScopeId = '10.0.1.0' }
                 $Ui.dhcpGrid.SelectedItem = @($Ui.dhcpGrid.ItemsSource | Where-Object Name -EQ '10.0.1.103')[0]
                 Invoke-Click $Ui.rowDeleteMenuItem
@@ -2854,6 +2859,215 @@ InModuleScope -ModuleName OADUC {
                 Invoke-Click $Action.actionOkButton
                 @($Ui.dhcpGrid.ItemsSource | Where-Object Name -EQ '10.0.1.103') | Should -BeNullOrEmpty
                 @($Server.ReadLeases($Server.FindScope('10.0.1.0')) | Where-Object IPAddress -EQ '10.0.1.103') | Should -BeNullOrEmpty
+            }
+        }
+
+        It 'Makes the policies of a scope and of the server, their options; moves, disables and deletes them; defines an option and a class' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            Start-OADUCDhcpManagerWindow -Directory $Directory -OnShown {
+                param($Ui)
+                $Shown = { param($Prefix) $null = & $Ui.UpdateMenu -Prefix $Prefix; @(foreach ($Name in $DhcpActions) { if ($Ui["$Prefix$($Name)MenuItem"].IsVisible) { $Name } }) }
+                $Server = @($Ui.Dhcp.Servers)[0]
+                $Scope = $Server.FindScope('10.0.1.0')
+
+                # The classes of the server of Windows: a user class added; a refusal stays in the window.
+                $null = & $Ui.SelectPath @{ Kind = 'Classes'; Server = 'dhcp01.corp.contoso.com' }
+                $Ui.nodeTitleTextBlock.Text | Should -Be 'User and Vendor Classes'
+                @($Ui.dhcpGrid.Columns | Where-Object IsVisible | ForEach-Object Header) | Should -Be @('Class Name', 'Type', 'Data', 'Description')
+                @($Ui.dhcpGrid.ItemsSource | Where-Object Name -EQ 'Microsoft Windows 2000 Options' | ForEach-Object { "$($_.Column1) | $($_.Column2)" }) | Should -Be 'Vendor class | MSFT 5.0'
+                $Ui.dhcpGrid.SelectedItem = $null
+                & $Shown 'row' | Should -Be @('NewClass')
+                Invoke-Click $Ui.rowNewClassMenuItem
+                $Window = $Ui.Dhcp.EditorWindow
+                $Window.Title | Should -Be 'New Class'
+                $Class = $Window.Tag.Ui
+                $Class.classNameTextBox.Text = 'IP Phones'
+                Invoke-Click $Class.classOkButton
+                $Class.classErrorTextBlock.Text | Should -Be 'Not saved: Give what the clients of the class send.'
+                $Class.classDataTextBox.Text = 'PHONE'
+                Invoke-Click $Class.classOkButton
+                $Window.IsVisible | Should -BeFalse
+                $Ui.errorBannerTextBlock.Text | Should -Be 'Saved: IP Phones.'
+                @($Ui.dhcpGrid.ItemsSource | Where-Object Name -EQ 'IP Phones' | ForEach-Object { "$($_.Column1) | $($_.Column2)" }) | Should -Be 'User class | PHONE'
+                $Ui.dhcpGrid.SelectedItem = @($Ui.dhcpGrid.ItemsSource | Where-Object Name -EQ 'IP Phones')[0]
+                & $Shown 'row' | Should -Be @('NewClass', 'Delete', 'Properties')
+                Invoke-Click $Ui.rowPropertiesMenuItem
+                $Class = $Ui.Dhcp.EditorWindow.Tag.Ui
+                @($Class.classNameTextBox.IsEnabled, $Class.classDataTextBox.Text, $Class.classHexTextBlock.Text) | Should -Be @($false, 'PHONE', 'In hexadecimal: 50-48-4f-4e-45')
+                $Class.classDescriptionTextBox.Text = 'The phones of the floors'
+                Invoke-Click $Class.classOkButton
+                @($Ui.dhcpGrid.ItemsSource | Where-Object Name -EQ 'IP Phones').Column3 | Should -Be 'The phones of the floors'
+
+                # The definitions of the options: a standard one kept, one of its own added.
+                $null = & $Ui.SelectPath @{ Kind = 'Definitions'; Server = 'dhcp01.corp.contoso.com' }
+                @($Ui.dhcpGrid.Columns | Where-Object IsVisible | ForEach-Object Header) | Should -Be @('Option Name', 'Data Type', 'Vendor Class', 'Origin', 'Description')
+                @($Ui.dhcpGrid.ItemsSource | Where-Object Name -EQ '006 DNS Servers' | ForEach-Object { "$($_.Column1) | $($_.Column2) | $($_.Column3)" }) | Should -Be 'IP address, one or more | Standard | Standard'
+                $Ui.dhcpGrid.SelectedItem = @($Ui.dhcpGrid.ItemsSource | Where-Object Name -EQ '006 DNS Servers')[0]
+                & $Shown 'row' | Should -Be @('NewDefinition', 'Properties') -Because 'a standard option keeps its definition'
+                $Ui.dhcpGrid.SelectedItem = $null
+                Invoke-Click $Ui.rowNewDefinitionMenuItem
+                $Window = $Ui.Dhcp.EditorWindow
+                $Definition = $Window.Tag.Ui
+                @($Window.Title, $Definition.definitionTypeComboBox.SelectedItem, $Definition.definitionVendorPanel.IsVisible, $Definition.definitionDefaultPanel.IsVisible) | Should -Be @('New Option Definition', 'String', $true, $true)
+                $Definition.definitionCodeUpDown.Value | Should -BeGreaterOrEqual 224
+                $Definition.definitionCodeUpDown.Value = 252
+                $Definition.definitionNameTextBox.Text = 'WPAD'
+                $Definition.definitionDescriptionTextBox.Text = 'Proxy autodiscovery'
+                Invoke-Click $Definition.definitionOkButton
+                $Window.IsVisible | Should -BeFalse
+                $Ui.errorBannerTextBlock.Text | Should -Be 'Saved: 252 WPAD.'
+                @($Ui.dhcpGrid.ItemsSource | Where-Object Name -EQ '252 WPAD' | ForEach-Object { "$($_.Column1) | $($_.Column2) | $($_.Column3) | $($_.Column4)" }) | Should -Be 'Text | Standard | Custom | Proxy autodiscovery'
+
+                # Configure Options of the server: the option defined, a vendor option of Microsoft, an
+                # option of a user class.
+                $null = & $Ui.SelectPath @{ Kind = 'ServerOptions'; Server = 'dhcp01.corp.contoso.com' }
+                Invoke-Click $Ui.treeOptionsMenuItem
+                $Option = $Ui.Dhcp.EditorWindow.Tag.Ui
+                @($Option.optionVendorPanel.IsVisible, $Option.optionUserPanel.IsVisible) | Should -Be @($true, $true)
+                @($Option.optionUserComboBox.ItemsSource) | Should -Contain 'IP Phones'
+                $Option.optionComboBox.SelectedIndex = @($Option.optionComboBox.ItemsSource).IndexOf('252 WPAD')
+                $Option.optionValueTextBox.Text = 'http://wpad.corp.contoso.com/wpad.dat'
+                Invoke-Click $Option.optionOkButton
+                $Ui.errorBannerTextBlock.Text | Should -Be 'Saved: 252 WPAD.'
+                Invoke-Click $Ui.treeOptionsMenuItem
+                $Option = $Ui.Dhcp.EditorWindow.Tag.Ui
+                $Option.optionVendorComboBox.SelectedIndex = @($Option.optionVendorComboBox.ItemsSource).IndexOf('Microsoft Windows 2000 Options')
+                @($Option.optionComboBox.ItemsSource)[0] | Should -Be '001 Microsoft Disable Netbios Option'
+                $Option.optionComboBox.SelectedIndex = 0
+                $Option.optionValueTextBox.Text = '1'
+                Invoke-Click $Option.optionOkButton
+                Invoke-Click $Ui.treeOptionsMenuItem
+                $Option = $Ui.Dhcp.EditorWindow.Tag.Ui
+                $Option.optionUserComboBox.SelectedIndex = @($Option.optionUserComboBox.ItemsSource).IndexOf('IP Phones')
+                $Option.optionComboBox.SelectedIndex = @($Option.optionComboBox.ItemsSource).IndexOf('003 Router')
+                $Option.optionValueTextBox.Text = '10.0.0.254'
+                Invoke-Click $Option.optionOkButton
+                @($Ui.dhcpGrid.ItemsSource | ForEach-Object { "$($_.Name) | $($_.Column1) | $($_.Column2) | $($_.Column3)" }) | Should -Be @(
+                    '001 Microsoft Disable Netbios Option | Microsoft Windows 2000 Options | 1 | '
+                    '003 Router | Standard | 10.0.0.254 | IP Phones'
+                    '006 DNS Servers | Standard | 10.0.0.10, 10.0.0.11 | '
+                    '015 DNS Domain Name | Standard | corp.contoso.com | '
+                    '252 WPAD | Standard | http://wpad.corp.contoso.com/wpad.dat | ')
+
+                # The policies of a scope: New Policy from its folder, its conditions, range and lease.
+                $null = & $Ui.SelectPath @{ Kind = 'Policies'; Server = 'dhcp01.corp.contoso.com'; ScopeId = '10.0.1.0' }
+                $Ui.nodeTitleTextBlock.Text | Should -Be 'Policies'
+                $Ui.rowEmptyTextBlock.Text | Should -Be 'No policy here: New Policy... in the menu.'
+                & $Shown 'tree' | Should -Be @('NewPolicy')
+                Invoke-Click $Ui.treeNewPolicyMenuItem
+                $Window = $Ui.Dhcp.EditorWindow
+                $Policy = $Window.Tag.Ui
+                @($Window.Title, $Policy.policyRangePanel.IsVisible, $Policy.policyEnabledCheckBox.IsChecked, $Policy.policyLeasePanel.IsEnabled) | Should -Be @('New Policy', $true, $true, $false)
+                $Policy.policyHintTextBlock.Text | Should -BeLike '*user classes *IP Phones*'
+                $Policy.policyUserClassTextBox.Text = 'IP Phones'
+                Invoke-Click $Policy.policyOkButton
+                $Policy.policyErrorTextBlock.Text | Should -Be 'Not saved: The name of the policy is required.'
+                $Policy.policyNameTextBox.Text = 'Phones'
+                $Policy.policyRangeTextBox.Text = '10.0.1.220 - 10.0.1.239'
+                $Policy.policyLeaseCheckBox.IsChecked = $true
+                $Policy.policyLeasePanel.IsEnabled | Should -BeTrue
+                $Policy.policyDaysUpDown.Value = 1
+                Invoke-Click $Policy.policyOkButton
+                $Window.IsVisible | Should -BeFalse
+                $Ui.errorBannerTextBlock.Text | Should -Be 'Saved: Phones.'
+                @($Ui.dhcpGrid.Columns | Where-Object IsVisible | ForEach-Object Header) | Should -Be @('Policy Name', 'Processing Order', 'Status', 'Conditions', 'Description')
+                Invoke-Click $Ui.treeNewPolicyMenuItem
+                $Policy = $Ui.Dhcp.EditorWindow.Tag.Ui
+                $Policy.policyNameTextBox.Text = 'Hyper-V'
+                $Policy.policyMacAddressTextBox.Text = '00:15:5D*'
+                Invoke-Click $Policy.policyOkButton
+                @($Ui.dhcpGrid.ItemsSource | ForEach-Object { "$($_.Name) | $($_.Column1) | $($_.Column2) | $($_.Column3)" }) | Should -Be @(
+                    'Phones | 1 | Enabled | User Class = IP Phones', 'Hyper-V | 2 | Enabled | MAC Address = 00-15-5d*')
+                @($Ui.dhcpTreeView.SelectedItem.Children.Header) | Should -Be @('Phones', 'Hyper-V')
+
+                # A policy from its row: moved up, disabled.
+                $Ui.dhcpGrid.SelectedItem = @($Ui.dhcpGrid.ItemsSource | Where-Object Name -EQ 'Hyper-V')[0]
+                & $Shown 'row' | Should -Be @('NewPolicy', 'Options', 'DisablePolicy', 'MoveUp', 'Delete', 'Properties')
+                Invoke-Click $Ui.rowMoveUpMenuItem
+                $Ui.errorBannerTextBlock.Text | Should -Be 'Hyper-V: processing order 1.'
+                @($Ui.dhcpGrid.ItemsSource.Name) | Should -Be @('Hyper-V', 'Phones')
+                $Ui.dhcpGrid.SelectedItem = @($Ui.dhcpGrid.ItemsSource | Where-Object Name -EQ 'Hyper-V')[0]
+                & $Shown 'row' | Should -Be @('NewPolicy', 'Options', 'DisablePolicy', 'MoveDown', 'Delete', 'Properties')
+                Invoke-Click $Ui.rowDisablePolicyMenuItem
+                $Ui.errorBannerTextBlock.Text | Should -Be 'Hyper-V: disabled.'
+                @($Ui.dhcpGrid.ItemsSource | Where-Object Name -EQ 'Hyper-V' | ForEach-Object { "$($_.Column2) $($_.Opacity)" }) | Should -Be 'Disabled 0.55'
+
+                # A policy opened: its options, in those of the scope too.
+                & $Ui.OpenRow @($Ui.dhcpGrid.ItemsSource | Where-Object Name -EQ 'Phones')[0]
+                $Ui.nodeTitleTextBlock.Text | Should -Be 'Phones'
+                $Ui.nodePathTextBlock.Text | Should -Be 'dhcp01.corp.contoso.com - Scope [10.0.1.0] Paris - Workstations - User Class = IP Phones - Lease duration: 1 day(s)'
+                & $Shown 'tree' | Should -Be @('Options', 'DisablePolicy', 'MoveUp', 'Delete', 'Properties')
+                Invoke-Click $Ui.treeOptionsMenuItem
+                $Option = $Ui.Dhcp.EditorWindow.Tag.Ui
+                @($Option.optionLevelTextBlock.Text, $Option.optionUserPanel.IsVisible) | Should -Be @('Policy Phones of Scope [10.0.1.0] Paris - Workstations', $false)
+                $Option.optionComboBox.SelectedIndex = @($Option.optionComboBox.ItemsSource).IndexOf('066 Boot Server Host Name')
+                $Option.optionValueTextBox.Text = 'tftp.corp.contoso.com'
+                Invoke-Click $Option.optionOkButton
+                @($Ui.dhcpGrid.ItemsSource | ForEach-Object { "$($_.Name) | $($_.Column2) | $($_.Column4)" }) | Should -Be @('066 Boot Server Host Name | tftp.corp.contoso.com | Phones')
+                $Ui.dhcpGrid.SelectedItem = @($Ui.dhcpGrid.ItemsSource)[0]
+                Invoke-Click $Ui.rowPropertiesMenuItem
+                $Option = $Ui.Dhcp.EditorWindow.Tag.Ui
+                @($Ui.Dhcp.EditorWindow.Title, $Option.optionValueTextBox.Text) | Should -Be @('066 Boot Server Host Name Properties', 'tftp.corp.contoso.com')
+                $Ui.Dhcp.EditorWindow.Close()
+                $null = & $Ui.SelectPath @{ Kind = 'ScopeOptions'; Server = 'dhcp01.corp.contoso.com'; ScopeId = '10.0.1.0' }
+                @($Ui.dhcpGrid.ItemsSource | ForEach-Object { "$($_.Name) | $($_.Column4)" }) | Should -Be @('003 Router | ', '066 Boot Server Host Name | Phones')
+
+                # Its properties: renamed, its lease that of the scope again; its node shown again.
+                $null = & $Ui.SelectPath @{ Kind = 'Policy'; Server = 'dhcp01.corp.contoso.com'; ScopeId = '10.0.1.0'; Policy = 'Phones' }
+                Invoke-Click $Ui.treePropertiesMenuItem
+                $Window = $Ui.Dhcp.EditorWindow
+                $Policy = $Window.Tag.Ui
+                $Window.Title | Should -Be 'Phones Properties'
+                @($Policy.policyUserClassTextBox.Text, $Policy.policyRangeTextBox.Text, $Policy.policyLeaseCheckBox.IsChecked, $Policy.policyDaysUpDown.Value) | Should -Be @('IP Phones', '10.0.1.220 - 10.0.1.239', $true, 1)
+                $Policy.policyNameTextBox.Text = 'VoIP'
+                $Policy.policyLeaseCheckBox.IsChecked = $false
+                Invoke-Click $Policy.policyOkButton
+                $Window.IsVisible | Should -BeFalse
+                $Ui.nodeTitleTextBlock.Text | Should -Be 'VoIP'
+                $Saved = @($Server.ReadPolicies($Scope) | Where-Object Name -EQ 'VoIP')[0]
+                $Saved.LeaseDuration | Should -BeNullOrEmpty
+                @($Server.ReadOptions($Scope, '') | Where-Object PolicyName -EQ 'VoIP').OptionId | Should -Be @(66)
+
+                # A policy of the server: no range; its conditions, one of them holding.
+                $null = & $Ui.SelectPath @{ Kind = 'Policies'; Server = 'dhcp01.corp.contoso.com' }
+                $Ui.nodePathTextBlock.Text | Should -Be 'dhcp01.corp.contoso.com'
+                Invoke-Click $Ui.treeNewPolicyMenuItem
+                $Policy = $Ui.Dhcp.EditorWindow.Tag.Ui
+                $Policy.policyRangePanel.IsVisible | Should -BeFalse
+                $Policy.policyNameTextBox.Text = 'Microsoft'
+                $Policy.policyConditionComboBox.SelectedIndex = 1
+                $Policy.policyVendorClassTextBox.Text = 'Microsoft Windows 2000 Options'
+                $Policy.policyFqdnOperatorComboBox.SelectedIndex = 1
+                $Policy.policyFqdnTextBox.Text = '*.lab.corp.contoso.com'
+                Invoke-Click $Policy.policyOkButton
+                @($Ui.dhcpGrid.ItemsSource | ForEach-Object { "$($_.Name) | $($_.Column1) | $($_.Column3)" }) | Should -Be @(
+                    'Microsoft | 1 | Vendor Class = Microsoft Windows 2000 Options OR Fully Qualified Domain Name <> *.lab.corp.contoso.com')
+                @($Server.ReadPolicies($null)).Name | Should -Be @('Microsoft')
+
+                # A policy deleted from its node, with its options: its folder shown.
+                $null = & $Ui.SelectPath @{ Kind = 'Policy'; Server = 'dhcp01.corp.contoso.com'; ScopeId = '10.0.1.0'; Policy = 'VoIP' }
+                Invoke-Click $Ui.treeDeleteMenuItem
+                $Action = $Ui.Dhcp.ActionWindow.Tag.Ui
+                $Action.actionMessageTextBlock.Text | Should -Be 'Do you want to delete the policy VoIP? Its options are deleted with it.'
+                Invoke-Click $Action.actionOkButton
+                $Ui.errorBannerTextBlock.Text | Should -Be 'Deleted: VoIP.'
+                $Ui.nodeTitleTextBlock.Text | Should -Be 'Policies'
+                @($Ui.dhcpGrid.ItemsSource.Name) | Should -Be @('Hyper-V')
+                @($Server.ReadOptions($Scope, '')).OptionId | Should -Be @(3)
+
+                # The definition of its own deleted with its value.
+                $null = & $Ui.SelectPath @{ Kind = 'Definitions'; Server = 'dhcp01.corp.contoso.com' }
+                $Ui.dhcpGrid.SelectedItem = @($Ui.dhcpGrid.ItemsSource | Where-Object Name -EQ '252 WPAD')[0]
+                & $Shown 'row' | Should -Be @('NewDefinition', 'Delete', 'Properties')
+                Invoke-Click $Ui.rowDeleteMenuItem
+                $Action = $Ui.Dhcp.ActionWindow.Tag.Ui
+                $Action.actionMessageTextBlock.Text | Should -Be 'Do you want to delete the definition of the option 252 WPAD? Its values are deleted with it.'
+                Invoke-Click $Action.actionOkButton
+                @($Server.ReadOptions($null, '')).OptionId | Should -Not -Contain 252
+
+                # Kea: its policies and definitions, no classes.
+                $null = & $Ui.SelectPath @{ Kind = 'Server'; Server = 'http://kea01.corp.contoso.com:8000/' }
+                @($Ui.dhcpGrid.ItemsSource.Name) | Should -Be @('Scope [10.0.3.0] Lyon - Workstations', 'Server Options', 'Policies', 'Option Definitions')
             }
         }
 
@@ -2909,7 +3123,7 @@ InModuleScope -ModuleName OADUC {
                     $Shown = { param($Prefix) $null = & $Ui.UpdateMenu -Prefix $Prefix; @(foreach ($Name in $DhcpActions) { if ($Ui["$Prefix$($Name)MenuItem"].IsVisible) { $Name } }) }
                     & $Shown 'tree' | Should -BeNullOrEmpty -Because 'no domain to authorize a server in'
                     $null = & $Ui.SelectPath @{ Kind = 'Server'; Server = '127.0.0.1' }
-                    @($Ui.dhcpGrid.ItemsSource.Name) | Should -Be @('Scope [192.168.252.0] Workstations', 'Server Options')
+                    @($Ui.dhcpGrid.ItemsSource.Name) | Should -Be @('Scope [192.168.252.0] Workstations', 'Server Options', 'Policies', 'Option Definitions')
                     & $Shown 'tree' | Should -Be @('Credential') -Because 'dhcpd.conf is not written'
                     $null = & $Ui.SelectPath @{ Kind = 'Scope'; Server = '127.0.0.1'; ScopeId = '192.168.252.0' }
                     & $Shown 'tree' | Should -Be @('NewReservation', 'Properties')
@@ -2941,10 +3155,10 @@ InModuleScope -ModuleName OADUC {
                     param($Ui)
                     $null = & $Ui.SelectPath @{ Kind = 'Scope'; Server = 'dhcp01.corp.contoso.com'; ScopeId = '10.0.1.0' }
                     $Ui.nodeTitleTextBlock.Text | Should -Be "`u{C9}tendue [10.0.1.0] Paris - Workstations"
-                    @($Ui.dhcpGrid.ItemsSource.Name) | Should -Be @("Pool d'adresses", 'Baux d''adresses', "R`u{E9}servations", "Options d'`u{E9}tendue")
+                    @($Ui.dhcpGrid.ItemsSource.Name) | Should -Be @("Pool d'adresses", 'Baux d''adresses', "R`u{E9}servations", "Options d'`u{E9}tendue", "Strat`u{E9}gies")
                     $null = & $Ui.SelectPath @{ Kind = 'Leases'; Server = 'dhcp01.corp.contoso.com'; ScopeId = '10.0.1.0' }
                     @($Ui.dhcpGrid.Columns | Where-Object IsVisible | ForEach-Object Header) | Should -Be @("Adresse IP du client", 'Nom', "Expiration du bail", 'ID unique')
-                    @($Ui.rowAddReservationMenuItem.Header, $Ui.treeNewScopeMenuItem.Header) | Should -Be @("Ajouter `u{E0} la r`u{E9}servation", "Nouvelle `u{E9}tendue...")
+                    @($Ui.rowAddReservationMenuItem.Header, $Ui.treeNewScopeMenuItem.Header, $Ui.treeNewPolicyMenuItem.Header, $Ui.treeMoveUpMenuItem.Header) | Should -Be @("Ajouter `u{E0} la r`u{E9}servation", "Nouvelle `u{E9}tendue...", "Nouvelle strat`u{E9}gie...", 'Monter')
                     $Ui.dhcpGrid.SelectedItem = @($Ui.dhcpGrid.ItemsSource | Where-Object Name -EQ '10.0.1.101')[0]
                     Invoke-Click $Ui.rowAddReservationMenuItem
                     @($Ui.Dhcp.EditorWindow.Title, $Ui.Dhcp.EditorWindow.Tag.Ui.reservationOkButton.Content) | Should -Be @("Nouvelle r`u{E9}servation", 'OK')

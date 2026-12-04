@@ -38,6 +38,9 @@ $script:OADUCAuditActionText = [ordered]@{
     AddDhcpReservation = 'DHCP reservation added'; SetDhcpReservation = 'DHCP reservation changed'; RemoveDhcpReservation = 'DHCP reservation deleted'
     RemoveDhcpLease = 'DHCP lease deleted'; SetDhcpOption = 'DHCP option set'; RemoveDhcpOption = 'DHCP option deleted'
     AuthorizeDhcpServer = 'DHCP server authorized'; UnauthorizeDhcpServer = 'DHCP server unauthorized'
+    AddDhcpOptionDefinition = 'DHCP option defined'; SetDhcpOptionDefinition = 'DHCP option definition changed'; RemoveDhcpOptionDefinition = 'DHCP option definition deleted'
+    AddDhcpClass = 'DHCP class added'; SetDhcpClass = 'DHCP class changed'; RemoveDhcpClass = 'DHCP class deleted'
+    NewDhcpPolicy = 'DHCP policy created'; SetDhcpPolicy = 'DHCP policy changed'; RemoveDhcpPolicy = 'DHCP policy deleted'
 }
 
 # What an action is, in the language of the interface; the action itself when unknown.

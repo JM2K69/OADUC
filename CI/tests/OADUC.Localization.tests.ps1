@@ -24,7 +24,7 @@ InModuleScope -ModuleName OADUC {
             [void]$Keys.Add('Unassigned')
             # The DHCP: the columns of each kind of node, the states of a scope, the levels and
             # names of the options.
-            foreach ($Kind in 'Root', 'Server', 'Scope', 'Pool', 'Leases', 'Reservations', 'Options') { foreach ($Key in (Get-OADUCDhcpColumn -Kind $Kind)) { if ($Key) { [void]$Keys.Add($Key) } } }
+            foreach ($Kind in 'Root', 'Server', 'Scope', 'Pool', 'Leases', 'Reservations', 'Policies', 'Definitions', 'Classes', 'Options') { foreach ($Key in (Get-OADUCDhcpColumn -Kind $Kind)) { if ($Key) { [void]$Keys.Add($Key) } } }
             foreach ($Key in 'Active', 'Inactive', 'Server', 'Scope', 'Reservation') { [void]$Keys.Add($Key) }
             foreach ($Definition in $script:OADUCDhcpOptionDefinition) { [void]$Keys.Add($Definition.Name) }
             # The checks of the settings of a PSO, said in the language of the interface

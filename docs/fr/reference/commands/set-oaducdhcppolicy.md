@@ -146,7 +146,7 @@ Its ranges, replaced; @() takes them out.
 
 ### -LeaseDuration
 
-How long its clients keep their address (Windows).
+How long its clients keep their address; 0 takes it out: its clients get that of the scope.
 
 | Type | Obligatoire | Position | Valeur par défaut | Accepte le pipeline |
 |---|---|---|---|---|
