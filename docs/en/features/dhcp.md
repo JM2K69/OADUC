@@ -85,7 +85,9 @@ option chosen in the list of the options the server defines (`003 Router`, `006 
 Domain Name`, `042 NTP Servers`, `066 Boot Server Host Name`... and those of its administrator), the
 type of its value said (an address, a number, a text, one or more), its values one a line, checked as
 its definition wants them. On a server of Windows, the vendor class chooses among the options it
-defines (*Microsoft Windows 2000 Options*...), the user class gives the option to its clients only.
+defines (*Microsoft Windows 2000 Options*...), the user class gives the option to its clients only:
+in a scope, Windows keeps it as a policy named as the class, whose condition is that class (as
+`Set-DhcpServerv4OptionValue -UserClass` does), listed with the other policies.
 The option of a reservation takes the place of the one of its scope, the one of a scope the one of the
 server. On an option, **Properties** and **Delete**: the clients get it from the level above.
 

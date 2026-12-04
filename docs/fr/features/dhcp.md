@@ -90,7 +90,9 @@ une stratégie : l'option choisie dans la liste des options que le serveur défi
 démarrage`... et celles de son administrateur), le type de sa valeur dit (une adresse, un nombre, un
 texte, un ou plusieurs), ses valeurs une par ligne, vérifiées comme sa définition les veut. Sur un
 serveur de Windows, la classe de fournisseur choisit parmi les options qu'elle définit (*Microsoft
-Windows 2000 Options*...), la classe utilisateur donne l'option à ses seuls clients. L'option d'une
+Windows 2000 Options*...), la classe utilisateur donne l'option à ses seuls clients : dans une
+étendue, Windows la garde comme une stratégie au nom de la classe, dont la condition est cette classe
+(comme le fait `Set-DhcpServerv4OptionValue -UserClass`), listée avec les autres stratégies. L'option d'une
 réservation prend la place de celle de son étendue, celle d'une étendue celle du serveur. Sur une
 option, **Propriétés** et **Supprimer** : les clients la reçoivent du niveau au-dessus.
 
