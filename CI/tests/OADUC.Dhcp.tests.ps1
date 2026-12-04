@@ -115,6 +115,163 @@ InModuleScope -ModuleName OADUC {
         function Get-TestKeaConfiguration { ConvertFrom-Json -InputObject $script:TestKea.Configuration -AsHashtable -Depth 100 }
         function Get-TestKeaSubnet { param([int]$Id = 1) @((Get-TestKeaConfiguration)['subnet4']) | Where-Object { $_['id'] -eq $Id } }
 
+        # A DHCP server of Windows simulated behind Invoke-OADUCDhcpApi (the calls of dhcpsapi.dll and
+        # of MS-DHCPM): its scope 192.168.250.0, the definitions of its options, its classes, its
+        # policies, the values of its options by level and set (a user class or a policy, a vendor
+        # class); the operations it was asked.
+        function New-TestWindowsDhcp {
+            $number = { param($Address) [uint32](ConvertTo-OADUCDhcpAddressNumber -Address $Address) }
+            $definition = { param($Id, $Name, $Type, $IsArray, $Vendor) [OADUCDhcpApiOptionInfo]@{ Id = $Id; Name = $Name; Comment = ''; Type = $Type; IsArray = $IsArray; Default = [string[]]@(); VendorName = "$Vendor" } }
+            $value = { param($Level, $Subnet, $Id, $Type, [string[]]$Values) @{ Level = $Level; Subnet = [uint32]$Subnet; Set = ''; Policy = $false; Vendor = ''; Id = $Id; Type = $Type; Values = $Values } }
+            $script:TestWindows = @{
+                Subnet = & $number 192.168.250.0
+                Definitions = [System.Collections.Generic.List[OADUCDhcpApiOptionInfo]]@(
+                    & $definition 3 'Router' 4 $true
+                    & $definition 6 'DNS Servers' 4 $true
+                    & $definition 15 'DNS Domain Name' 5 $false
+                    & $definition 51 'Lease' 2 $false
+                    & $definition 66 'Boot Server Host Name' 5 $false
+                    & $definition 67 'Bootfile Name' 5 $false
+                    & $definition 1 'Microsoft Disable Netbios Option' 2 $false 'Microsoft Windows 2000 Options'
+                    & $definition 2 'Microsoft Release DHCP Lease On Shutdown Option' 2 $false 'Microsoft Windows 2000 Options'
+                )
+                Classes = [System.Collections.Generic.List[OADUCDhcpApiClass]]@(
+                    [OADUCDhcpApiClass]@{ Name = 'Microsoft Windows 2000 Options'; Comment = 'Microsoft vendor-specific options'; IsVendor = $true; Data = [System.Text.Encoding]::ASCII.GetBytes('MSFT 5.0') }
+                    [OADUCDhcpApiClass]@{ Name = 'Phones'; Comment = 'IP phones'; IsVendor = $false; Data = [System.Text.Encoding]::ASCII.GetBytes('PHONE') }
+                )
+                Policies = [System.Collections.Generic.List[OADUCDhcpApiPolicy]]::new()
+                Values = [System.Collections.Generic.List[hashtable]]@(
+                    & $value 1 0 6 4 '10.0.0.10'
+                    & $value 2 (& $number 192.168.250.0) 3 4 '192.168.250.1'
+                    & $value 2 (& $number 192.168.250.0) 51 2 '28800'
+                )
+                Calls = [System.Collections.Generic.List[string]]::new()
+            }
+            [OADUCWindowsDhcpServer]::new('dhcp1.contoso.com')
+        }
+
+        # The policies of a level (the server, a scope) by their rank, renumbered from 1 with $Moved
+        # at its rank.
+        function Set-TestWindowsPolicyOrder {
+            param([bool]$Global, [uint32]$Subnet, [OADUCDhcpApiPolicy]$Moved)
+            $level = [System.Collections.Generic.List[OADUCDhcpApiPolicy]]@($script:TestWindows.Policies | Where-Object { $_.IsGlobal -eq $Global -and ($Global -or $_.Subnet -eq $Subnet) -and $_ -ne $Moved } | Sort-Object Order)
+            if ($Moved) { $level.Insert([Math]::Min([Math]::Max([int]$Moved.Order, 1), $level.Count + 1) - 1, $Moved) }
+            for ($i = 0; $i -lt $level.Count; $i++) { $level[$i].Order = [uint32]($i + 1) }
+        }
+
+        function Invoke-TestWindowsDhcpApi {
+            param([string]$Operation, [object[]]$ArgumentList)
+            $state = $script:TestWindows
+            $a = @($ArgumentList)
+            $state.Calls.Add(("$Operation " + (@($a | ForEach-Object { if ($_ -is [OADUCDhcpApiPolicy]) { $_.Name } elseif ($_ -is [array]) { @($_) -join ',' } else { "$_" } }) -join ' ')).TrimEnd())
+            $findPolicy = {
+                param($Global, $Subnet, $Name)
+                $found = @($state.Policies | Where-Object { $_.IsGlobal -eq [bool]$Global -and ([bool]$Global -or $_.Subnet -eq [uint32]$Subnet) -and $_.Name -eq $Name })
+                if (-not $found.Count) { throw "The DHCP server dhcp1.contoso.com: the policy $Name does not exist (20097)" }
+                $found[0]
+            }
+            switch ($Operation) {
+                'GetVersion' { return '10.0' }
+                'EnumSubnets' { return $state.Subnet }
+                'GetSubnetInfo' { return [pscustomobject]@{ Address = $state.Subnet; Mask = [uint32]4294967040; Name = 'OADUC Tests'; Comment = ''; State = 0 } }
+                'EnumRanges' {
+                    if ($a[1]) { return }
+                    return [pscustomobject]@{ Start = [uint32](ConvertTo-OADUCDhcpAddressNumber -Address 192.168.250.100); End = [uint32](ConvertTo-OADUCDhcpAddressNumber -Address 192.168.250.200) }
+                }
+                'EnumOptionValues' {
+                    return @($state.Values | Where-Object { $_.Level -eq $a[0] -and $_.Subnet -eq [uint32]$a[1] -and -not $_.Set -and -not $_.Vendor } | ForEach-Object { [OADUCDhcpApiOption]@{ Id = $_.Id; Type = $_.Type; Values = $_.Values } })
+                }
+                'GetAllOptions' { return $state.Definitions.ToArray() }
+                'SetOptionInfo' {
+                    $found = @($state.Definitions | Where-Object { $_.Id -eq [uint32]$a[0] -and $_.VendorName -eq "$($a[1])" })
+                    if ($a[7]) {
+                        if ($found.Count) { throw "Defining the option $($a[0]) on dhcp1.contoso.com: The specified option already exists (20010)" }
+                        $state.Definitions.Add([OADUCDhcpApiOptionInfo]@{ Id = $a[0]; VendorName = "$($a[1])"; Name = $a[2]; Comment = $a[3]; Type = $a[4]; IsArray = $a[5]; Default = [string[]]@($a[6]) })
+                        return
+                    }
+                    if (-not $found.Count) { throw "Changing the definition of the option $($a[0]) on dhcp1.contoso.com: The specified option does not exist (20012)" }
+                    $found[0].Name = $a[2]; $found[0].Comment = $a[3]; $found[0].Default = [string[]]@($a[6])
+                }
+                'RemoveOption' {
+                    $found = @($state.Definitions | Where-Object { $_.Id -eq [uint32]$a[0] -and $_.VendorName -eq "$($a[1])" })
+                    if (-not $found.Count) { throw "Deleting the definition of the option $($a[0]) on dhcp1.contoso.com: The specified option does not exist (20012)" }
+                    $null = $state.Definitions.Remove($found[0])
+                    foreach ($each in @($state.Values | Where-Object { $_.Id -eq [int]$a[0] -and $_.Vendor -eq "$($a[1])" })) { $null = $state.Values.Remove($each) }
+                }
+                'GetAllOptionValues' {
+                    # The sets of the policies (V4) or, without them, those of the classes: the
+                    # policies among them too, by their names, and the options of a vendor class
+                    # numbered after 256.
+                    return @($state.Values | Where-Object { $_.Level -eq $a[0] -and $_.Subnet -eq [uint32]$a[1] -and (-not $a[3] -or $_.Policy) } | ForEach-Object {
+                            if ($a[3]) { [OADUCDhcpApiOption]@{ Id = $_.Id; Type = $_.Type; Values = $_.Values; PolicyName = $_.Set; VendorName = $_.Vendor } }
+                            else { [OADUCDhcpApiOption]@{ Id = $(if ($_.Vendor) { $_.Id + 256 } else { $_.Id }); Type = $_.Type; Values = $_.Values; ClassName = $_.Set; VendorName = $_.Vendor } }
+                        })
+                }
+                { $_ -in 'SetOptionValueOf', 'RemoveOptionValueOf' } {
+                    $set = if ($a[4]) { "$($a[4])" } else { "$($a[5])" }
+                    $vendor = "$($a[6])"
+                    if ($a[4]) { $null = & $findPolicy ($a[1] -eq 1) $a[2] $a[4] }
+                    $same = @($state.Values | Where-Object { $_.Id -eq [int]$a[0] -and $_.Level -eq [int]$a[1] -and $_.Subnet -eq [uint32]$a[2] -and $_.Set -eq $set -and $_.Policy -eq [bool]$a[4] -and $_.Vendor -eq $vendor })
+                    if ($Operation -eq 'RemoveOptionValueOf') {
+                        if (-not $same.Count) { throw "Deleting the option $($a[0]) on dhcp1.contoso.com: The specified option does not exist (20012)" }
+                        $null = $state.Values.Remove($same[0])
+                        return
+                    }
+                    if (-not @($state.Definitions | Where-Object { $_.Id -eq [uint32]$a[0] -and $_.VendorName -eq $vendor }).Count) { throw "Setting the option $($a[0]) on dhcp1.contoso.com: The specified option does not exist (20012)" }
+                    foreach ($each in $same) { $null = $state.Values.Remove($each) }
+                    $state.Values.Add(@{ Level = [int]$a[1]; Subnet = [uint32]$a[2]; Set = $set; Policy = [bool]$a[4]; Vendor = $vendor; Id = [int]$a[0]; Type = [int]$a[7]; Values = [string[]]@($a[8]) })
+                }
+                'EnumClasses' { return $state.Classes.ToArray() }
+                'SetClass' {
+                    $found = @($state.Classes | Where-Object Name -EQ $a[0])
+                    if ($a[4]) {
+                        if ($found.Count) { throw "Adding the class $($a[0]) on dhcp1.contoso.com: The class name is already in use (20045)" }
+                        $state.Classes.Add([OADUCDhcpApiClass]@{ Name = $a[0]; Comment = $a[1]; IsVendor = $a[2]; Data = [byte[]]$a[3] })
+                        return
+                    }
+                    $found[0].Comment = $a[1]; $found[0].Data = [byte[]]$a[3]
+                }
+                'DeleteClass' { $null = $state.Classes.Remove(@($state.Classes | Where-Object Name -EQ $a[0])[0]) }
+                'EnumPolicies' { return @($state.Policies | Where-Object { $_.IsGlobal -eq [bool]$a[0] -and ([bool]$a[0] -or $_.Subnet -eq [uint32]$a[1]) } | Sort-Object Order) }
+                'CreatePolicy' {
+                    $sent = $a[0]
+                    if (@($state.Policies | Where-Object { $_.IsGlobal -eq $sent.IsGlobal -and $_.Subnet -eq $sent.Subnet -and $_.Name -eq $sent.Name }).Count) { throw "Creating the policy $($sent.Name) on dhcp1.contoso.com: The policy already exists (20096)" }
+                    $policy = [OADUCDhcpApiPolicy]@{ Name = $sent.Name; IsGlobal = $sent.IsGlobal; Subnet = $sent.Subnet; Order = $sent.Order; Description = $sent.Description; Enabled = $sent.Enabled; Conditions = $sent.Conditions; Expressions = $sent.Expressions; Ranges = $sent.Ranges }
+                    $state.Policies.Add($policy)
+                    Set-TestWindowsPolicyOrder -Global $policy.IsGlobal -Subnet $policy.Subnet -Moved $policy
+                }
+                'SetPolicy' {
+                    $fields = [uint32]$a[0]
+                    $policy = & $findPolicy $a[1] $a[2] $a[3]
+                    $sent = $a[4]
+                    if ($fields -band 0x04) { $policy.Conditions = $sent.Conditions; $policy.Expressions = $sent.Expressions }
+                    if ($fields -band 0x10) { $policy.Description = $sent.Description }
+                    if ($fields -band 0x20) { $policy.Enabled = $sent.Enabled }
+                    if ($fields -band 0x01) {
+                        foreach ($each in @($state.Values | Where-Object { $_.Policy -and $_.Set -eq $policy.Name })) { $each.Set = $sent.Name }
+                        $policy.Name = $sent.Name
+                    }
+                    if ($fields -band 0x02) {
+                        $policy.Order = $sent.Order
+                        Set-TestWindowsPolicyOrder -Global $policy.IsGlobal -Subnet $policy.Subnet -Moved $policy
+                    }
+                }
+                'DeletePolicy' {
+                    $policy = & $findPolicy $a[0] $a[1] $a[2]
+                    $null = $state.Policies.Remove($policy)
+                    foreach ($each in @($state.Values | Where-Object { $_.Policy -and $_.Set -eq $policy.Name })) { $null = $state.Values.Remove($each) }
+                    Set-TestWindowsPolicyOrder -Global $policy.IsGlobal -Subnet $policy.Subnet
+                }
+                'ChangePolicyRange' {
+                    $policy = & $findPolicy $false $a[0] $a[1]
+                    $ranges = @($policy.Ranges | Where-Object { $_ -and -not ($_.Start -eq [uint32]$a[2] -and $_.End -eq [uint32]$a[3]) })
+                    if ($a[4]) { $ranges += [OADUCDhcpApiRange]@{ Start = $a[2]; End = $a[3] } }
+                    $policy.Ranges = [OADUCDhcpApiRange[]]$ranges
+                }
+                default { throw "The DHCP server simulated does not know $Operation." }
+            }
+        }
+
         # dhcpd.conf and dhcpd.leases of an ISC dhcpd.
         $IscConfiguration = @'
 # OADUC tests
@@ -470,18 +627,18 @@ public class OADUCTestOmapiServer : IDisposable {
         }
 
         It 'Checks the values of an option as its type wants them' {
-            $Dns = Get-OADUCDhcpOptionDefinition -Id 6
+            $Dns = Get-OADUCDhcpOptionCatalogEntry -Id 6
             $Dns.Kea | Should -Be 'domain-name-servers'
-            (Get-OADUCDhcpOptionDefinition -KeaName 'routers').Id | Should -Be 3
-            (Get-OADUCDhcpOptionDefinition -IscName 'bootfile-name').Id | Should -Be 67
-            (Get-OADUCDhcpOptionDefinition -Id 252).Name | Should -Be 'Option 252'
+            (Get-OADUCDhcpOptionCatalogEntry -KeaName 'routers').Id | Should -Be 3
+            (Get-OADUCDhcpOptionCatalogEntry -IscName 'bootfile-name').Id | Should -Be 67
+            (Get-OADUCDhcpOptionCatalogEntry -Id 252).Name | Should -Be 'Option 252'
             # Its values come as one array: the parentheses give them one by one to Should.
             (ConvertTo-OADUCDhcpOptionValue -Definition $Dns -Value @(' 10.0.0.10', '10.0.0.11 ')) | Should -Be @('10.0.0.10', '10.0.0.11')
             { ConvertTo-OADUCDhcpOptionValue -Definition $Dns -Value @('dns1') } | Should -Throw '*is not an IPv4 address*'
-            { ConvertTo-OADUCDhcpOptionValue -Definition (Get-OADUCDhcpOptionDefinition -Id 15) -Value @('a', 'b') } | Should -Throw '*takes one value*'
-            { ConvertTo-OADUCDhcpOptionValue -Definition (Get-OADUCDhcpOptionDefinition -Id 26) -Value @('70000') } | Should -Throw '*from 0 to 65535*'
+            { ConvertTo-OADUCDhcpOptionValue -Definition (Get-OADUCDhcpOptionCatalogEntry -Id 15) -Value @('a', 'b') } | Should -Throw '*takes one value*'
+            { ConvertTo-OADUCDhcpOptionValue -Definition (Get-OADUCDhcpOptionCatalogEntry -Id 26) -Value @('70000') } | Should -Throw '*from 0 to 65535*'
             { ConvertTo-OADUCDhcpOptionValue -Definition $Dns -Value @() } | Should -Throw '*needs a value*'
-            (ConvertTo-OADUCDhcpOptionValue -Definition (Get-OADUCDhcpOptionDefinition -Id 46) -Value @('8')) | Should -Be @('8')
+            (ConvertTo-OADUCDhcpOptionValue -Definition (Get-OADUCDhcpOptionCatalogEntry -Id 46) -Value @('8')) | Should -Be @('8')
         }
     }
 
@@ -592,6 +749,66 @@ public class OADUCTestOmapiServer : IDisposable {
             $Read = ConvertFrom-OADUCDhcpServerValue -Value $Value
             $Read.IPAddress | Should -Be '172.19.0.1'
             $Read.DnsName | Should -Be 'adds.powershell.labo'
+        }
+
+        It 'Defines an option of its own, gives it a value, and keeps the standard ones' {
+            $PSDefaultParameterValues['*-OADUCDhcp*:ErrorAction'] = 'Stop'
+            @($Windows | Get-OADUCDhcpOptionDefinition -OptionId 6).Type | Should -Be 'IPv4Address'
+            $Definition = $Windows | Add-OADUCDhcpOptionDefinition -OptionId 252 -Name WPAD -Type String -Description Proxy -PassThru
+            $Definition.IsStandard | Should -BeFalse
+            ($Definition | Set-OADUCDhcpOptionDefinition -Description 'Proxy autodiscovery' -PassThru).Description | Should -Be 'Proxy autodiscovery'
+            ($Windows | Set-OADUCDhcpOption -OptionId 252 -Value 'http://wpad/wpad.dat' -PassThru).Name | Should -Be 'WPAD'
+            { $Windows | Add-OADUCDhcpOptionDefinition -OptionId 253 -Name 'DNS Servers' -Type String -ErrorAction Stop } | Should -Throw '*is named DNS Servers already*'
+            { $Windows | Get-OADUCDhcpOptionDefinition -OptionId 6 | Remove-OADUCDhcpOptionDefinition -Confirm:$false -ErrorAction Stop } | Should -Throw '*standard option*'
+            $Windows | Get-OADUCDhcpOptionDefinition -OptionId 252 | Remove-OADUCDhcpOptionDefinition -Confirm:$false
+            @($Windows | Get-OADUCDhcpOption).OptionId | Should -Not -Contain 252
+            ($Windows | Set-OADUCDhcpOption -OptionId 1 -Value 1 -VendorClass 'Microsoft Windows 2000 Options' -PassThru).Name | Should -Be 'Microsoft Disable Netbios Option'
+            { $Windows | Set-OADUCDhcpOption -OptionId 9 -Value 1 -VendorClass 'Microsoft Windows 2000 Options' -ErrorAction Stop } | Should -Throw '*defines no option 9*'
+        }
+
+        It 'Adds a class, a policy of a scope naming it and one of the server, their options; renames and deletes them' {
+            $PSDefaultParameterValues['*-OADUCDhcp*:ErrorAction'] = 'Stop'
+            @($Windows | Get-OADUCDhcpClass -Type Vendor).Name | Should -Contain 'Microsoft Windows 2000 Options'
+            $Class = $Windows | Add-OADUCDhcpClass -Name 'IP Phones' -Type Vendor -Data Polycom -PassThru
+            $Class.DataHex | Should -Be '50-6f-6c-79-63-6f-6d'
+            $Policy = $Scope | New-OADUCDhcpPolicy -Name Phones -VendorClass EQ, 'IP Phones' -Range 10.0.1.120-10.0.1.129 -PassThru
+            $Policy.ProcessingOrder | Should -Be 1
+            $Policy.ScopeId | Should -Be '10.0.1.0'
+            $Option = $Policy | Set-OADUCDhcpOption -OptionId 66 -Value tftp.corp.contoso.com -PassThru
+            $Option.PolicyName | Should -Be 'Phones'
+            $Option.Level | Should -Be 'Scope'
+            $Server = $Windows | New-OADUCDhcpPolicy -Name 'Hyper-V' -MacAddress EQ, 00-15-5D* -PassThru
+            $Server.ScopeId | Should -BeNullOrEmpty
+            "$($Server.Conditions)" | Should -Be 'MacAddress EQ 00-15-5d*'
+            @($Scope | Get-OADUCDhcpOption).OptionId | Should -Be @(3, 66)
+            $Renamed = $Policy | Set-OADUCDhcpPolicy -NewName VoIP -Enabled $false -PassThru
+            $Renamed.Enabled | Should -BeFalse
+            ($Renamed | Get-OADUCDhcpOption).PolicyName | Should -Be 'VoIP'
+            { $Class | Remove-OADUCDhcpClass -Confirm:$false -ErrorAction Stop } | Should -Throw '*policy VoIP*'
+            { $Scope | New-OADUCDhcpPolicy -Name Other -VendorClass EQ, Nobody -ErrorAction Stop } | Should -Throw '*no vendor class Nobody*'
+            { $Scope | New-OADUCDhcpPolicy -Name Other -MacAddress EQ, 00-15-5d* -Range 10.0.1.125-10.0.1.130 -ErrorAction Stop } | Should -Throw '*overlaps a range of the policy VoIP*'
+            $Renamed | Remove-OADUCDhcpPolicy -Confirm:$false
+            @($Scope | Get-OADUCDhcpOption).OptionId | Should -Be @(3)
+            @($Scope | Get-OADUCDhcpPolicy).Count | Should -Be 0
+            $Class | Remove-OADUCDhcpClass -Confirm:$false
+            @($Windows | Get-OADUCDhcpClass).Name | Should -Not -Contain 'IP Phones'
+        }
+
+        It 'Defines options as Kea does (a record, no default value), its classes as policies' {
+            $PSDefaultParameterValues['*-OADUCDhcp*:ErrorAction'] = 'Stop'
+            $KeaMemory = Get-OADUCDhcpServer -Directory $Directory | Where-Object Name -Like '*kea*'
+            ($KeaMemory | Get-OADUCDhcpOptionDefinition -OptionId 78).Type | Should -Be 'Record'
+            ($KeaMemory | Set-OADUCDhcpOption -OptionId 19 -Value true -PassThru).Value | Should -Be @('true')
+            ($KeaMemory | Set-OADUCDhcpOption -OptionId 78 -Value 'true, 10.0.0.1, 10.0.0.2' -PassThru).Value | Should -Be @('true, 10.0.0.1, 10.0.0.2')
+            { $KeaMemory | Add-OADUCDhcpOptionDefinition -OptionId 230 -Name 'my-option' -Type String -DefaultValue x -ErrorAction Stop } | Should -Throw '*no default value*'
+            $Record = $KeaMemory | Add-OADUCDhcpOptionDefinition -OptionId 230 -Name 'my-record' -Type Record -RecordType uint8, ipv4-address -Multiple -PassThru
+            $Record.RecordTypes | Should -Be @('uint8', 'ipv4-address')
+            ($KeaMemory | Set-OADUCDhcpOption -OptionId 230 -Value '3, 10.0.0.1, 10.0.0.2' -PassThru).Value | Should -Be @('3, 10.0.0.1, 10.0.0.2')
+            $Record | Remove-OADUCDhcpOptionDefinition -Confirm:$false
+            @($KeaMemory | Get-OADUCDhcpOption).OptionId | Should -Not -Contain 230
+            { $KeaMemory | Add-OADUCDhcpClass -Name Phones -Type User -Data PHONE -ErrorAction Stop } | Should -Throw '*classes are those of Windows*'
+            $Policy = $KeaMemory | New-OADUCDhcpPolicy -Name pxe -VendorClass EQ, PXEClient* -PassThru
+            "$($Policy.Conditions)" | Should -Be 'VendorClass EQ PXEClient*'
         }
     }
 
@@ -753,7 +970,7 @@ public class OADUCTestOmapiServer : IDisposable {
             ((Get-TestKeaSubnet)['option-data'] | Where-Object { $_['name'] -eq 'domain-name-servers' })['data'] | Should -Be '192.168.250.1, 192.168.250.2'
             $Scope | Get-OADUCDhcpOption -OptionId 6 | Remove-OADUCDhcpOption -Confirm:$false
             @((Get-TestKeaSubnet)['option-data']).Count | Should -Be 1
-            { $Scope | Set-OADUCDhcpOption -OptionId 252 -Value 'http://wpad/wpad.dat' -ErrorAction Stop } | Should -Throw '*does not name the option 252*'
+            { $Scope | Set-OADUCDhcpOption -OptionId 252 -Value 'http://wpad/wpad.dat' -ErrorAction Stop } | Should -Throw '*does not define the option 252*'
             { $Kea | Get-OADUCDhcpOption -OptionId 6 | Remove-OADUCDhcpOption -WhatIf } | Should -Not -Throw
             @((Get-TestKeaConfiguration)['option-data']).Count | Should -Be 1
         }
@@ -762,6 +979,83 @@ public class OADUCTestOmapiServer : IDisposable {
             $Scope | Get-OADUCDhcpLease | Where-Object IPAddress -EQ 192.168.250.120 | Remove-OADUCDhcpLease -Confirm:$false
             $script:TestKea.Leases.Count | Should -Be 2
             { $Scope | Get-OADUCDhcpLease -State Reserved | Remove-OADUCDhcpLease -Confirm:$false -ErrorAction Stop } | Should -Throw '*delete the reservation*'
+        }
+
+        It 'Defines an option in its option-def, renames it with its values, and deletes it with them' {
+            $PSDefaultParameterValues['*-OADUCDhcp*:ErrorAction'] = 'Stop'
+            $Definition = $Kea | Add-OADUCDhcpOptionDefinition -OptionId 252 -Name wpad -Type String -Description 'Proxy' -PassThru
+            $Definition.KeaName | Should -Be 'wpad'
+            $Written = @((Get-TestKeaConfiguration)['option-def'])
+            $Written[0]['code'] | Should -Be 252
+            $Written[0]['type'] | Should -Be 'string'
+            $Written[0]['space'] | Should -Be 'dhcp4'
+            $Written[0]['user-context']['description'] | Should -Be 'Proxy'
+            $Scope | Set-OADUCDhcpOption -OptionId 252 -Value 'http://wpad/wpad.dat'
+            ((Get-TestKeaSubnet)['option-data'] | Where-Object { $_['name'] -eq 'wpad' })['data'] | Should -Be 'http://wpad/wpad.dat'
+            $null = $Definition | Set-OADUCDhcpOptionDefinition -Name proxy -PassThru
+            ((Get-TestKeaSubnet)['option-data'] | Where-Object { $_['name'] -eq 'proxy' })['data'] | Should -Be 'http://wpad/wpad.dat'
+            ($Scope | Get-OADUCDhcpOption -OptionId 252).Name | Should -Be 'proxy'
+            $Kea | Get-OADUCDhcpOptionDefinition -OptionId 252 | Remove-OADUCDhcpOptionDefinition -Confirm:$false
+            @((Get-TestKeaConfiguration)['option-def'] | Where-Object { $_ }).Count | Should -Be 0
+            @((Get-TestKeaSubnet)['option-data'] | Where-Object { $_['name'] -in 'wpad', 'proxy' }).Count | Should -Be 0
+            { $Kea | Get-OADUCDhcpOptionDefinition -OptionId 6 | Remove-OADUCDhcpOptionDefinition -Confirm:$false -ErrorAction Stop } | Should -Throw '*standard option*'
+        }
+
+        It 'Writes a policy of a scope as a client class tested for its subnet, its options and lease duration in it' {
+            $PSDefaultParameterValues['*-OADUCDhcp*:ErrorAction'] = 'Stop'
+            $Policy = $Scope | New-OADUCDhcpPolicy -Name phones -VendorClass EQ, Polycom*, Yealink -LeaseDuration 01:00:00 -Description 'IP phones' -PassThru
+            $Class = @((Get-TestKeaConfiguration)['client-classes'])[0]
+            $Class['name'] | Should -Be 'phones'
+            $Class['test'] | Should -Be "(substring(option[60].hex,0,7) == 'Polycom' or option[60].hex == 'Yealink')"
+            $Class['only-if-required'] | Should -BeTrue
+            $Class['valid-lifetime'] | Should -Be 3600
+            $Class['user-context']['oaduc-policy']['scope'] | Should -Be '192.168.250.0'
+            (Get-TestKeaSubnet)['require-client-classes'] | Should -Be @('phones')
+            $Policy | Set-OADUCDhcpOption -OptionId 66 -Value tftp.phones.lab
+            (@((Get-TestKeaConfiguration)['client-classes'])[0]['option-data'] | Where-Object { $_['name'] -eq 'tftp-server-name' })['data'] | Should -Be 'tftp.phones.lab'
+            $Read = $Scope | Get-OADUCDhcpPolicy -Name phones
+            @($Read.Conditions | ForEach-Object { "$_" }) | Should -Be @('VendorClass EQ Polycom*, Yealink')
+            $Read.LeaseDuration | Should -Be ([timespan]::FromHours(1))
+            $Read.Description | Should -Be 'IP phones'
+            ($Read | Get-OADUCDhcpOption).Value | Should -Be @('tftp.phones.lab')
+            $Disabled = $Read | Set-OADUCDhcpPolicy -Enabled $false -PassThru
+            $Disabled.Enabled | Should -BeFalse
+            @((Get-TestKeaConfiguration)['client-classes'])[0]['test'] | Should -Be "not member('ALL')"
+            ($Disabled | Get-OADUCDhcpOption).Value | Should -Be @('tftp.phones.lab')
+            { $Scope | New-OADUCDhcpPolicy -Name names -Fqdn EQ, a.lab -ErrorAction Stop } | Should -Throw '*no condition Fqdn*'
+            $Disabled | Remove-OADUCDhcpPolicy -Confirm:$false
+            @((Get-TestKeaConfiguration)['client-classes'] | Where-Object { $_ }).Count | Should -Be 0
+            @((Get-TestKeaSubnet)['require-client-classes'] | Where-Object { $_ }).Count | Should -Be 0
+        }
+
+        It 'Writes the ranges of a policy as pools kept for its class, its options in them, and gives them back' {
+            $PSDefaultParameterValues['*-OADUCDhcp*:ErrorAction'] = 'Stop'
+            $Policy = $Scope | New-OADUCDhcpPolicy -Name printers -MacAddress EQ, 00-15-5d* -Range 192.168.250.180-192.168.250.189 -PassThru
+            @((Get-TestKeaConfiguration)['client-classes'])[0]['test'] | Should -Be 'substring(pkt4.mac,0,3) == 0x00155d'
+            @((Get-TestKeaConfiguration)['client-classes'])[0].Contains('only-if-required') | Should -BeFalse
+            $Pools = @((Get-TestKeaSubnet)['pools'])
+            @($Pools | ForEach-Object { $_['pool'] }) | Should -Be @('192.168.250.100 - 192.168.250.149', '192.168.250.160 - 192.168.250.179', '192.168.250.180 - 192.168.250.189', '192.168.250.190 - 192.168.250.200')
+            $Pools[2]['client-class'] | Should -Be 'printers'
+            "$($Policy.Ranges)" | Should -Be '192.168.250.180 - 192.168.250.189'
+            $Policy | Set-OADUCDhcpOption -OptionId 3 -Value 192.168.250.254
+            (@((Get-TestKeaSubnet)['pools'])[2]['option-data'])[0]['data'] | Should -Be '192.168.250.254'
+            # The exclusions of the scope changed: the pool of the policy kept.
+            $null = $Scope | Set-OADUCDhcpScope -Exclusion 192.168.250.150-192.168.250.159, 192.168.250.195-192.168.250.200
+            @((Get-TestKeaSubnet)['pools'] | ForEach-Object { $_['pool'] }) | Should -Be @('192.168.250.100 - 192.168.250.149', '192.168.250.160 - 192.168.250.179', '192.168.250.180 - 192.168.250.189', '192.168.250.190 - 192.168.250.194')
+            $Scope | Get-OADUCDhcpPolicy -Name printers | Remove-OADUCDhcpPolicy -Confirm:$false
+            @((Get-TestKeaSubnet)['pools'] | ForEach-Object { $_['pool'] }) | Should -Be @('192.168.250.100 - 192.168.250.149', '192.168.250.160 - 192.168.250.194')
+        }
+
+        It 'Shows a client class it did not write as a policy of the server, its test as it is, not changed' {
+            $Configuration = Get-TestKeaConfiguration
+            $Configuration['client-classes'] = @([ordered]@{ name = 'voip'; test = "substring(option[60].hex,0,6) == 'Aastra'"; 'user-context' = [ordered]@{ comment = 'Phones' } })
+            $script:TestKea.Configuration = ConvertTo-Json -InputObject $Configuration -Depth 100
+            $Policy = $Kea | Get-OADUCDhcpPolicy
+            $Policy.Name | Should -Be 'voip'
+            $Policy.Expression | Should -Be "substring(option[60].hex,0,6) == 'Aastra'"
+            $Policy.Description | Should -Be 'Phones'
+            { $Policy | Set-OADUCDhcpPolicy -Description 'Other' -ErrorAction Stop } | Should -Throw '*was not written by OADUC*'
+            { $Kea | New-OADUCDhcpPolicy -Name voip -MacAddress EQ, 00-15-5d* -ErrorAction Stop } | Should -Throw '*has a policy voip already*'
         }
     }
 
@@ -883,6 +1177,48 @@ public class OADUCTestOmapiServer : IDisposable {
             { $Scope | Set-OADUCDhcpOption -OptionId 6 -Value 192.168.252.1 -ErrorAction Stop } | Should -Throw '*cannot change its options*'
         }
 
+        It 'Reads the definitions of dhcpd.conf and its classes as policies of the server, read only' {
+            $PSDefaultParameterValues['*-OADUCDhcp*:ErrorAction'] = 'Stop'
+            $OwnPath = Join-Path $TestDrive 'own.conf'
+            [System.IO.File]::WriteAllText($OwnPath, @'
+# Proxy autodiscovery
+option wpad code 252 = text;
+option voip-servers code 224 = array of ip-address;
+option agent.unknown code 99 = text;
+option domain-name-servers 192.168.252.1;
+
+# The IP phones
+class "phones" {
+    match if substring(option vendor-class-identifier, 0, 7) = "Polycom";
+    option tftp-server-name "tftp.phones.lab";
+    option voip-servers 192.168.252.5, 192.168.252.6;
+}
+
+subnet 192.168.252.0 netmask 255.255.255.0 {
+    range 192.168.252.100 192.168.252.200;
+}
+'@)
+            $Own = Get-OADUCDhcpServer -OmapiHost 127.0.0.1 -OmapiPort $Omapi.Port -OmapiKey $Key -ConfigurationPath $OwnPath -LeasesPath $LeasesPath
+            $Custom = @($Own | Get-OADUCDhcpOptionDefinition -Custom)
+            $Custom.OptionId | Should -Be @(224, 252)
+            ($Custom | Where-Object OptionId -EQ 224).Multiple | Should -BeTrue
+            ($Custom | Where-Object OptionId -EQ 224).Type | Should -Be 'IPv4Address'
+            ($Custom | Where-Object OptionId -EQ 252).Description | Should -Be 'Proxy autodiscovery'
+            ($Own | Get-OADUCDhcpOptionDefinition -OptionId 6).IscName | Should -Be 'domain-name-servers'
+            $Policy = $Own | Get-OADUCDhcpPolicy
+            $Policy.Name | Should -Be 'phones'
+            $Policy.Description | Should -Be 'The IP phones'
+            $Policy.Expression | Should -Be 'match if substring(option vendor-class-identifier, 0, 7) = "Polycom";'
+            $Options = @($Policy | Get-OADUCDhcpOption)
+            $Options.OptionId | Should -Be @(66, 224)
+            ($Options | Where-Object OptionId -EQ 224).Value | Should -Be @('192.168.252.5', '192.168.252.6')
+            @($Own | Get-OADUCDhcpOption | Where-Object { -not $_.PolicyName }).OptionId | Should -Be @(6)
+            @($Own | Get-OADUCDhcpScope 192.168.252.0 | Get-OADUCDhcpPolicy).Count | Should -Be 0
+            { $Own | New-OADUCDhcpPolicy -Name other -MacAddress EQ, 00-15-5d* -ErrorAction Stop } | Should -Throw '*cannot change its policies*'
+            { $Own | Add-OADUCDhcpOptionDefinition -OptionId 253 -Name other -Type String -ErrorAction Stop } | Should -Throw '*cannot change its option definitions*'
+            { $Policy | Remove-OADUCDhcpPolicy -Confirm:$false -ErrorAction Stop } | Should -Throw '*cannot change its policies*'
+        }
+
         It 'Says what is missing: dhcpd.conf, the key' {
             $NoFile = Get-OADUCDhcpServer -OmapiHost 127.0.0.1 -OmapiPort $Omapi.Port -OmapiKey $Key -ConfigurationPath (Join-Path $TestDrive 'none.conf')
             { $NoFile | Get-OADUCDhcpScope -ErrorAction Stop } | Should -Throw '*cannot be read*'
@@ -945,7 +1281,164 @@ public class OADUCTestOmapiServer : IDisposable {
             (New-OADUCDhcpServerFromEntry -Entry @{ Name = 'Kea test'; Kind = 'Kea'; Uri = 'http://kea.test:8000/' } -Directory $Directory).Credential.UserName | Should -Be 'kea-api'
             $Isc = New-OADUCDhcpServerFromEntry -Entry @{ Name = 'ISC test'; Kind = 'Isc'; Host = 'isc.test'; ConfigurationPath = 'dhcpd.conf' } -Directory $Directory
             $Isc.OmapiPort | Should -Be 7911
-            $Isc.ReadOnlyParts | Should -Be @('Scopes', 'Options')
+            $Isc.ReadOnlyParts | Should -Be @('Scopes', 'Options', 'OptionDefinitions', 'Classes', 'Policies')
+        }
+    }
+
+    Describe 'The DHCP server of Windows over its API (simulated): definitions, classes, policies' {
+        BeforeAll {
+            Initialize-OADUCDhcpApi
+            # An error stops the test: its message is the one shown.
+            $PSDefaultParameterValues['*-OADUCDhcp*:ErrorAction'] = 'Stop'
+        }
+        BeforeEach {
+            $Windows = New-TestWindowsDhcp
+            Mock Invoke-OADUCDhcpApi { Invoke-TestWindowsDhcpApi -Operation $Operation -ArgumentList $ArgumentList }
+            $Scope = $Windows | Get-OADUCDhcpScope 192.168.250.0
+        }
+
+        It 'Reads the definitions of its options: its own, those of its vendor classes, the standard ones known' {
+            $Definitions = @($Windows | Get-OADUCDhcpOptionDefinition)
+            $Definitions.OptionId | Should -Be @(3, 6, 15, 51, 66, 67, 1, 2)
+            $Dns = $Definitions | Where-Object OptionId -EQ 6
+            $Dns.Type | Should -Be 'IPv4Address'
+            $Dns.Multiple | Should -BeTrue
+            $Dns.IsStandard | Should -BeTrue
+            $Dns.KeaName | Should -Be 'domain-name-servers'
+            @($Definitions | Where-Object VendorClass).Name | Should -Be @('Microsoft Disable Netbios Option', 'Microsoft Release DHCP Lease On Shutdown Option')
+            ($Windows | Get-OADUCDhcpOptionDefinition -OptionId 1 -VendorClass 'Microsoft Windows 2000 Options').Type | Should -Be 'UInt32'
+        }
+
+        It 'Defines an option, changes its definition, gives it a value, and deletes it with its values' {
+            $Definition = $Windows | Add-OADUCDhcpOptionDefinition -OptionId 252 -Name WPAD -Type String -Description Proxy -PassThru
+            $Definition.IsStandard | Should -BeFalse
+            $Sent = $script:TestWindows.Definitions | Where-Object Id -EQ 252
+            $Sent.Type | Should -Be 5
+            $Sent.Default | Should -Be @('')
+            @($Windows | Get-OADUCDhcpOptionDefinition -Custom).OptionId | Should -Be @(252)
+            $Changed = $Definition | Set-OADUCDhcpOptionDefinition -Description 'Proxy autodiscovery' -DefaultValue 'http://wpad/wpad.dat' -PassThru
+            $Changed.Description | Should -Be 'Proxy autodiscovery'
+            $Changed.DefaultValue | Should -Be @('http://wpad/wpad.dat')
+            $Windows | Set-OADUCDhcpOption -OptionId 252 -Value 'http://wpad/wpad.dat'
+            $Option = $Windows | Get-OADUCDhcpOption -OptionId 252
+            $Option.Name | Should -Be 'WPAD'
+            $Option.Value | Should -Be @('http://wpad/wpad.dat')
+            { $Windows | Set-OADUCDhcpOption -OptionId 253 -Value x -ErrorAction Stop } | Should -Throw '*does not define the option 253*'
+            { $Windows | Add-OADUCDhcpOptionDefinition -OptionId 252 -Name Other -Type String -ErrorAction Stop } | Should -Throw '*252*'
+            $Changed | Remove-OADUCDhcpOptionDefinition -Confirm:$false
+            @($script:TestWindows.Definitions | Where-Object Id -EQ 252).Count | Should -Be 0
+            @($script:TestWindows.Values | Where-Object Id -EQ 252).Count | Should -Be 0
+            { $Windows | Get-OADUCDhcpOptionDefinition -OptionId 6 | Remove-OADUCDhcpOptionDefinition -Confirm:$false -ErrorAction Stop } | Should -Throw '*standard option*'
+        }
+
+        It 'Gives options to a vendor class and to a user class, read with their class' {
+            $Windows | Set-OADUCDhcpOption -OptionId 1 -Value 1 -VendorClass 'Microsoft Windows 2000 Options'
+            $Scope | Set-OADUCDhcpOption -OptionId 66 -Value tftp.phones.lab -UserClass Phones
+            $Vendor = $Windows | Get-OADUCDhcpOption -VendorClass 'Microsoft Windows 2000 Options'
+            $Vendor.OptionId | Should -Be 1
+            $Vendor.Name | Should -Be 'Microsoft Disable Netbios Option'
+            $Vendor.Value | Should -Be @('1')
+            $User = @($Scope | Get-OADUCDhcpOption | Where-Object UserClass)
+            $User.OptionId | Should -Be 66
+            $User.UserClass | Should -Be 'Phones'
+            @($Scope | Get-OADUCDhcpOption | Where-Object { -not $_.UserClass }).OptionId | Should -Be @(3)
+            { $Windows | Set-OADUCDhcpOption -OptionId 3 -Value 1 -VendorClass 'Microsoft Windows 2000 Options' -ErrorAction Stop } | Should -Throw '*defines no option 3*'
+            { $Windows | Set-OADUCDhcpOption -OptionId 66 -Value x -UserClass Nobody -ErrorAction Stop } | Should -Throw '*no user class Nobody*'
+            $Vendor | Remove-OADUCDhcpOption -Confirm:$false
+            @($script:TestWindows.Values | Where-Object Vendor).Count | Should -Be 0
+        }
+
+        It 'Adds, changes and deletes a class, not one a policy names' {
+            $Class = $Windows | Add-OADUCDhcpClass -Name Printers -Type User -Data PRINTER -Description 'The printers' -PassThru
+            $Class.DataHex | Should -Be '50-52-49-4e-54-45-52'
+            ($script:TestWindows.Classes | Where-Object Name -EQ Printers).IsVendor | Should -BeFalse
+            $Changed = $Class | Set-OADUCDhcpClass -Description 'Network printers' -PassThru
+            $Changed.Description | Should -Be 'Network printers'
+            { $Windows | Add-OADUCDhcpClass -Name printers -Type Vendor -Data X -ErrorAction Stop } | Should -Throw '*has a class printers already*'
+            $Policy = $Scope | New-OADUCDhcpPolicy -Name Printers -UserClass EQ, Printers -PassThru
+            { $Changed | Remove-OADUCDhcpClass -Confirm:$false -ErrorAction Stop } | Should -Throw '*in the conditions of the policy Printers*'
+            $Policy | Remove-OADUCDhcpPolicy -Confirm:$false
+            $Changed | Remove-OADUCDhcpClass -Confirm:$false
+            @($Windows | Get-OADUCDhcpClass).Name | Should -Be @('Phones', 'Microsoft Windows 2000 Options')
+        }
+
+        It 'Creates a policy of a scope as the tree of Windows, its range and lease duration, and reads it back' {
+            $Policy = $Scope | New-OADUCDhcpPolicy -Name Phones -Condition OR -UserClass EQ, Phones -MacAddress EQ, 00-15-5d*, 00-15-5e* -Range 192.168.250.180-192.168.250.189 -LeaseDuration 02:00:00 -Description 'IP phones' -PassThru
+            $Sent = $script:TestWindows.Policies[0]
+            $Sent.Order | Should -Be 1
+            $Sent.IsGlobal | Should -BeFalse
+            @($Sent.Expressions | ForEach-Object { "$($_.Parent)/$($_.Operator)" }) | Should -Be @('0/0', '0/0', '0/0')
+            @($Sent.Conditions | ForEach-Object { "$($_.Parent)/$($_.Type)/$($_.OptionId)/$($_.Operator)/$([System.BitConverter]::ToString($_.Value))" }) | Should -Be @('1/1/77/0/50-48-4F-4E-45', '2/0/0/2/00-15-5D', '2/0/0/2/00-15-5E')
+            ($script:TestWindows.Values | Where-Object { $_.Policy -and $_.Set -eq 'Phones' -and $_.Id -eq 51 }).Values | Should -Be @('7200')
+            $Policy.ScopeId | Should -Be '192.168.250.0'
+            $Policy.Condition | Should -Be 'OR'
+            @($Policy.Conditions | ForEach-Object { "$_" }) | Should -Be @('UserClass EQ Phones', 'MacAddress EQ 00-15-5d*, 00-15-5e*')
+            "$($Policy.Ranges)" | Should -Be '192.168.250.180 - 192.168.250.189'
+            $Policy.LeaseDuration | Should -Be ([timespan]::FromHours(2))
+            $Policy.Description | Should -Be 'IP phones'
+            $Policy.Enabled | Should -BeTrue
+            { $Scope | New-OADUCDhcpPolicy -Name Other -VendorClass EQ, Nobody -ErrorAction Stop } | Should -Throw '*no vendor class Nobody*'
+            { $Scope | New-OADUCDhcpPolicy -Name Other -MacAddress EQ, 00-15-5d* -Range 192.168.250.185-192.168.250.190 -ErrorAction Stop } | Should -Throw '*overlaps a range of the policy Phones*'
+            { $Scope | New-OADUCDhcpPolicy -Name Other -RelayAgent EQ, 01-02, 03-04 -ErrorAction Stop } | Should -Throw '*relay agent information with one value*'
+        }
+
+        It 'Gives options to a policy, not its lease duration, and reads them with it' {
+            $Policy = $Scope | New-OADUCDhcpPolicy -Name Phones -UserClass EQ, Phones -LeaseDuration 02:00:00 -PassThru
+            $Policy | Set-OADUCDhcpOption -OptionId 66 -Value tftp.phones.lab
+            $Options = @($Policy | Get-OADUCDhcpOption)
+            $Options.OptionId | Should -Be @(66)
+            $Options[0].PolicyName | Should -Be 'Phones'
+            @($Scope | Get-OADUCDhcpOption).OptionId | Should -Be @(3, 66)
+            @($Scope | Get-OADUCDhcpOption -PolicyName Phones).Value | Should -Be @('tftp.phones.lab')
+            { $Policy | Set-OADUCDhcpOption -OptionId 51 -Value 60 -ErrorAction Stop } | Should -Throw '*property of the policy*'
+            $script:TestWindows.Calls | Should -Contain "SetOptionValueOf 66 2 $($script:TestWindows.Subnet) 0 Phones   5 tftp.phones.lab"
+            $Options[0] | Remove-OADUCDhcpOption -Confirm:$false
+            @($Policy | Get-OADUCDhcpOption).Count | Should -Be 0
+        }
+
+        It 'Changes a policy: only what changed, its ranges one by one, its rank, its lease duration' {
+            $null = $Scope | New-OADUCDhcpPolicy -Name First -MacAddress EQ, 00-15-5d* -Range 192.168.250.180-192.168.250.184
+            $Second = $Scope | New-OADUCDhcpPolicy -Name Second -UserClass EQ, Phones -Range 192.168.250.185-192.168.250.189 -PassThru
+            $Second.ProcessingOrder | Should -Be 2
+            $Second | Get-OADUCDhcpOption | Should -BeNullOrEmpty
+            $script:TestWindows.Calls.Clear()
+            $Changed = $Second | Set-OADUCDhcpPolicy -NewName Phones -Enabled $false -Description 'IP phones' -PassThru
+            @($script:TestWindows.Calls | Where-Object { $_ -like 'SetPolicy *' }) | Should -Be @("SetPolicy 49 False $($script:TestWindows.Subnet) Second Phones")
+            $Changed.Name | Should -Be 'Phones'
+            $Changed.Enabled | Should -BeFalse
+            $script:TestWindows.Calls.Clear()
+            $Moved = $Changed | Set-OADUCDhcpPolicy -ProcessingOrder 1 -Range 192.168.250.185-192.168.250.186, 192.168.250.195-192.168.250.196 -LeaseDuration 01:00:00 -PassThru
+            @($script:TestWindows.Calls | Where-Object { $_ -like 'SetPolicy *' -or $_ -like 'ChangePolicyRange *' } | ForEach-Object { ($_ -split ' ')[0..1] -join ' ' }) | Should -Be @('SetPolicy 2', 'ChangePolicyRange 3232299520', 'ChangePolicyRange 3232299520', 'ChangePolicyRange 3232299520')
+            $Moved.ProcessingOrder | Should -Be 1
+            "$($Moved.Ranges)" | Should -Be '192.168.250.185 - 192.168.250.186 192.168.250.195 - 192.168.250.196'
+            $Moved.LeaseDuration | Should -Be ([timespan]::FromHours(1))
+            @($Scope | Get-OADUCDhcpPolicy).Name | Should -Be @('Phones', 'First')
+            $Condition = $Moved | Set-OADUCDhcpPolicy -Condition AND -UserClass NE, Phones -MacAddress EQ, 00-15-5d-00-fa-10 -PassThru
+            @($Condition.Conditions | ForEach-Object { "$_" }) | Should -Be @('UserClass NE Phones', 'MacAddress EQ 00-15-5d-00-fa-10')
+            $Sent = $script:TestWindows.Policies | Where-Object Name -EQ Phones
+            @($Sent.Expressions | ForEach-Object { "$($_.Parent)/$($_.Operator)" }) | Should -Be @('0/1', '0/1', '0/0')
+            @($Sent.Conditions.Operator) | Should -Be @(1, 0)
+        }
+
+        It 'Creates, reads and deletes a policy of the server, its options deleted with it' {
+            $Policy = $Windows | New-OADUCDhcpPolicy -Name 'Hyper-V' -MacAddress EQ, 00-15-5d* -Fqdn EQ, *.lab -PassThru
+            $Policy.ScopeId | Should -BeNullOrEmpty
+            $script:TestWindows.Policies[0].IsGlobal | Should -BeTrue
+            $Fqdn = @($script:TestWindows.Policies[0].Conditions)[-1]
+            "$($Fqdn.Type)/$($Fqdn.Operator)/$([System.Text.Encoding]::Unicode.GetString($Fqdn.Value))" | Should -Be '3/4/.lab'
+            @($Policy.Conditions | ForEach-Object { "$_" }) | Should -Be @('MacAddress EQ 00-15-5d*', 'Fqdn EQ *.lab')
+            $Policy | Set-OADUCDhcpOption -OptionId 6 -Value 10.0.0.53
+            ($Windows | Get-OADUCDhcpOption -PolicyName 'Hyper-V').Value | Should -Be @('10.0.0.53')
+            { $Windows | New-OADUCDhcpPolicy -Name Other -MacAddress EQ, 00-15-5d* -Range 192.168.250.180-192.168.250.189 -ErrorAction Stop } | Should -Throw '*gives no addresses*'
+            @($Scope | Get-OADUCDhcpPolicy).Count | Should -Be 0
+            $Policy | Remove-OADUCDhcpPolicy -Confirm:$false
+            @($Windows | Get-OADUCDhcpPolicy).Count | Should -Be 0
+            @($script:TestWindows.Values | Where-Object Policy).Count | Should -Be 0
+        }
+
+        It 'Reads the options of a server without policies (before Windows Server 2012)' {
+            Mock Invoke-OADUCDhcpApi -ParameterFilter { $Operation -eq 'GetAllOptionValues' -and $ArgumentList[3] } { throw 'The DHCP server of dhcp1.contoso.com does not know this call.' }
+            @($Windows | Get-OADUCDhcpOption).OptionId | Should -Be @(6)
         }
     }
 
@@ -965,6 +1458,8 @@ public class OADUCTestOmapiServer : IDisposable {
                     param($Interface, $Opnum, $Stub)
                     $Requests.Add("$Interface/$Opnum $([System.BitConverter]::ToString($Stub))")
                     $answer = $Answers["$Interface/$Opnum"]
+                    # A call the server does not know: the fault the client of Samba gives.
+                    if ($answer -is [scriptblock]) { $answer = & $answer }
                     if ($answer -is [OADUCNdrWriter]) { $answer = $answer.ToArray() }
                     , [byte[]]$answer
                 }.GetNewClosure()
@@ -1082,6 +1577,197 @@ public class OADUCTestOmapiServer : IDisposable {
             $options[1].Values | Should -Be @('oaduc-tests.lab')
             $options[1].Type | Should -Be 5
             $options[2].Values | Should -Be @('8', '2')
+        }
+
+        It 'Encodes the requests of the definitions, the classes, the policies and the options of a class or a policy' {
+            $requests = [System.Collections.Generic.List[string]]::new()
+            $answers = @{}
+            foreach ($key in '2/14', '2/15', '2/18', '2/19', '2/23', '2/24', '2/26', '2/101', '2/108', '2/110', '2/111', '2/113') { $answers[$key] = New-TestStatus }
+            $rpc = New-TestRpc -Answers $answers -Requests $requests
+
+            $rpc.DeleteClass('Phones')
+            $rpc.ChangePolicyRange($Subnet, 'P', (ConvertTo-TestNumber 192.168.250.180), (ConvertTo-TestNumber 192.168.250.189), $true)
+            $rpc.DeletePolicy($false, $Subnet, 'P')
+            $rpc.SetOptionValueOf(66, 2, $Subnet, 0, 'P', '', '', 5, [string[]]@('tftp'))
+            $rpc.RemoveOptionValueOf(1, 1, 0, 0, '', '', 'MSFT')
+            $rpc.SetClass('Phones', 'IP phones', $false, [byte[]][System.Text.Encoding]::ASCII.GetBytes('PHONE'), $true)
+            # A policy: its root AND, under it an OR, its condition a MAC address starting with 00-15-5d.
+            $policy = [OADUCDhcpApiPolicy]::new()
+            $policy.Name = 'P'; $policy.Subnet = $Subnet; $policy.Order = 1; $policy.Description = ''; $policy.Enabled = $true
+            $policy.Conditions = [OADUCDhcpApiCondition[]]@([OADUCDhcpApiCondition]@{ Parent = 1; Type = 0; Operator = 2; Value = [byte[]](0, 0x15, 0x5d) })
+            $policy.Expressions = [OADUCDhcpApiExpression[]]@([OADUCDhcpApiExpression]@{ Parent = 0; Operator = 1 }, [OADUCDhcpApiExpression]@{ Parent = 0; Operator = 0 })
+            $policy.Ranges = [OADUCDhcpApiRange[]]@([OADUCDhcpApiRange]@{ Start = ConvertTo-TestNumber 192.168.250.180; End = ConvertTo-TestNumber 192.168.250.189 })
+            $rpc.CreatePolicy($policy)
+            $rpc.SetOptionInfo(252, '', 'WPAD', 'Proxy', 5, $false, [string[]]@('http://wpad/wpad.dat'), $true)
+            $rpc.SetOptionValueOf(43, 1, 0, 0, '', '', '', 6, [string[]]@('01-04-0a'))
+            $rpc.SetOptionValueOf(43, 1, 0, 0, '', 'Phones', '', 3, [string[]]@('4294967298'))
+            $rpc.RemoveOption(252, '')
+            $rpc.RemoveOption(1, 'MSFT')
+            $rpc.SetOptionInfo(252, '', 'WPAD', '', 5, $false, [string[]]@(''), $false)
+            # Its name, description and state changed (0x31), no condition left.
+            $changed = [OADUCDhcpApiPolicy]::new()
+            $changed.Name = 'Q'; $changed.Subnet = $Subnet; $changed.Order = 2; $changed.Description = 'd'; $changed.Enabled = $false
+            $changed.Conditions = [OADUCDhcpApiCondition[]]@()
+            $changed.Expressions = [OADUCDhcpApiExpression[]]@([OADUCDhcpApiExpression]@{ Parent = 0; Operator = 1 })
+            $changed.Ranges = [OADUCDhcpApiRange[]]@()
+            $rpc.SetPolicy(0x31, $false, $Subnet, 'P', $changed)
+
+            $requests | Should -Be @(
+                '2/26 00-00-00-00-00-00-00-00-04-00-02-00-07-00-00-00-00-00-00-00-07-00-00-00-50-00-68-00-6F-00-6E-00-65-00-73-00-00-00'
+                '2/113 00-00-00-00-00-FA-A8-C0-04-00-02-00-02-00-00-00-00-00-00-00-02-00-00-00-50-00-00-00-B4-FA-A8-C0-BD-FA-A8-C0'
+                '2/111 00-00-00-00-00-00-00-00-00-FA-A8-C0-04-00-02-00-02-00-00-00-00-00-00-00-02-00-00-00-50-00-00-00'
+                '2/101 00-00-00-00-00-00-00-00-42-00-00-00-04-00-02-00-02-00-00-00-00-00-00-00-02-00-00-00-50-00-00-00-00-00-00-00-02-00-02-00-00-FA-A8-C0-01-00-00-00-08-00-02-00-01-00-00-00-05-00-05-00-0C-00-02-00-05-00-00-00-00-00-00-00-05-00-00-00-74-00-66-00-74-00-70-00-00-00'
+                '2/23 00-00-00-00-03-00-00-00-01-00-00-00-00-00-00-00-04-00-02-00-05-00-00-00-00-00-00-00-05-00-00-00-4D-00-53-00-46-00-54-00-00-00-00-00-01-00-01-00'
+                '2/24 00-00-00-00-00-00-00-00-04-00-02-00-08-00-02-00-05-00-00-00-00-00-00-00-00-00-00-00-0C-00-02-00-07-00-00-00-00-00-00-00-07-00-00-00-50-00-68-00-6F-00-6E-00-65-00-73-00-00-00-00-00-0A-00-00-00-00-00-00-00-0A-00-00-00-49-00-50-00-20-00-70-00-68-00-6F-00-6E-00-65-00-73-00-00-00-05-00-00-00-50-48-4F-4E-45'
+                '2/108 00-00-00-00-04-00-02-00-00-00-00-00-00-FA-A8-C0-01-00-00-00-08-00-02-00-0C-00-02-00-10-00-02-00-14-00-02-00-01-00-00-00-02-00-00-00-00-00-00-00-02-00-00-00-50-00-00-00-01-00-00-00-18-00-02-00-01-00-00-00-01-00-00-00-00-00-00-00-00-00-00-00-00-00-00-00-00-00-00-00-02-00-00-00-1C-00-02-00-03-00-00-00-03-00-00-00-00-15-5D-00-02-00-00-00-20-00-02-00-02-00-00-00-00-00-00-00-01-00-00-00-00-00-00-00-00-00-00-00-01-00-00-00-24-00-02-00-01-00-00-00-B4-FA-A8-C0-BD-FA-A8-C0-01-00-00-00-00-00-00-00-01-00-00-00-00-00'
+                '2/14 00-00-00-00-00-00-00-00-FC-00-00-00-00-00-00-00-00-00-00-00-FC-00-00-00-04-00-02-00-08-00-02-00-01-00-00-00-0C-00-02-00-00-00-00-00-05-00-00-00-00-00-00-00-05-00-00-00-57-00-50-00-41-00-44-00-00-00-00-00-06-00-00-00-00-00-00-00-06-00-00-00-50-00-72-00-6F-00-78-00-79-00-00-00-01-00-00-00-05-00-05-00-10-00-02-00-15-00-00-00-00-00-00-00-15-00-00-00-68-00-74-00-74-00-70-00-3A-00-2F-00-2F-00-77-00-70-00-61-00-64-00-2F-00-77-00-70-00-61-00-64-00-2E-00-64-00-61-00-74-00-00-00'
+                '2/19 00-00-00-00-00-00-00-00-2B-00-00-00-00-00-00-00-00-00-00-00-01-00-01-00-01-00-00-00-04-00-02-00-01-00-00-00-06-00-06-00-03-00-00-00-08-00-02-00-03-00-00-00-01-04-0A'
+                '2/19 00-00-00-00-00-00-00-00-2B-00-00-00-04-00-02-00-07-00-00-00-00-00-00-00-07-00-00-00-50-00-68-00-6F-00-6E-00-65-00-73-00-00-00-00-00-00-00-00-00-01-00-01-00-01-00-00-00-08-00-02-00-01-00-00-00-03-00-03-00-01-00-00-00-02-00-00-00'
+                '2/18 00-00-00-00-00-00-00-00-FC-00-00-00-00-00-00-00-00-00-00-00'
+                '2/18 00-00-00-00-03-00-00-00-01-00-00-00-00-00-00-00-04-00-02-00-05-00-00-00-00-00-00-00-05-00-00-00-4D-00-53-00-46-00-54-00-00-00'
+                '2/15 00-00-00-00-00-00-00-00-FC-00-00-00-00-00-00-00-00-00-00-00-FC-00-00-00-04-00-02-00-08-00-02-00-01-00-00-00-0C-00-02-00-00-00-00-00-05-00-00-00-00-00-00-00-05-00-00-00-57-00-50-00-41-00-44-00-00-00-00-00-01-00-00-00-00-00-00-00-01-00-00-00-00-00-00-00-01-00-00-00-05-00-05-00-10-00-02-00-01-00-00-00-00-00-00-00-01-00-00-00-00-00'
+                '2/110 00-00-00-00-31-00-00-00-00-00-00-00-00-FA-A8-C0-04-00-02-00-02-00-00-00-00-00-00-00-02-00-00-00-50-00-00-00-08-00-02-00-00-00-00-00-00-FA-A8-C0-02-00-00-00-0C-00-02-00-10-00-02-00-14-00-02-00-18-00-02-00-00-00-00-00-02-00-00-00-00-00-00-00-02-00-00-00-51-00-00-00-00-00-00-00-00-00-00-00-01-00-00-00-1C-00-02-00-01-00-00-00-00-00-00-00-01-00-00-00-00-00-00-00-00-00-00-00-02-00-00-00-00-00-00-00-02-00-00-00-64-00-00-00'
+            )
+        }
+
+        It 'Decodes the definitions, the values of the options by class and by policy, the classes and the policies' {
+            $requests = [System.Collections.Generic.List[string]]::new()
+            $answers = @{}
+            $ascii = { param([string]$Text) , [byte[]][System.Text.Encoding]::ASCII.GetBytes($Text) }
+
+            # R_DhcpGetAllOptions: 6 (addresses) and 252 (a string) of the server, 1 of a vendor class.
+            $w = [OADUCNdrWriter]::new()
+            $w.Pointer($true); $w.U32(0); $w.Pointer($true); $w.U32(1); $w.Pointer($true)
+            $w.U32(2); $w.Pointer($true); $w.U32(2)
+            $w.U32(6); $w.Pointer($true); $w.Pointer($true); $w.U32(1); $w.Pointer($true); $w.U16(1)
+            $w.U32(252); $w.Pointer($true); $w.Pointer($false); $w.U32(1); $w.Pointer($true); $w.U16(0)
+            $w.WideString('DNS Servers'); $w.WideString('Array of DNS servers'); $w.U32(1); $w.U16(4); $w.U16(4); $w.U32(0)
+            $w.WideString('WPAD'); $w.U32(1); $w.U16(5); $w.U16(5); $w.Pointer($true); $w.WideString('http://wpad/wpad.dat')
+            $w.U32(1)
+            $w.U32(1); $w.Pointer($true); $w.Pointer($false); $w.U32(1); $w.Pointer($true); $w.U16(0); $w.Pointer($true); $w.Pointer($false)
+            $w.WideString('Microsoft Disable Netbios Option'); $w.U32(1); $w.U16(2); $w.U16(2); $w.U32(1); $w.WideString('Microsoft Windows 2000 Options')
+            $w.U32(0)
+            $answers['2/29'] = $w
+
+            # R_DhcpGetAllOptionValues: the values of every client, of the user class Phones, of a
+            # vendor class.
+            $w = [OADUCNdrWriter]::new()
+            $w.Pointer($true); $w.U32(0); $w.U32(3); $w.Pointer($true); $w.U32(3)
+            $w.Pointer($false); $w.Pointer($false); $w.U32(0); $w.Pointer($true)
+            $w.Pointer($true); $w.Pointer($false); $w.U32(0); $w.Pointer($true)
+            $w.Pointer($false); $w.Pointer($true); $w.U32(1); $w.Pointer($true)
+            $w.U32(1); $w.Pointer($true); $w.U32(1); $w.U32(3); $w.U32(1); $w.Pointer($true); $w.U32(1); $w.U16(4); $w.U16(4); $w.U32((ConvertTo-TestNumber 192.168.250.1))
+            $w.WideString('Phones'); $w.U32(1); $w.Pointer($true); $w.U32(1); $w.U32(43); $w.U32(1); $w.Pointer($true); $w.U32(1); $w.U16(3); $w.U16(3); $w.U32(1); $w.U32(2)
+            $w.WideString('Microsoft Windows 2000 Options'); $w.U32(1); $w.Pointer($true); $w.U32(1); $w.U32(257); $w.U32(1); $w.Pointer($true); $w.U32(1); $w.U16(6); $w.U16(6); $w.U32(2); $w.Pointer($true); $w.Bytes([byte[]](1, 0x0a))
+            $w.U32(0)
+            $answers['2/30'] = $w
+
+            # R_DhcpV4GetAllOptionValues: the options of the policy Printers.
+            $w = [OADUCNdrWriter]::new()
+            $w.Pointer($true); $w.U32(0); $w.U32(1); $w.Pointer($true); $w.U32(1)
+            $w.Pointer($true); $w.Pointer($false); $w.U32(0); $w.Pointer($true)
+            $w.WideString('Printers'); $w.U32(2); $w.Pointer($true); $w.U32(2)
+            $w.U32(51); $w.U32(1); $w.Pointer($true); $w.U32(66); $w.U32(1); $w.Pointer($true)
+            $w.U32(1); $w.U16(2); $w.U16(2); $w.U32(3600)
+            $w.U32(1); $w.U16(5); $w.U16(5); $w.Pointer($true); $w.WideString('tftp.lab')
+            $w.U32(0)
+            $answers['2/105'] = $w
+
+            # R_DhcpEnumClasses: a user class, a vendor class.
+            $w = [OADUCNdrWriter]::new()
+            $w.U32(0); $w.Pointer($true); $w.U32(2); $w.Pointer($true); $w.U32(2)
+            $w.Pointer($true); $w.Pointer($true); $w.U32(5); $w.U32(0); $w.U32(0); $w.Pointer($true)
+            $w.Pointer($true); $w.Pointer($false); $w.U32(8); $w.U32(1); $w.U32(0); $w.Pointer($true)
+            $w.WideString('Phones'); $w.WideString('IP phones'); $w.Bytes((& $ascii 'PHONE'))
+            $w.WideString('Microsoft Windows 2000 Options'); $w.Bytes((& $ascii 'MSFT 5.0'))
+            $w.U32(2); $w.U32(2); $w.U32(0)
+            $answers['2/28'] = $w
+
+            # R_DhcpV4EnumPoliciesEx: the policy Printers (its EnumInfo a pointer), a MAC address
+            # starting with 00-15-5d or a user class Phones, a range, a property (its DNS suffix).
+            $policies = {
+                param([bool]$Ex, [bool]$Pointer)
+                $w = [OADUCNdrWriter]::new()
+                $w.U32(0)
+                if ($Pointer) { $w.Pointer($true) }
+                $w.U32(1); $w.Pointer($true); $w.U32(1)
+                $w.Pointer($true); $w.U32(0); $w.U32($Subnet); $w.U32(1); $w.Pointer($true); $w.Pointer($true); $w.Pointer($true); $w.Pointer($true); $w.U32(1)
+                if ($Ex) { $w.Pointer($true) }
+                $w.WideString('Printers')
+                $w.U32(2); $w.Pointer($true); $w.U32(2)
+                $w.U32(1); $w.U16(0); $w.U32(0); $w.U32(0); $w.Pointer($false); $w.U16(2); $w.Pointer($true); $w.U32(3)
+                $w.U32(2); $w.U16(1); $w.U32(77); $w.U32(0); $w.Pointer($false); $w.U16(0); $w.Pointer($true); $w.U32(5)
+                $w.Bytes([byte[]](0, 0x15, 0x5d)); $w.Bytes((& $ascii 'PHONE'))
+                $w.U32(3); $w.Pointer($true); $w.U32(3)
+                $w.U32(0); $w.U16(0); $w.U32(0); $w.U16(0); $w.U32(0); $w.U16(0)
+                $w.U32(1); $w.Pointer($true); $w.U32(1); $w.U32((ConvertTo-TestNumber 192.168.250.180)); $w.U32((ConvertTo-TestNumber 192.168.250.189))
+                $w.WideString('The printers')
+                if ($Ex) { $w.U32(1); $w.Pointer($true); $w.U32(1); $w.U16(0); $w.U16(3); $w.U16(3); $w.Pointer($true); $w.WideString('printers.lab') }
+                $w.U32(1); $w.U32(1); $w.U32(0)
+                , $w
+            }
+            $answers['2/129'] = & $policies $true $true
+            $rpc = New-TestRpc -Answers $answers -Requests $requests
+
+            $definitions = $rpc.GetAllOptions()
+            @($definitions.Id) | Should -Be @(6, 252, 1)
+            $definitions[0].Name | Should -Be 'DNS Servers'
+            $definitions[0].Comment | Should -Be 'Array of DNS servers'
+            $definitions[0].IsArray | Should -BeTrue
+            $definitions[0].Type | Should -Be 4
+            $definitions[0].Default | Should -Be @('0.0.0.0')
+            $definitions[1].Comment | Should -Be ''
+            $definitions[1].Default | Should -Be @('http://wpad/wpad.dat')
+            $definitions[2].VendorName | Should -Be 'Microsoft Windows 2000 Options'
+            $definitions[2].Type | Should -Be 2
+            $requests[-1] | Should -Be '2/29 00-00-00-00-00-00-00-00'
+
+            $values = $rpc.GetAllOptionValues(2, $Subnet, 0, $false)
+            @($values.Id) | Should -Be @(3, 43, 257)
+            @($values.ClassName) | Should -Be @('', 'Phones', '')
+            @($values.VendorName) | Should -Be @('', '', 'Microsoft Windows 2000 Options')
+            $values[0].Values | Should -Be @('192.168.250.1')
+            $values[1].Values | Should -Be @('4294967298')
+            $values[2].Values | Should -Be @('01-0A')
+            $requests[-1] | Should -Be '2/30 00-00-00-00-00-00-00-00-02-00-02-00-00-FA-A8-C0'
+
+            $values = $rpc.GetAllOptionValues(2, $Subnet, 0, $true)
+            @($values.Id) | Should -Be @(51, 66)
+            @($values.PolicyName) | Should -Be @('Printers', 'Printers')
+            $values[0].Values | Should -Be @('3600')
+            $values[1].Values | Should -Be @('tftp.lab')
+
+            $classes = $rpc.EnumClasses()
+            @($classes.Name) | Should -Be @('Phones', 'Microsoft Windows 2000 Options')
+            @($classes.IsVendor) | Should -Be @($false, $true)
+            $classes[0].Comment | Should -Be 'IP phones'
+            [System.Text.Encoding]::ASCII.GetString($classes[1].Data) | Should -Be 'MSFT 5.0'
+
+            $read = $rpc.EnumPolicies($false, $Subnet)
+            $read.Count | Should -Be 1
+            $read[0].Name | Should -Be 'Printers'
+            $read[0].Description | Should -Be 'The printers'
+            $read[0].Enabled | Should -BeTrue
+            @($read[0].Conditions.Parent) | Should -Be @(1, 2)
+            @($read[0].Conditions.Operator) | Should -Be @(2, 0)
+            [System.BitConverter]::ToString($read[0].Conditions[0].Value) | Should -Be '00-15-5D'
+            @($read[0].Expressions.Operator) | Should -Be @(0, 0, 0)
+            ConvertFrom-OADUCDhcpAddressNumber -Number $read[0].Ranges[0].End | Should -Be '192.168.250.189'
+            $requests[-1] | Should -Be '2/129 00-00-00-00-00-00-00-00-FF-FF-FF-FF-00-00-00-00-00-FA-A8-C0'
+
+            # A server before Windows Server 2012 R2: R_DhcpV4EnumPolicies, its EnumInfo the array itself.
+            $answers['2/129'] = { throw [OADUCDhcpApiException]::new(0, 'The DHCP server of dhcp1 does not know this call.') }
+            $answers['2/112'] = & $policies $false $false
+            $read = $rpc.EnumPolicies($false, $Subnet)
+            $read[0].Name | Should -Be 'Printers'
+            @($read[0].Conditions.OptionId) | Should -Be @(0, 77)
+            $requests[-1] | Should -BeLike '2/112 *'
+
+            # The tree of the policy as the conditions of OADUC: a MAC address OR a user class.
+            $classList = [OADUCDhcpClass[]]@([OADUCDhcpClass]@{ Name = 'Phones'; Type = 'User'; Data = 'PHONE'; DataHex = '50-48-4f-4e-45' })
+            $tree = ConvertFrom-OADUCWindowsDhcpPolicyTree -Conditions $read[0].Conditions -Expressions $read[0].Expressions -Classes $classList
+            $tree.Condition | Should -Be 'OR'
+            @($tree.Conditions | ForEach-Object { "$_" }) | Should -Be @('MacAddress EQ 00-15-5d*', 'UserClass EQ Phones')
         }
 
         It 'Gives the errors of the server, and refuses an answer it does not read' {

@@ -84,7 +84,7 @@ function New-OADUCDhcpOptionWindow {
     # The options of the list: those the consoles name but the lease, and the one shown.
     $definitions = [System.Collections.Generic.List[hashtable]]::new()
     foreach ($each in $script:OADUCDhcpOptionDefinition) { if ($each.Id -ne 51) { $definitions.Add($each) } }
-    if ($Option -and -not @($definitions | Where-Object { $_.Id -eq $Option.OptionId }).Count) { $definitions.Add((Get-OADUCDhcpOptionDefinition -Id $Option.OptionId)) }
+    if ($Option -and -not @($definitions | Where-Object { $_.Id -eq $Option.OptionId }).Count) { $definitions.Add((Get-OADUCDhcpOptionCatalogEntry -Id $Option.OptionId)) }
     $values = @{}
     foreach ($each in $Current) { $values[$each.OptionId] = @($each.Value) }
 

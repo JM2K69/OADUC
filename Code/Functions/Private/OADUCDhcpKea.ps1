@@ -242,18 +242,27 @@ function Get-OADUCKeaDhcpOption {
     param([Parameter(Mandatory)] [OADUCKeaDhcpServer]$DhcpServer, [AllowNull()] [OADUCDhcpScope]$Scope, [string]$ReservationAddress)
 
     $configuration = if ($Scope) { Get-OADUCKeaCurrentConfiguration -DhcpServer $DhcpServer } else { Read-OADUCKeaConfiguration -DhcpServer $DhcpServer }
+    $definitions = [OADUCDhcpOptionDefinition[]]@(Get-OADUCKeaDhcpOptionDefinition -DhcpServer $DhcpServer -Configuration $configuration)
     $holder = Get-OADUCKeaOptionData -Configuration $configuration -Scope $Scope -ReservationAddress $ReservationAddress
     foreach ($each in @($holder['option-data'])) {
         if (-not $each -or ($each['space'] -and "$($each['space'])" -ne 'dhcp4')) { continue }
-        $definition = if ($null -ne $each['code']) { Get-OADUCDhcpOptionDefinition -Id ([int]$each['code']) } else { Get-OADUCDhcpOptionDefinition -KeaName "$($each['name'])" }
-        if (-not $definition) { $definition = @{ Id = 0; Name = "$($each['name'])"; Type = 'String' } }
-        $option = [OADUCDhcpOption]::new()
-        $option.OptionId = $definition.Id
-        $option.Name = $definition.Name
-        $option.Type = $definition.Type
-        $data = "$($each['data'])"
-        $option.Value = [string[]]@(if ($each['csv-format'] -eq $false) { $data } else { $data.Split(',') | ForEach-Object { $_.Trim() } | Where-Object { $_ } })
-        $option
+        ConvertFrom-OADUCKeaOptionData -Entry $each -Definitions $definitions
+    }
+    if ($ReservationAddress) { return }
+    # The options of the policies of the level: of their class, or of their pools.
+    $scopeId = if ($Scope) { $Scope.ScopeId } else { '' }
+    $subnet = if ($Scope) { $holder }
+    foreach ($entry in @(Get-OADUCKeaPolicyEntry -Configuration $configuration)) {
+        if ($entry.ScopeId -ne $scopeId) { continue }
+        $data = @($entry.Class['option-data'])
+        if ($subnet) {
+            $pools = @($subnet['pools'] | Where-Object { Test-OADUCKeaPoolClass -Pool $_ -Name $entry.Name })
+            if ($pools.Count) { $data += @($pools[0]['option-data']) }
+        }
+        foreach ($each in $data) {
+            if (-not $each -or ($each['space'] -and "$($each['space'])" -ne 'dhcp4')) { continue }
+            ConvertFrom-OADUCKeaOptionData -Entry $each -Definitions $definitions -PolicyName $entry.Name
+        }
     }
 }
 
@@ -380,11 +389,16 @@ function Set-OADUCKeaDhcpScope {
         if (-not $New) {
             $holder = if ($found.SharedNetwork) { $found.SharedNetwork } else { $Configuration }
             $holder['subnet4'] = [object[]]@($holder['subnet4'] | Where-Object { -not [object]::ReferenceEquals($_, $found.Subnet) })
+            # The classes of its policies go with it.
+            $names = @(Get-OADUCKeaPolicyEntry -Configuration $Configuration | Where-Object { $_.Policy -and $_.ScopeId -eq $Old.ScopeId } | ForEach-Object { $_.Name })
+            if ($names.Count) { $Configuration['client-classes'] = [object[]]@($Configuration['client-classes'] | Where-Object { $_ -and "$($_['name'])" -notin $names }) }
             return
         }
         $subnet = $found.Subnet
         if ($New.StartRange -ne $Old.StartRange -or $New.EndRange -ne $Old.EndRange -or (@($New.Exclusions | ForEach-Object { "$_" }) -join ',') -ne (@($Old.Exclusions | ForEach-Object { "$_" }) -join ',')) {
-            $subnet['pools'] = ConvertTo-OADUCKeaPool -Scope $New -Current $subnet['pools']
+            # The ranges of its policies stay pools kept for them.
+            $policies = @(Get-OADUCKeaSubnetPolicy -Configuration $Configuration -Subnet $subnet -ScopeId $Old.ScopeId)
+            Set-OADUCKeaSubnetPool -Subnet $subnet -Scope $New -Policies $policies -PolicyNames @($policies | ForEach-Object { $_.Name }) -Syntax3 (Test-OADUCKeaClassSyntax3 -DhcpServer $DhcpServer)
         }
         if ($New.LeaseDuration -ne $Old.LeaseDuration) { Set-OADUCKeaLifetime -Subnet $subnet -Configuration $Configuration -Seconds ([int]$New.LeaseDuration.TotalSeconds) }
         $context = if ($subnet['user-context']) { $subnet['user-context'] } else { [ordered]@{} }
@@ -448,25 +462,36 @@ function Set-OADUCKeaDhcpOption {
     [CmdletBinding(SupportsShouldProcess)]
     param([Parameter(Mandatory)] [OADUCKeaDhcpServer]$DhcpServer, [AllowNull()] [OADUCDhcpScope]$Scope, [Parameter(Mandatory)] [OADUCDhcpOption]$Option, [bool]$Remove)
 
-    $definition = Get-OADUCDhcpOptionDefinition -Id $Option.OptionId
-    if ($Option.OptionId -eq 51) { throw 'Kea gives the lease duration of the scope (valid-lifetime), not an option 51: change the lease duration of the scope.' }
-    if (-not $definition.Kea) { throw "OADUC does not name the option $($Option.OptionId) for Kea: set it in the configuration of Kea." }
+    if ($Option.OptionId -eq 51 -and -not $Option.PolicyName) { throw 'Kea gives the lease duration of the scope (valid-lifetime), not an option 51: change the lease duration of the scope.' }
+    $known = $DhcpServer.FindOptionDefinition($Option.OptionId, '')
+    if (-not $known) { throw "Kea does not define the option $($Option.OptionId): define it first (Add-OADUCDhcpOptionDefinition)." }
+    $name = if ($known.KeaName) { $known.KeaName } else { $known.Name }
+    $definition = ConvertTo-OADUCDhcpOptionCheck -Definition $known
     $values = if ($Remove) { @() } else { ConvertTo-OADUCDhcpOptionValue -Definition $definition -Value $Option.Value }
-    $what = "$(if ($Remove) { 'Delete' } else { 'Set' }) the option $($Option.OptionId) ($($definition.Kea))"
+    $what = "$(if ($Remove) { 'Delete' } else { 'Set' }) the option $($Option.OptionId) ($name)$(if ($Option.PolicyName) { " of the policy $($Option.PolicyName)" })"
     if (-not $PSCmdlet.ShouldProcess($DhcpServer.Uri, $what)) { return }
     Save-OADUCKeaConfiguration -DhcpServer $DhcpServer -What $what -Confirm:$false -Change {
         param($Configuration)
-        $holder = Get-OADUCKeaOptionData -Configuration $Configuration -Scope $(if ($Option.Level -ne 'Server') { $Scope }) -ReservationAddress $(if ($Option.Level -eq 'Reservation') { $Option.ReservationAddress }) -Create
-        $list = [System.Collections.Generic.List[object]]::new()
-        $found = $false
-        foreach ($each in @($holder['option-data'])) {
-            if (-not $each) { continue }
-            $same = ($null -ne $each['code'] -and [int]$each['code'] -eq $Option.OptionId) -or "$($each['name'])" -eq $definition.Kea
-            if ($same -and (-not $each['space'] -or "$($each['space'])" -eq 'dhcp4')) { $found = $true; continue }
-            $list.Add($each)
+        $holders = if ($Option.PolicyName) {
+            # A policy: its class, or its pools when it has ranges.
+            $class = @($Configuration['client-classes'] | Where-Object { $_ -and "$($_['name'])" -eq $Option.PolicyName })
+            if (-not $class.Count) { throw "Kea has no client class $($Option.PolicyName)." }
+            $pools = if ($Option.Level -eq 'Scope') { @((Find-OADUCKeaSubnet -Configuration $Configuration -Scope $Scope).Subnet['pools'] | Where-Object { Test-OADUCKeaPoolClass -Pool $_ -Name $Option.PolicyName }) } else { @() }
+            if ($pools.Count) { $pools } else { $class[0] }
+        } else {
+            Get-OADUCKeaOptionData -Configuration $Configuration -Scope $(if ($Option.Level -ne 'Server') { $Scope }) -ReservationAddress $(if ($Option.Level -eq 'Reservation') { $Option.ReservationAddress })
         }
-        if ($Remove -and -not $found) { throw "The option $($Option.OptionId) is not set there." }
-        if (-not $Remove) { $list.Add([ordered]@{ name = $definition.Kea; data = (@($values) -join ', ') }) }
-        $holder['option-data'] = $list
+        foreach ($holder in @($holders)) {
+            $list = [System.Collections.Generic.List[object]]::new()
+            $found = $false
+            foreach ($each in @($holder['option-data'])) {
+                if (-not $each) { continue }
+                if (Test-OADUCKeaOptionEntry -Entry $each -OptionId $Option.OptionId -Name $name) { $found = $true; continue }
+                $list.Add($each)
+            }
+            if ($Remove -and -not $found) { throw "The option $($Option.OptionId) is not set there." }
+            if (-not $Remove) { $list.Add([ordered]@{ name = $name; data = (ConvertTo-OADUCKeaOptionText -Definition $definition -Value $values) }) }
+            $holder['option-data'] = $list
+        }
     }
 }

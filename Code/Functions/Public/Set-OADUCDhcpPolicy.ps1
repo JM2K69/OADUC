@@ -1,0 +1,122 @@
+function Set-OADUCDhcpPolicy {
+    <#
+    .SYNOPSIS
+        Changes a policy of a DHCP server or of a scope: its name, description, state, rank,
+        conditions, ranges and lease duration.
+    .DESCRIPTION
+        As the properties of a policy in the DHCP console of Windows. A condition given replaces
+        the condition of its kind (-MacAddress EQ, 00-15-5d*); given without values (-Fqdn @()), it
+        is taken out. -Range replaces its ranges. The change is checked, asked to the add-ons of the
+        domain, written to the server and to the audit log.
+    .PARAMETER Policy
+        The policy (Get-OADUCDhcpPolicy).
+    .PARAMETER NewName
+        Its new name.
+    .PARAMETER Description
+        Its new description.
+    .PARAMETER Enabled
+        Enabled ($true) or disabled ($false).
+    .PARAMETER ProcessingOrder
+        Its new rank among the policies of its level.
+    .PARAMETER Condition
+        How its conditions combine: AND, OR.
+    .PARAMETER VendorClass
+        The condition on the vendor class of the client.
+    .PARAMETER UserClass
+        The condition on the user class of the client.
+    .PARAMETER MacAddress
+        The condition on the MAC address of the client.
+    .PARAMETER ClientId
+        The condition on the client identifier.
+    .PARAMETER Fqdn
+        The condition on the name of the client.
+    .PARAMETER RelayAgent
+        The condition on the relay agent information.
+    .PARAMETER CircuitId
+        The condition on its circuit identifier.
+    .PARAMETER RemoteId
+        The condition on its remote identifier.
+    .PARAMETER SubscriberId
+        The condition on its subscriber identifier.
+    .PARAMETER Range
+        Its ranges, replaced; @() takes them out.
+    .PARAMETER LeaseDuration
+        How long its clients keep their address (Windows).
+    .PARAMETER PassThru
+        Gives the policy written.
+    .EXAMPLE
+        $scope | Get-OADUCDhcpPolicy -Name Phones | Set-OADUCDhcpPolicy -Enabled $false
+    .EXAMPLE
+        $server | Get-OADUCDhcpPolicy -Name 'Hyper-V' | Set-OADUCDhcpPolicy -MacAddress EQ, 00-15-5d*, 00-15-5e* -ProcessingOrder 1
+    .OUTPUTS
+        OADUCDhcpPolicy
+    .LINK
+        https://jm2k69.github.io/OADUC/en/reference/commands/set-oaducdhcppolicy/
+    .LINK
+        Get-OADUCDhcpPolicy
+    #>
+    [CmdletBinding(SupportsShouldProcess)]
+    [OutputType([OADUCDhcpPolicy])]
+    param(
+        [Parameter(Mandatory, Position = 0, ValueFromPipeline)]
+        [OADUCDhcpPolicy]$Policy,
+
+        [string]$NewName,
+
+        [AllowEmptyString()]
+        [string]$Description,
+
+        [bool]$Enabled,
+
+        [ValidateRange(1, 1000)]
+        [int]$ProcessingOrder,
+
+        [ValidateSet('AND', 'OR')]
+        [string]$Condition,
+
+        [AllowEmptyCollection()] [string[]]$VendorClass,
+        [AllowEmptyCollection()] [string[]]$UserClass,
+        [AllowEmptyCollection()] [string[]]$MacAddress,
+        [AllowEmptyCollection()] [string[]]$ClientId,
+        [AllowEmptyCollection()] [string[]]$Fqdn,
+        [AllowEmptyCollection()] [string[]]$RelayAgent,
+        [AllowEmptyCollection()] [string[]]$CircuitId,
+        [AllowEmptyCollection()] [string[]]$RemoteId,
+        [AllowEmptyCollection()] [string[]]$SubscriberId,
+
+        [AllowEmptyCollection()]
+        [string[]]$Range,
+
+        [timespan]$LeaseDuration,
+
+        [switch]$PassThru
+    )
+
+    process {
+        try {
+            $server = Get-OADUCDhcpObjectServer -InputObject $Policy
+            $scope = if ($Policy.ScopeId) { Resolve-OADUCDhcpScope -DhcpServer $server -ScopeId $Policy.ScopeId }
+            $old = @($server.ReadPolicies($scope) | Where-Object Name -EQ $Policy.Name)[0]
+            if (-not $old) { throw "$(if ($scope) { "The scope $($scope.ScopeId)" } else { "The server $($server.Name)" }) has no policy $($Policy.Name)." }
+            $new = Copy-OADUCDhcpPolicy -Policy $old
+            if ($PSBoundParameters.ContainsKey('NewName')) { $new.Name = $NewName.Trim() }
+            if ($PSBoundParameters.ContainsKey('Description')) { $new.Description = "$Description" }
+            if ($PSBoundParameters.ContainsKey('Enabled')) { $new.Enabled = $Enabled }
+            if ($PSBoundParameters.ContainsKey('ProcessingOrder')) { $new.ProcessingOrder = $ProcessingOrder }
+            if ($PSBoundParameters.ContainsKey('Condition')) { $new.Condition = $Condition.ToUpperInvariant() }
+            $given = @(ConvertTo-OADUCDhcpPolicyConditionList -Bound $PSBoundParameters)
+            if ($given.Count) {
+                $kept = @($new.Conditions | Where-Object { $_.Type -notin $given.Type })
+                $new.Conditions = [OADUCDhcpPolicyCondition[]]@($kept + @($given | Where-Object { @($_.Value).Count }))
+            }
+            if ($PSBoundParameters.ContainsKey('Range')) { $new.Ranges = ConvertTo-OADUCDhcpRangeList -Value $Range }
+            if ($PSBoundParameters.ContainsKey('LeaseDuration')) { $new.LeaseDuration = $LeaseDuration }
+            $where = if ($scope) { "$($server.Name) $($scope.ScopeId)" } else { $server.Name }
+            if (-not $PSCmdlet.ShouldProcess($where, "Change the policy $($old.Name)")) { return }
+            $written = $server.SetPolicy($scope, $old, $new)
+            if ($PassThru) { $written }
+        } catch {
+            $PSCmdlet.WriteError([System.Management.Automation.ErrorRecord]::new([System.InvalidOperationException]::new($_.Exception.GetBaseException().Message, $_.Exception), 'OADUCSetDhcpPolicy', 'WriteError', $Policy))
+        }
+    }
+}

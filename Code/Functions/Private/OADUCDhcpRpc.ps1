@@ -117,6 +117,17 @@ public class OADUCDhcpRpc {
         { 20021, "The range already exists (ERROR_DHCP_IPRANGE_EXITS)." },
         { 20022, "The address is reserved for another client (ERROR_DHCP_RESERVEDIP_EXITS)." },
         { 20023, "The range overlaps another one or is not valid (ERROR_DHCP_INVALID_RANGE)." },
+        { 20044, "The class does not exist (ERROR_DHCP_CLASS_NOT_FOUND)." },
+        { 20045, "The class already exists (ERROR_DHCP_CLASS_ALREADY_EXISTS)." },
+        { 20089, "A class of the server is not deleted (ERROR_DHCP_DELETE_BUILTIN_CLASS)." },
+        { 20105, "The policy already exists (ERROR_DHCP_POLICY_EXISTS)." },
+        { 20106, "The range is that of another policy (ERROR_DHCP_POLICY_RANGE_EXISTS)." },
+        { 20107, "The range of the policy is not in the range of its scope (ERROR_DHCP_POLICY_RANGE_BAD)." },
+        { 20108, "A policy of the server has no ranges (ERROR_DHCP_RANGE_INVALID_IN_SERVER_POLICY)." },
+        { 20109, "The conditions of the policy are not valid (ERROR_DHCP_INVALID_POLICY_EXPRESSION)." },
+        { 20110, "The processing order is not valid (ERROR_DHCP_INVALID_PROCESSING_ORDER)." },
+        { 20111, "The policy does not exist (ERROR_DHCP_POLICY_NOT_FOUND)." },
+        { 20112, "A range of a policy is out of the new range of the scope (ERROR_SCOPE_RANGE_POLICY_RANGE_CONFLICT)." },
     };
 
     static string Message(uint code) {
@@ -618,26 +629,50 @@ public class OADUCDhcpRpc {
         return Status(r) == 0 ? type : -1;
     }
 
-    public void SetOptionValue(uint option, int level, uint subnet, uint reserved, int type, string[] values) {
-        var w = Request();
-        w.U32(option);
-        WriteLevel(w, level, subnet, reserved);
+    // DHCP_OPTION_DATA: its count and the pointer to its elements, then (deferred) its elements of a
+    // type (DHCP_OPTION_DATA_TYPE) and what they point to (strings, bytes).
+    static void WriteDataFlat(OADUCNdrWriter w, string[] values) {
         w.Align(4);
-        w.U32((uint)values.Length); w.Pointer(true);
+        w.U32((uint)values.Length); w.Pointer(values.Length > 0);
+    }
+
+    static void WriteDataDeferred(OADUCNdrWriter w, int type, string[] values) {
+        if (values.Length == 0) return;
         w.U32((uint)values.Length);
-        foreach (var value in values) {
+        var bytes = new byte[values.Length][];
+        for (int i = 0; i < values.Length; i++) {
+            string value = values[i] ?? "";
             w.Align(4);
             w.U16((ushort)type); w.U16((ushort)type);
             switch (type) {
                 case 0: w.U8(byte.Parse(value)); break;
                 case 1: w.U16(ushort.Parse(value)); break;
                 case 2: w.U32(uint.Parse(value)); break;
+                case 3: { uint high, low; OADUCDhcpApi.SplitLong(value, out high, out low); w.U32(high); w.U32(low); break; }
                 case 4: w.U32(OADUCDhcpApi.ParseAddress(value)); break;
-                case 5: w.Pointer(true); break;
-                default: throw new NotSupportedException("OADUC does not write the values of type " + type + " of the option " + option + ".");
+                case 5: case 8: w.Pointer(true); break;
+                case 6: case 7: bytes[i] = OADUCDhcpApi.ParseHex(value); w.U32((uint)bytes[i].Length); w.Pointer(true); break;
+                default: throw new NotSupportedException("OADUC does not write the values of type " + type + ".");
             }
         }
-        if (type == 5) foreach (var value in values) w.WideString(value);
+        for (int i = 0; i < values.Length; i++) {
+            if (type == 5 || type == 8) w.WideString(values[i] ?? "");
+            else if (type == 6 || type == 7) w.Bytes(bytes[i]);
+        }
+    }
+
+    // A [string, unique] parameter: its pointer, its string after it.
+    static void WriteText(OADUCNdrWriter w, string value) {
+        w.Pointer(value != null);
+        if (value != null) w.WideString(value);
+    }
+
+    public void SetOptionValue(uint option, int level, uint subnet, uint reserved, int type, string[] values) {
+        var w = Request();
+        w.U32(option);
+        WriteLevel(w, level, subnet, reserved);
+        WriteDataFlat(w, values);
+        WriteDataDeferred(w, type, values);
         Check(Status(Call(Srv, 12, w)), "Setting the option " + option + " on " + server);
     }
 
@@ -646,6 +681,451 @@ public class OADUCDhcpRpc {
         w.U32(option);
         WriteLevel(w, level, subnet, reserved);
         Check(Status(Call(Srv, 15, w)), "Deleting the option " + option + " on " + server);
+    }
+
+    static uint VendorFlags(string vendor) { return vendor == null ? 0u : 3u; }
+
+    // DHCP_OPTION: what it holds, then (deferred) its name, description and default value.
+    class OptionFlat { public uint Id; public bool Name, Comment, Elements; public ushort Kind; }
+
+    static OptionFlat ReadOptionFlat(OADUCNdrReader r) {
+        r.Align(4);
+        var f = new OptionFlat { Id = r.U32() };
+        f.Name = r.Pointer(); f.Comment = r.Pointer();
+        r.U32();
+        f.Elements = r.Pointer();
+        f.Kind = r.U16();
+        return f;
+    }
+
+    static OADUCDhcpApiOptionInfo ReadOptionDeferred(OADUCNdrReader r, OptionFlat f) {
+        var o = new OADUCDhcpApiOptionInfo { Id = f.Id, IsArray = f.Kind == 1, Name = "", Comment = "", Type = -1, Default = new string[0] };
+        if (f.Name) o.Name = r.WideString();
+        if (f.Comment) o.Comment = r.WideString();
+        if (f.Elements) { int type; o.Default = ReadOptionElements(r, out type); o.Type = type; }
+        return o;
+    }
+
+    // R_DhcpGetAllOptions: the definitions of the options of the server, of its vendor classes.
+    public OADUCDhcpApiOptionInfo[] GetAllOptions() {
+        var w = Request();
+        w.U32(0);
+        var r = Call(Srv2, 29, w);
+        var found = new List<OADUCDhcpApiOptionInfo>();
+        if (r.Pointer()) {
+            r.U32();
+            bool plain = r.Pointer();
+            uint vendorCount = r.U32();
+            bool vendors = r.Pointer();
+            if (plain) {
+                uint count = r.U32();
+                if (r.Pointer()) {
+                    r.U32();
+                    var flats = new List<OptionFlat>();
+                    for (uint i = 0; i < count; i++) flats.Add(ReadOptionFlat(r));
+                    foreach (var f in flats) found.Add(ReadOptionDeferred(r, f));
+                }
+            }
+            if (vendors) {
+                r.U32();
+                var flats = new List<OptionFlat>();
+                var names = new List<bool[]>();
+                for (uint i = 0; i < vendorCount; i++) {
+                    flats.Add(ReadOptionFlat(r));
+                    bool vendor = r.Pointer(), className = r.Pointer();
+                    names.Add(new[] { vendor, className });
+                }
+                for (int i = 0; i < flats.Count; i++) {
+                    var o = ReadOptionDeferred(r, flats[i]);
+                    if (names[i][0]) o.VendorName = r.WideString();
+                    if (names[i][1]) o.ClassName = r.WideString();
+                    found.Add(o);
+                }
+            }
+        }
+        Check(Status(r), "The options defined on " + server);
+        return found.ToArray();
+    }
+
+    // R_DhcpCreateOptionV5 ($create) or R_DhcpSetOptionInfoV5: a DHCP_OPTION.
+    public void SetOptionInfo(uint option, string vendor, string name, string comment, int type, bool isArray, string[] defaults, bool create) {
+        vendor = OADUCDhcpApi.Null(vendor);
+        defaults = defaults ?? new string[0];
+        var w = Request();
+        w.U32(VendorFlags(vendor)); w.U32(option);
+        WriteText(w, null); WriteText(w, vendor);
+        w.Align(4);
+        w.U32(option); w.Pointer(true); w.Pointer(true);
+        WriteDataFlat(w, defaults);
+        w.U16((ushort)(isArray ? 1 : 0));
+        w.WideString(name ?? ""); w.WideString(comment ?? "");
+        WriteDataDeferred(w, type, defaults);
+        Check(Status(Call(Srv2, create ? 14 : 15, w)), (create ? "Defining the option " : "Changing the definition of the option ") + option + " on " + server);
+    }
+
+    public void RemoveOption(uint option, string vendor) {
+        vendor = OADUCDhcpApi.Null(vendor);
+        var w = Request();
+        w.U32(VendorFlags(vendor)); w.U32(option);
+        WriteText(w, null); WriteText(w, vendor);
+        Check(Status(Call(Srv2, 18, w)), "Deleting the definition of the option " + option + " on " + server);
+    }
+
+    // R_DhcpGetAllOptionValues (the classes) or R_DhcpV4GetAllOptionValues ($policies): the values
+    // of the options of a level, by set (a class or a policy, a vendor class).
+    public OADUCDhcpApiOption[] GetAllOptionValues(int level, uint subnet, uint reserved, bool policies) {
+        var w = Request();
+        w.U32(0);
+        WriteLevel(w, level, subnet, reserved);
+        var r = Call(Srv2, policies ? 105 : 30, w);
+        var found = new List<OADUCDhcpApiOption>();
+        if (r.Pointer()) {
+            r.U32();
+            uint count = r.U32();
+            if (r.Pointer()) {
+                r.U32();
+                var sets = new List<bool[]>();
+                for (uint i = 0; i < count; i++) {
+                    r.Align(4);
+                    bool first = r.Pointer(), vendor = r.Pointer();
+                    r.U32();
+                    bool array = r.Pointer();
+                    sets.Add(new[] { first, vendor, array });
+                }
+                foreach (var set in sets) {
+                    string first = set[0] ? r.WideString() : "", vendor = set[1] ? r.WideString() : "";
+                    if (!set[2]) continue;
+                    uint values = r.U32();
+                    if (!r.Pointer()) continue;
+                    r.U32();
+                    var ids = new uint[values];
+                    var present = new bool[values];
+                    for (uint i = 0; i < values; i++) {
+                        r.Align(4);
+                        ids[i] = r.U32();
+                        r.U32();
+                        present[i] = r.Pointer();
+                    }
+                    for (uint i = 0; i < values; i++) {
+                        int type = -1;
+                        string[] texts = present[i] ? ReadOptionElements(r, out type) : new string[0];
+                        found.Add(new OADUCDhcpApiOption { Id = ids[i], Type = type, Values = texts, ClassName = policies ? "" : first, PolicyName = policies ? first : "", VendorName = vendor });
+                    }
+                }
+            }
+        }
+        Check(Status(r), "The options " + (policies ? "of the policies " : "") + "of " + server);
+        return found.ToArray();
+    }
+
+    // R_DhcpV4SetOptionValue (a policy) or R_DhcpSetOptionValueV5 (a user class, a vendor class).
+    public void SetOptionValueOf(uint option, int level, uint subnet, uint reserved, string policy, string userClass, string vendor, int type, string[] values) {
+        policy = OADUCDhcpApi.Null(policy); userClass = OADUCDhcpApi.Null(userClass); vendor = OADUCDhcpApi.Null(vendor);
+        values = values ?? new string[0];
+        var w = Request();
+        w.U32(VendorFlags(vendor)); w.U32(option);
+        WriteText(w, policy ?? userClass); WriteText(w, vendor);
+        WriteLevel(w, level, subnet, reserved);
+        WriteDataFlat(w, values);
+        WriteDataDeferred(w, type, values);
+        Check(Status(Call(Srv2, policy != null ? 101 : 19, w)), "Setting the option " + option + (policy != null ? " of the policy " + policy : "") + " on " + server);
+    }
+
+    public void RemoveOptionValueOf(uint option, int level, uint subnet, uint reserved, string policy, string userClass, string vendor) {
+        policy = OADUCDhcpApi.Null(policy); userClass = OADUCDhcpApi.Null(userClass); vendor = OADUCDhcpApi.Null(vendor);
+        var w = Request();
+        w.U32(VendorFlags(vendor)); w.U32(option);
+        WriteText(w, policy ?? userClass); WriteText(w, vendor);
+        WriteLevel(w, level, subnet, reserved);
+        Check(Status(Call(Srv2, policy != null ? 104 : 23, w)), "Deleting the option " + option + (policy != null ? " of the policy " + policy : "") + " on " + server);
+    }
+
+    // R_DhcpEnumClasses: DHCP_CLASS_INFO, its name, description and data deferred.
+    public OADUCDhcpApiClass[] EnumClasses() {
+        var found = new List<OADUCDhcpApiClass>();
+        uint resume = 0;
+        do {
+            var w = Request();
+            w.U32(0); w.U32(resume); w.U32(0xFFFFFFFF);
+            var r = Call(Srv2, 28, w);
+            resume = r.U32();
+            if (r.Pointer()) {
+                uint count = r.U32();
+                if (r.Pointer()) {
+                    r.U32();
+                    var flats = new List<bool[]>();
+                    var vendors = new List<bool>();
+                    for (uint i = 0; i < count; i++) {
+                        r.Align(4);
+                        bool name = r.Pointer(), comment = r.Pointer();
+                        r.U32();
+                        vendors.Add(r.U32() != 0);
+                        r.U32();
+                        bool data = r.Pointer();
+                        flats.Add(new[] { name, comment, data });
+                    }
+                    for (int i = 0; i < flats.Count; i++) {
+                        var c = new OADUCDhcpApiClass { Name = "", Comment = "", IsVendor = vendors[i], Data = new byte[0] };
+                        if (flats[i][0]) c.Name = r.WideString();
+                        if (flats[i][1]) c.Comment = r.WideString();
+                        if (flats[i][2]) c.Data = r.Bytes();
+                        found.Add(c);
+                    }
+                }
+            }
+            r.U32(); r.U32();
+            if (!Next(Status(r), "The classes of " + server)) break;
+        } while (true);
+        return found.ToArray();
+    }
+
+    // R_DhcpCreateClass ($create) or R_DhcpModifyClass: a DHCP_CLASS_INFO.
+    public void SetClass(string name, string comment, bool isVendor, byte[] data, bool create) {
+        data = data ?? new byte[0];
+        var w = Request();
+        w.U32(0);
+        w.Align(4);
+        w.Pointer(true); w.Pointer(true);
+        w.U32((uint)data.Length); w.U32(isVendor ? 1u : 0u); w.U32(0);
+        w.Pointer(true);
+        w.WideString(name ?? ""); w.WideString(comment ?? "");
+        w.Bytes(data);
+        Check(Status(Call(Srv2, create ? 24 : 25, w)), (create ? "Adding the class " : "Changing the class ") + name + " on " + server);
+    }
+
+    public void DeleteClass(string name) {
+        var w = Request();
+        w.U32(0);
+        WriteText(w, name);
+        Check(Status(Call(Srv2, 26, w)), "Deleting the class " + name + " on " + server);
+    }
+
+    // DHCP_POLICY (and DHCP_POLICY_EX, its properties after): what it holds, then (deferred) its
+    // name, its conditions, its expressions, its ranges, its description, its properties.
+    class PolicyFlat { public bool Name, Conditions, Expressions, Ranges, Description, Properties; public uint Global, Subnet, Order, Enabled; }
+
+    static PolicyFlat ReadPolicyFlat(OADUCNdrReader r, bool ex) {
+        r.Align(4);
+        var f = new PolicyFlat();
+        f.Name = r.Pointer();
+        f.Global = r.U32(); f.Subnet = r.U32(); f.Order = r.U32();
+        f.Conditions = r.Pointer(); f.Expressions = r.Pointer(); f.Ranges = r.Pointer(); f.Description = r.Pointer();
+        f.Enabled = r.U32();
+        if (ex) f.Properties = r.Pointer();
+        return f;
+    }
+
+    static OADUCDhcpApiPolicy ReadPolicyDeferred(OADUCNdrReader r, PolicyFlat f) {
+        var p = new OADUCDhcpApiPolicy { Name = "", Description = "", IsGlobal = f.Global != 0, Subnet = f.Subnet, Order = f.Order, Enabled = f.Enabled != 0 };
+        if (f.Name) p.Name = r.WideString();
+        if (f.Conditions) {
+            uint count = r.U32();
+            var list = new List<OADUCDhcpApiCondition>();
+            if (r.Pointer()) {
+                r.U32();
+                var deferred = new List<bool[]>();
+                for (uint i = 0; i < count; i++) {
+                    r.Align(4);
+                    var c = new OADUCDhcpApiCondition { Parent = r.U32(), Type = r.U16() };
+                    c.OptionId = r.U32(); c.SubOptionId = r.U32();
+                    bool vendor = r.Pointer();
+                    c.Operator = r.U16();
+                    bool value = r.Pointer();
+                    r.U32();
+                    c.Value = new byte[0];
+                    list.Add(c);
+                    deferred.Add(new[] { vendor, value });
+                }
+                for (int i = 0; i < list.Count; i++) {
+                    if (deferred[i][0]) list[i].VendorName = r.WideString();
+                    if (deferred[i][1]) list[i].Value = r.Bytes();
+                }
+            }
+            p.Conditions = list.ToArray();
+        }
+        if (f.Expressions) {
+            uint count = r.U32();
+            var list = new List<OADUCDhcpApiExpression>();
+            if (r.Pointer()) {
+                r.U32();
+                for (uint i = 0; i < count; i++) {
+                    r.Align(4);
+                    var e = new OADUCDhcpApiExpression { Parent = r.U32() };
+                    e.Operator = r.U16();
+                    list.Add(e);
+                }
+            }
+            p.Expressions = list.ToArray();
+        }
+        if (f.Ranges) {
+            uint count = r.U32();
+            var list = new List<OADUCDhcpApiRange>();
+            if (r.Pointer()) {
+                r.U32();
+                for (uint i = 0; i < count; i++) {
+                    var range = new OADUCDhcpApiRange { Start = r.U32() };
+                    range.End = r.U32();
+                    list.Add(range);
+                }
+            }
+            p.Ranges = list.ToArray();
+        }
+        if (f.Description) p.Description = r.WideString();
+        if (f.Properties) {
+            // DHCP_PROPERTY_ARRAY (the DNS suffix of the policy): read past.
+            uint count = r.U32();
+            if (r.Pointer()) {
+                r.U32();
+                var kinds = new int[count];
+                var deferred = new bool[count];
+                for (uint i = 0; i < count; i++) {
+                    r.Align(4);
+                    r.U16(); r.U16();
+                    int kind = r.U16();
+                    kinds[i] = kind;
+                    // The union aligned as its largest arm: a DWORD, a pointer.
+                    r.Align(4);
+                    switch (kind) {
+                        case 0: r.U8(); break;
+                        case 1: r.U16(); break;
+                        case 2: r.U32(); break;
+                        case 3: deferred[i] = r.Pointer(); break;
+                        case 4: r.U32(); deferred[i] = r.Pointer(); break;
+                        default: throw new FormatException("The DHCP server gave a property of type " + kind + ", which OADUC does not read.");
+                    }
+                }
+                for (uint i = 0; i < count; i++) {
+                    if (!deferred[i]) continue;
+                    if (kinds[i] == 3) r.WideString(); else r.Bytes();
+                }
+            }
+        }
+        return p;
+    }
+
+    // An answer of R_DhcpV4EnumPolicies(Ex): its EnumInfo a pointer to the array ($pointer), or the
+    // array itself (the IDL of [MS-DHCPM] writes LPDHCP_POLICY_ARRAY EnumInfo).
+    static List<OADUCDhcpApiPolicy> ReadPolicies(byte[] answer, bool ex, bool pointer, out uint resume, out uint code) {
+        var r = new OADUCNdrReader(answer);
+        resume = r.U32();
+        var found = new List<OADUCDhcpApiPolicy>();
+        if (!pointer || r.Pointer()) {
+            uint count = r.U32();
+            if (r.Pointer()) {
+                r.U32();
+                var flats = new List<PolicyFlat>();
+                for (uint i = 0; i < count; i++) flats.Add(ReadPolicyFlat(r, ex));
+                foreach (var f in flats) found.Add(ReadPolicyDeferred(r, f));
+            }
+        }
+        r.U32(); r.U32();
+        code = Status(r);
+        return found;
+    }
+
+    List<OADUCDhcpApiPolicy> EnumPoliciesOf(bool global, uint subnet, bool ex) {
+        var found = new List<OADUCDhcpApiPolicy>();
+        uint resume = 0;
+        do {
+            var w = Request();
+            w.U32(resume); w.U32(0xFFFFFFFF); w.U32(global ? 1u : 0u); w.U32(subnet);
+            byte[] answer = transport(Srv2, ex ? 129 : 112, w.ToArray());
+            uint code;
+            List<OADUCDhcpApiPolicy> read;
+            try { read = ReadPolicies(answer, ex, true, out resume, out code); }
+            catch (FormatException) { read = ReadPolicies(answer, ex, false, out resume, out code); }
+            found.AddRange(read);
+            if (!Next(code, "The policies of " + (global ? server : "the scope " + Address(subnet) + " of " + server))) break;
+        } while (true);
+        return found;
+    }
+
+    // The policies of the server ($global) or of a scope: by R_DhcpV4EnumPoliciesEx, which gives them
+    // all, else (a server before Windows Server 2012 R2) by R_DhcpV4EnumPolicies.
+    public OADUCDhcpApiPolicy[] EnumPolicies(bool global, uint subnet) {
+        try { return EnumPoliciesOf(global, subnet, true).ToArray(); }
+        catch (Exception e) when (Unknown(e)) { return EnumPoliciesOf(global, subnet, false).ToArray(); }
+    }
+
+    // The server does not know the call: a fault of RPC (the client of Samba), or
+    // RPC_S_PROCNUM_OUT_OF_RANGE.
+    static bool Unknown(Exception e) {
+        var error = e.GetBaseException() as OADUCDhcpApiException;
+        return error != null && (error.Code == 0 || error.Code == 1745);
+    }
+
+    static void WritePolicy(OADUCNdrWriter w, OADUCDhcpApiPolicy p) {
+        var conditions = p.Conditions ?? new OADUCDhcpApiCondition[0];
+        var expressions = p.Expressions ?? new OADUCDhcpApiExpression[0];
+        var ranges = p.Ranges ?? new OADUCDhcpApiRange[0];
+        w.Align(4);
+        w.Pointer(p.Name != null);
+        w.U32(p.IsGlobal ? 1u : 0u); w.U32(p.Subnet); w.U32(p.Order);
+        w.Pointer(true); w.Pointer(true); w.Pointer(true);
+        w.Pointer(true);
+        w.U32(p.Enabled ? 1u : 0u);
+        if (p.Name != null) w.WideString(p.Name);
+        w.U32((uint)conditions.Length); w.Pointer(conditions.Length > 0);
+        if (conditions.Length > 0) {
+            w.U32((uint)conditions.Length);
+            foreach (var c in conditions) {
+                var value = c.Value ?? new byte[0];
+                w.Align(4);
+                w.U32(c.Parent); w.U16((ushort)c.Type); w.U32(c.OptionId); w.U32(c.SubOptionId);
+                w.Pointer(OADUCDhcpApi.Null(c.VendorName) != null);
+                w.U16((ushort)c.Operator);
+                w.Pointer(value.Length > 0);
+                w.U32((uint)value.Length);
+            }
+            foreach (var c in conditions) {
+                if (OADUCDhcpApi.Null(c.VendorName) != null) w.WideString(c.VendorName);
+                if (c.Value != null && c.Value.Length > 0) w.Bytes(c.Value);
+            }
+        }
+        w.U32((uint)expressions.Length); w.Pointer(expressions.Length > 0);
+        if (expressions.Length > 0) {
+            w.U32((uint)expressions.Length);
+            foreach (var e in expressions) { w.Align(4); w.U32(e.Parent); w.U16((ushort)e.Operator); }
+        }
+        w.Align(4);
+        w.U32((uint)ranges.Length); w.Pointer(ranges.Length > 0);
+        if (ranges.Length > 0) {
+            w.U32((uint)ranges.Length);
+            foreach (var range in ranges) { w.U32(range.Start); w.U32(range.End); }
+        }
+        w.WideString(p.Description ?? "");
+    }
+
+    public void CreatePolicy(OADUCDhcpApiPolicy policy) {
+        var w = Request();
+        WritePolicy(w, policy);
+        Check(Status(Call(Srv2, 108, w)), "Creating the policy " + policy.Name + " on " + server);
+    }
+
+    // R_DhcpV4SetPolicy: the fields of DHCP_POLICY_FIELDS_TO_UPDATE given in $fields.
+    public void SetPolicy(uint fields, bool global, uint subnet, string name, OADUCDhcpApiPolicy policy) {
+        var w = Request();
+        w.U32(fields); w.U32(global ? 1u : 0u); w.U32(subnet);
+        WriteText(w, name);
+        WritePolicy(w, policy);
+        Check(Status(Call(Srv2, 110, w)), "Changing the policy " + name + " on " + server);
+    }
+
+    public void DeletePolicy(bool global, uint subnet, string name) {
+        var w = Request();
+        w.U32(global ? 1u : 0u); w.U32(subnet);
+        WriteText(w, name);
+        Check(Status(Call(Srv2, 111, w)), "Deleting the policy " + name + " on " + server);
+    }
+
+    public void ChangePolicyRange(uint subnet, string name, uint start, uint end, bool add) {
+        var w = Request();
+        w.U32(subnet);
+        WriteText(w, name);
+        w.Align(4);
+        w.U32(start); w.U32(end);
+        string what = (add ? "Adding the range " : "Removing the range ") + Address(start) + " - " + Address(end) + " of the policy " + name;
+        Check(Status(Call(Srv2, add ? 113 : 114, w)), what + " on " + server);
     }
 }
 

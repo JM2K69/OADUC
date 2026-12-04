@@ -5,37 +5,190 @@
     and the servers in memory (the JSON description of a directory: its dhcp).
 #>
 
-# The options the consoles name, by their code: the name the DHCP console of Windows gives them,
-# the type of their value (a list for Multiple), and their names in Kea and in ISC dhcpd.
+# The standard DHCPv4 options, by their code: the name the DHCP console of Windows gives them (a
+# name of the RFC where Windows has none), the type of their value (that of Kea; Record: the types
+# of its fields), whether they take a list, the type Windows defines them with (none: not
+# predefined there), their names in Kea and in ISC dhcpd (none: not known there), what they are.
+# Kea 2.6 ARM (standard options), dhcp-options(5) and tables.c of ISC dhcpd 4.4, the definitions of
+# a DHCP server of Windows Server 2022.
+$script:OADUCDhcpOptionCatalog = @'
+1|Subnet Mask|IPv4Address|0|IPv4Address|subnet-mask|subnet-mask||Subnet mask in network byte order
+2|Time Offset|Int32|0|UInt32|time-offset|time-offset||UTC offset in seconds
+3|Router|IPv4Address|1|IPv4Address|routers|routers||Array of router addresses ordered by preference
+4|Time Server|IPv4Address|1|IPv4Address|time-servers|time-servers||Array of time server addresses, by preference
+5|Name Servers|IPv4Address|1|IPv4Address|name-servers|ien116-name-servers||Array of name servers [IEN 116], by preference
+6|DNS Servers|IPv4Address|1|IPv4Address|domain-name-servers|domain-name-servers||Array of DNS servers, by preference
+7|Log Servers|IPv4Address|1|IPv4Address|log-servers|log-servers||Array of MIT_LCS UDP log servers on subnet
+8|Cookie Servers|IPv4Address|1|IPv4Address|cookie-servers|cookie-servers||Array of cookie servers, RFC 865
+9|LPR Servers|IPv4Address|1|IPv4Address|lpr-servers|lpr-servers||Array of RFC 1179 servers, by preference
+10|Impress Servers|IPv4Address|1|IPv4Address|impress-servers|impress-servers||Array of Imagen Impress Servers
+11|Resource Location Servers|IPv4Address|1|IPv4Address|resource-location-servers|resource-location-servers||Array of RFC 887 ResLoc Servers on subnet, by preference
+12|Host Name|String|0|String|host-name|host-name||Host name for client, RFC 1035 character set
+13|Boot File Size|UInt16|0|UInt16|boot-size|boot-size||Size of boot image file in 512-octet blocks
+14|Merit Dump File|String|0|String|merit-dump|merit-dump||Path name for crash dump file
+15|DNS Domain Name|Fqdn|0|String|domain-name|domain-name||DNS Domain name for client resolutions
+16|Swap Server|IPv4Address|0|IPv4Address|swap-server|swap-server||Address of client's swap server
+17|Root Path|String|0|String|root-path|root-path||Path name for client's root disk, char set NVT ASCII
+18|Extensions Path|String|0|String|extensions-path|extensions-path||tftp file for option extensions
+19|IP Layer Forwarding|Boolean|0|UInt8|ip-forwarding|ip-forwarding||Disable/enable IP packet forwarding on this client
+20|Nonlocal Source Routing|Boolean|0|UInt8|non-local-source-routing|non-local-source-routing||Disable/enable nonlocal datagrams
+21|Policy Filter Masks|IPv4Address|1|IPv4Address|policy-filter|policy-filter||Destination/mask IP address pairs to filter source routes
+22|Max DG Reassembly Size|UInt16|0|UInt16|max-dgram-reassembly|max-dgram-reassembly||Maximum size datagram for reassembly by client; max 576
+23|Default IP Time-to-live|UInt8|0|UInt8|default-ip-ttl|default-ip-ttl||Default TTL for client's use on outgoing DGs
+24|Path MTU Aging Timeout|UInt32|0|UInt32|path-mtu-aging-timeout|path-mtu-aging-timeout||Timeout in seconds for aging Path MTU values; RFC 1191
+25|Path MTU Plateau Table|UInt16|1|UInt16|path-mtu-plateau-table|path-mtu-plateau-table||MTU discovery sizes, sorted by size, all >= 68
+26|MTU Option|UInt16|0|UInt16|interface-mtu|interface-mtu||MTU discovery size, >= 68
+27|All subnets are local|Boolean|0|UInt8|all-subnets-local|all-subnets-local||The client assumes that all subnets are local
+28|Broadcast Address|IPv4Address|0|IPv4Address|broadcast-address|broadcast-address||Broadcast address
+29|Perform Mask Discovery|Boolean|0|UInt8|perform-mask-discovery|perform-mask-discovery||The client should use ICMP for subnet mask discovery.
+30|Mask Supplier Option|Boolean|0|UInt8|mask-supplier|mask-supplier||The client should respond to subnet mask requests via ICMP.
+31|Perform Router Discovery|Boolean|0|UInt8|router-discovery|router-discovery||The client should solicit routers using RFC 1256.
+32|Router Solicitation Address|IPv4Address|0|IPv4Address|router-solicitation-address|router-solicitation-address||Address to use for router solicitation
+33|Static Route Option|IPv4Address|1|IPv4Address|static-routes|static-routes||Destination/router address pairs, in priority order
+34|Trailer Encapsulation|Boolean|0|UInt8|trailer-encapsulation|trailer-encapsulation||The client should negotiate use of trailers (RFC 983).
+35|ARP Cache Timeout|UInt32|0|UInt32|arp-cache-timeout|arp-cache-timeout||Timeout in seconds for ARP cache entries
+36|Ethernet Encapsulation|Boolean|0|UInt8|ieee802-3-encapsulation|ieee802-3-encapsulation||0=>client should use ENet V2; 1=> IEEE 802.3
+37|TCP Default Time-to-live|UInt8|0|UInt8|default-tcp-ttl|default-tcp-ttl||TTL that client uses when sending TCP segments
+38|Keepalive Interval|UInt32|0|UInt32|tcp-keepalive-interval|tcp-keepalive-interval||Keepalive timeout in seconds
+39|Keepalive Garbage|Boolean|0|UInt8|tcp-keepalive-garbage|tcp-keepalive-garbage||Send garbage octet
+40|NIS Domain Name|String|0|String|nis-domain|nis-domain||Name of Network Information Service domain
+41|NIS Servers|IPv4Address|1|IPv4Address|nis-servers|nis-servers||Addresses of NIS servers on client's subnet
+42|NTP Servers|IPv4Address|1|IPv4Address|ntp-servers|ntp-servers||Addresses of Network Time Protocol servers
+43|Vendor Specific Info|Binary|0|Binary|vendor-encapsulated-options|vendor-encapsulated-options||Embedded vendor-specific options
+44|WINS/NBNS Servers|IPv4Address|1|IPv4Address|netbios-name-servers|netbios-name-servers||NBNS Address(es) in priority order
+45|NetBIOS over TCP/IP NBDD|IPv4Address|1|IPv4Address|netbios-dd-server|netbios-dd-server||NetBIOS over TCP/IP NBDD address(es) in priority order
+46|WINS/NBT Node Type|UInt8|0|UInt8|netbios-node-type|netbios-node-type||0x1 = B-node, 0x2 = P-node, 0x4 = M-node, 0x8 = H-node
+47|NetBIOS Scope ID|String|0|String|netbios-scope|netbios-scope||NetBIOS over TCP/IP Scope ID
+48|X Window System Font|IPv4Address|1|IPv4Address|font-servers|font-servers||Array of X Windows font servers
+49|X Window System Display|IPv4Address|1|IPv4Address|x-display-manager|x-display-manager||Array of X Windows Display Mgr servers
+50|Requested IP Address|IPv4Address|0||dhcp-requested-address|dhcp-requested-address||The address the client asks for (sent by the client)
+51|Lease|UInt32|0|UInt32|dhcp-lease-time|dhcp-lease-time||Client IP address lease time in seconds
+52|Option Overload|UInt8|0||dhcp-option-overload|dhcp-option-overload||The file and sname fields hold options
+53|DHCP Message Type|UInt8|0||dhcp-message-type|dhcp-message-type||The type of the DHCP message (set by the server)
+54|Server Identifier|IPv4Address|0||dhcp-server-identifier|dhcp-server-identifier||The address of the DHCP server
+55|Parameter Request List|UInt8|1||dhcp-parameter-request-list|dhcp-parameter-request-list||The options the client asks for (sent by the client)
+56|Message|String|0||dhcp-message|dhcp-message||An error message to the client
+57|Maximum DHCP Message Size|UInt16|0||dhcp-max-message-size|dhcp-max-message-size||The largest DHCP message the client takes
+58|Renewal (T1) Time Value|UInt32|0|UInt32|dhcp-renewal-time|dhcp-renewal-time||Time between addr assignment to RENEWING state
+59|Rebinding (T2) Time Value|UInt32|0|UInt32|dhcp-rebinding-time|dhcp-rebinding-time||Time from addr assignment to REBINDING state
+60|Vendor Class Identifier|String|0||vendor-class-identifier|vendor-class-identifier||The vendor class of the client
+61|Client Identifier|Binary|0||dhcp-client-identifier|dhcp-client-identifier||The identifier of the client
+62|NetWare/IP Domain Name|String|0||nwip-domain-name|nwip-domain||The NetWare/IP domain
+63|NetWare/IP Information|Binary|0||nwip-suboptions|nwip-suboptions||The NetWare/IP sub-options
+64|NIS+ Domain Name|String|0|String|nisplus-domain-name|nisplus-domain||The name of the client's NIS+ domain.
+65|NIS+ Servers|IPv4Address|1|IPv4Address|nisplus-servers|nisplus-servers||A list of IP addresses indicating NIS+ servers
+66|Boot Server Host Name|String|0|String|tftp-server-name|tftp-server-name||TFTP boot server host name
+67|Bootfile Name|String|0|String|boot-file-name|bootfile-name||Bootfile Name
+68|Mobile IP Home Agents|IPv4Address|1|IPv4Address|mobile-ip-home-agent|mobile-ip-home-agent||Mobile IP home agents in priority order
+69|Simple Mail Transport Protocol (SMTP) Servers|IPv4Address|1|IPv4Address|smtp-server|smtp-server||List of SMTP servers available to the client
+70|Post Office Protocol (POP3) Servers|IPv4Address|1|IPv4Address|pop-server|pop-server||List of POP3 servers available to the client
+71|Network News Transport Protocol (NNTP) Servers|IPv4Address|1|IPv4Address|nntp-server|nntp-server||List of NNTP servers available to the client
+72|World Wide Web (WWW) Servers|IPv4Address|1|IPv4Address|www-server|www-server||List of WWW servers available to the client
+73|Finger Servers|IPv4Address|1|IPv4Address|finger-server|finger-server||List of Finger servers available to the client
+74|Internet Relay Chat (IRC) Servers|IPv4Address|1|IPv4Address|irc-server|irc-server||List of IRC servers available to the client
+75|StreetTalk Servers|IPv4Address|1|IPv4Address|streettalk-server|streettalk-server||List of StreetTalk servers available to the client
+76|StreetTalk Directory Assistance (STDA) Servers|IPv4Address|1|IPv4Address|streettalk-directory-assistance-server|streettalk-directory-assistance-server||List of STDA servers available to the client
+77|User Class|Binary|0||user-class|user-class||The user class of the client
+78|SLP Directory Agent|Record|1||slp-directory-agent|slp-directory-agent|boolean,ipv4-address|The SLP directory agents: mandatory, then their addresses
+79|SLP Service Scope|Record|0||slp-service-scope|slp-service-scope|boolean,string|The SLP scopes: mandatory, then the scope list
+81|Client FQDN|Record|0||fqdn|fqdn|uint8,uint8,uint8,fqdn|The name of the client and who updates the DNS
+82|Relay Agent Information|Binary|0||dhcp-agent-options|relay-agent-information||Added by the relay agent: circuit, remote and subscriber identifiers
+85|NDS Servers|IPv4Address|1||nds-server|nds-servers||The Novell Directory Services servers
+86|NDS Tree Name|String|0||nds-tree-name|nds-tree-name||The NDS tree
+87|NDS Context|String|0||nds-context|nds-context||The NDS context
+88|BCMCS Controller Domain Names|Fqdn|1||bcms-controller-names|bcms-controller-names||The domain names of the BCMCS controllers
+89|BCMCS Controller Addresses|IPv4Address|1||bcms-controller-address|bcms-controller-address||The addresses of the BCMCS controllers
+90|Authentication|Binary|0||authenticate|||The authentication of the DHCP messages
+91|Client Last Transaction Time|UInt32|0||client-last-transaction-time|client-last-transaction-time||Seconds since the last transaction of the client (leasequery)
+92|Associated IP|IPv4Address|1||associated-ip|associated-ip||The addresses of the client (leasequery)
+93|Client System Architecture|UInt16|1||client-system|pxe-system-type||The architecture of the PXE client
+94|Client Network Interface Identifier|Record|0||client-ndi|pxe-interface-id|uint8,uint8,uint8|The network interface of the PXE client
+97|Client Machine Identifier|Record|0||uuid-guid|pxe-client-id|uint8,binary|The UUID/GUID of the PXE client
+98|User Authentication Servers|String|0||uap-servers|uap-servers||The URLs of the user authentication servers
+99|Civic Location|Binary|0||geoconf-civic|geoconf-civic||The civic location of the client (GEOCONF_CIVIC)
+100|POSIX Time Zone|String|0||pcode|pcode||The time zone as a POSIX string
+101|Time Zone Database Name|String|0||tcode|tcode||The time zone as a name of the tz database
+108|IPv6-Only Preferred|UInt32|0||v6-only-preferred|v6-only-preferred||Seconds the client may stay IPv6 only
+112|NetInfo Server Address|IPv4Address|1||netinfo-server-address|netinfo-server-address||The NetInfo servers
+113|NetInfo Server Tag|String|0||netinfo-server-tag|netinfo-server-tag||The NetInfo tag
+114|Captive Portal|String|0||v4-captive-portal|default-url||The URL of the captive portal (RFC 8910)
+116|Auto-Configure|UInt8|0||auto-config|auto-config||Whether the client may configure a link-local address
+117|Name Service Search|UInt16|1||name-service-search|name-service-search||The name services, in their order
+118|Subnet Selection|IPv4Address|0||subnet-selection|subnet-selection||The subnet the client asks an address of
+119|Domain Search|Fqdn|1||domain-search|domain-search||The DNS suffixes the client searches
+121|Classless Static Routes|String|0|Binary|classless-static-route|||Destination, mask and router IP addresses in priority order
+124|Vendor-Identifying Vendor Class|Record|0||vivco-suboptions|vivco|uint32,binary|The vendor class of the client, by enterprise number
+125|Vendor-Identifying Vendor-Specific Information|UInt32|0||vivso-suboptions|vivso||The vendor options, by enterprise number
+136|PANA Authentication Agents|IPv4Address|1||pana-agent|pana-agent||The PANA authentication agents
+137|LoST Server|Fqdn|0||v4-lost|v4-lost||The name of the LoST server
+138|CAPWAP Access Controllers|IPv4Address|1||capwap-ac-v4|capwap-ac-v4||The CAPWAP access controllers
+141|SIP UA Configuration Service Domains|Fqdn|1||sip-ua-cs-domains|sip-ua-cs-domains||The domains of the SIP configuration service
+142|ANDSF IPv4 Addresses|IPv4Address|1|||ipv4-address-andsf||The ANDSF servers
+143|SZTP Redirect|String|1||v4-sztp-redirect|||The bootstrap servers of secure zero touch provisioning
+146|RDNSS Selection|Record|1||rdnss-selection|rdnss-selection|uint8,ipv4-address,ipv4-address,fqdn|The DNS servers to use by domain
+150|TFTP Server Address|IPv4Address|1|||tftp-server-address||The TFTP servers
+159|Port Parameters|Record|0||v4-portparams|v4-portparams|uint8,psid|The ports of the client (shared address)
+160|Captive Portal (RFC 7710)|String|0|||v4-captive-portal||The URL of the captive portal, its old code
+162|Encrypted DNS Servers|Record|0||v4-dnr||uint16,uint16,uint8,fqdn,binary|The encrypted DNS resolvers (DNR)
+209|PXELINUX Configuration File|String|0|||loader-configfile||The configuration file of PXELINUX
+210|PXELINUX Path Prefix|String|0|||loader-pathprefix||The path prefix of PXELINUX
+211|PXELINUX Reboot Time|UInt32|0|||loader-reboottime||Seconds before PXELINUX reboots
+212|6rd|Record|1||option-6rd|option-6rd|uint8,uint8,ipv6-address,ipv4-address|The IPv6 rapid deployment: lengths, prefix and relays
+213|Access Network Domain Name|Fqdn|0||v4-access-domain|v4-access-domain||The domain of the access network
+'@
+
+# The catalog as definitions: Id, Name, Type, Multiple, WindowsType, Kea, Isc, RecordTypes,
+# Description; Windows when Windows defines the option.
 $script:OADUCDhcpOptionDefinition = @(
-    @{ Id = 2; Name = 'Time Offset'; Type = 'Int32'; Multiple = $false; Kea = 'time-offset'; Isc = 'time-offset' }
-    @{ Id = 3; Name = 'Router'; Type = 'IPv4Address'; Multiple = $true; Kea = 'routers'; Isc = 'routers' }
-    @{ Id = 4; Name = 'Time Server'; Type = 'IPv4Address'; Multiple = $true; Kea = 'time-servers'; Isc = 'time-servers' }
-    @{ Id = 6; Name = 'DNS Servers'; Type = 'IPv4Address'; Multiple = $true; Kea = 'domain-name-servers'; Isc = 'domain-name-servers' }
-    @{ Id = 12; Name = 'Host Name'; Type = 'String'; Multiple = $false; Kea = 'host-name'; Isc = 'host-name' }
-    @{ Id = 15; Name = 'DNS Domain Name'; Type = 'String'; Multiple = $false; Kea = 'domain-name'; Isc = 'domain-name' }
-    @{ Id = 26; Name = 'MTU Option'; Type = 'UInt16'; Multiple = $false; Kea = 'interface-mtu'; Isc = 'interface-mtu' }
-    @{ Id = 28; Name = 'Broadcast Address'; Type = 'IPv4Address'; Multiple = $false; Kea = 'broadcast-address'; Isc = 'broadcast-address' }
-    @{ Id = 42; Name = 'NTP Servers'; Type = 'IPv4Address'; Multiple = $true; Kea = 'ntp-servers'; Isc = 'ntp-servers' }
-    @{ Id = 44; Name = 'WINS/NBNS Servers'; Type = 'IPv4Address'; Multiple = $true; Kea = 'netbios-name-servers'; Isc = 'netbios-name-servers' }
-    @{ Id = 46; Name = 'WINS/NBT Node Type'; Type = 'UInt8'; Multiple = $false; Kea = 'netbios-node-type'; Isc = 'netbios-node-type' }
-    @{ Id = 51; Name = 'Lease'; Type = 'UInt32'; Multiple = $false; Kea = 'dhcp-lease-time'; Isc = 'dhcp-lease-time' }
-    @{ Id = 66; Name = 'Boot Server Host Name'; Type = 'String'; Multiple = $false; Kea = 'tftp-server-name'; Isc = 'tftp-server-name' }
-    @{ Id = 67; Name = 'Bootfile Name'; Type = 'String'; Multiple = $false; Kea = 'boot-file-name'; Isc = 'bootfile-name' }
+    foreach ($line in ($script:OADUCDhcpOptionCatalog -split '\r?\n')) {
+        if (-not $line.Trim()) { continue }
+        $field = $line.Split('|')
+        @{
+            Id = [int]$field[0]
+            Name = $field[1]
+            Type = $field[2]
+            Multiple = $field[3] -eq '1'
+            Windows = [bool]$field[4]
+            WindowsType = $field[4]
+            Kea = $(if ($field[5]) { $field[5] })
+            Isc = $(if ($field[6]) { $field[6] })
+            RecordTypes = [string[]]@($field[7].Split(',', [System.StringSplitOptions]::RemoveEmptyEntries))
+            Description = $field[8]
+        }
+    }
 )
 
 # The definition of an option by its code, or by its name in Kea or in ISC dhcpd; one of its own
-# (a String named "Option <code>") for a code no console names.
-function Get-OADUCDhcpOptionDefinition {
+# (a String named "Option <code>") for a code no console names. -Kind Windows: the type Windows
+# defines it with.
+function Get-OADUCDhcpOptionCatalogEntry {
     [CmdletBinding()]
     [OutputType([hashtable])]
-    param([int]$Id, [string]$KeaName, [string]$IscName)
+    param([int]$Id, [string]$KeaName, [string]$IscName, [ValidateSet('', 'Windows', 'Kea', 'Isc')] [string]$Kind)
 
     foreach ($each in $script:OADUCDhcpOptionDefinition) {
-        if (($Id -and $each.Id -eq $Id) -or ($KeaName -and $each.Kea -eq $KeaName) -or ($IscName -and $each.Isc -eq $IscName)) { return $each }
+        if (($Id -and $each.Id -eq $Id) -or ($KeaName -and $each.Kea -eq $KeaName) -or ($IscName -and $each.Isc -eq $IscName)) {
+            $copy = $each.Clone()
+            if ($Kind -eq 'Windows' -and $each.WindowsType) { $copy.Type = $each.WindowsType }
+            return $copy
+        }
     }
-    if ($Id) { return @{ Id = $Id; Name = "Option $Id"; Type = 'String'; Multiple = $false; Kea = $null; Isc = $null } }
+    if ($Id) { return @{ Id = $Id; Name = "Option $Id"; Type = 'String'; Multiple = $false; Kea = $null; Isc = $null; RecordTypes = [string[]]@(); Description = '' } }
     $null
+}
+
+# The definition of an option as a server gives it (its own or a standard one), for the checks of
+# its values; that of the catalog when the server does not define it.
+function Get-OADUCDhcpServerOptionCheck {
+    [CmdletBinding()]
+    [OutputType([hashtable])]
+    param([Parameter(Mandatory)] [OADUCDhcpServer]$DhcpServer, [Parameter(Mandatory)] [int]$OptionId, [string]$VendorClass)
+
+    $definition = $DhcpServer.FindOptionDefinition($OptionId, $VendorClass)
+    if ($definition) { return @{ Id = $definition.OptionId; Name = $definition.Name; Type = $definition.Type; Multiple = $definition.Multiple; RecordTypes = [string[]]@($definition.RecordTypes); Known = $true } }
+    $entry = Get-OADUCDhcpOptionCatalogEntry -Id $OptionId -Kind (Get-OADUCDhcpServerBehavior -DhcpServer $DhcpServer)
+    $entry.Known = $false
+    $entry
 }
 
 # An IPv4 address as its number, or $null when it is not one ('10.0.0' is not one).
@@ -205,18 +358,68 @@ function ConvertTo-OADUCDhcpOptionValue {
 
     $values = @($Value | ForEach-Object { "$_".Trim() } | Where-Object { $_ })
     if (-not $values.Count) { throw "The option $($Definition.Id) ($($Definition.Name)) needs a value." }
-    if (-not $Definition.Multiple -and $values.Count -gt 1) { throw "The option $($Definition.Id) ($($Definition.Name)) takes one value." }
-    $checked = foreach ($each in $values) {
-        switch ($Definition.Type) {
-            'IPv4Address' { if ($null -eq (ConvertTo-OADUCDhcpAddressNumber -Address $each)) { throw "$each is not an IPv4 address (option $($Definition.Id), $($Definition.Name))." }; $each }
-            'UInt8' { $n = 0; if (-not [byte]::TryParse($each, [ref]$n)) { throw "$each is not a number from 0 to 255 (option $($Definition.Id), $($Definition.Name))." }; "$n" }
-            'UInt16' { $n = 0; if (-not [uint16]::TryParse($each, [ref]$n)) { throw "$each is not a number from 0 to 65535 (option $($Definition.Id), $($Definition.Name))." }; "$n" }
-            'UInt32' { $n = 0; if (-not [uint32]::TryParse($each, [ref]$n)) { throw "$each is not a positive number (option $($Definition.Id), $($Definition.Name))." }; "$n" }
-            'Int32' { $n = 0; if (-not [int]::TryParse($each, [ref]$n)) { throw "$each is not a number (option $($Definition.Id), $($Definition.Name))." }; "$n" }
-            default { $each }
+    $where = "option $($Definition.Id), $($Definition.Name)"
+    if ($Definition.Type -eq 'Record') {
+        # A record is one value, its fields separated by commas (Kea); a list repeats its last field.
+        $fields = @(($values -join ',').Split(',') | ForEach-Object { $_.Trim() })
+        $types = @($Definition.RecordTypes)
+        if (-not $types.Count) { return , [string[]]@($fields -join ', ') }
+        if ($fields.Count -lt $types.Count -or (-not $Definition.Multiple -and $fields.Count -gt $types.Count)) { throw "The option $($Definition.Id) ($($Definition.Name)) takes $(if ($Definition.Multiple) { 'at least ' })$($types.Count) fields: $($types -join ', ')." }
+        $checked = for ($i = 0; $i -lt $fields.Count; $i++) {
+            ConvertTo-OADUCDhcpFieldValue -Type $types[[Math]::Min($i, $types.Count - 1)] -Value $fields[$i] -Where $where
         }
+        return , [string[]]@(@($checked) -join ', ')
     }
+    if (-not $Definition.Multiple -and $values.Count -gt 1) { throw "The option $($Definition.Id) ($($Definition.Name)) takes one value." }
+    $checked = foreach ($each in $values) { ConvertTo-OADUCDhcpFieldValue -Type $Definition.Type -Value $each -Where $where }
     , [string[]]@($checked)
+}
+
+# A value of a type (that of an option, or of a field of a Record of Kea: uint8, ipv4-address...)
+# checked and written as the servers take it; throws what is wrong.
+function ConvertTo-OADUCDhcpFieldValue {
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)] [string]$Type, [AllowEmptyString()] [string]$Value, [string]$Where)
+
+    $each = "$Value".Trim()
+    $n = $null
+    switch -Regex ($Type) {
+        '^(IPv4Address|ipv4-address)$' { if ($null -eq (ConvertTo-OADUCDhcpAddressNumber -Address $each)) { throw "$each is not an IPv4 address ($Where)." }; return $each }
+        '^(IPv6Address|ipv6-address)$' {
+            if (-not [System.Net.IPAddress]::TryParse($each, [ref]$n) -or $n.AddressFamily -ne [System.Net.Sockets.AddressFamily]::InterNetworkV6) { throw "$each is not an IPv6 address ($Where)." }
+            return $n.ToString()
+        }
+        '^ipv6-prefix$' {
+            $parts = $each.Split('/')
+            if ($parts.Count -ne 2 -or -not [System.Net.IPAddress]::TryParse($parts[0], [ref]$n) -or $n.AddressFamily -ne [System.Net.Sockets.AddressFamily]::InterNetworkV6 -or $parts[1] -notmatch '^\d{1,3}$' -or [int]$parts[1] -gt 128) { throw "$each is not an IPv6 prefix (2001:db8::/32) ($Where)." }
+            return "$($n.ToString())/$([int]$parts[1])"
+        }
+        '^psid$' { if ($each -notmatch '^(\d{1,5})/(\d{1,2})$' -or [int]$Matches[2] -gt 16 -or [int]$Matches[1] -gt 65535) { throw "$each is not a PSID and its length (3/4) ($Where)." }; return "$([int]$Matches[1])/$([int]$Matches[2])" }
+        '^(UInt8|uint8)$' { $n = [byte]0; if (-not [byte]::TryParse($each, [ref]$n)) { throw "$each is not a number from 0 to 255 ($Where)." }; return "$n" }
+        '^(UInt16|uint16)$' { $n = [uint16]0; if (-not [uint16]::TryParse($each, [ref]$n)) { throw "$each is not a number from 0 to 65535 ($Where)." }; return "$n" }
+        '^(UInt32|uint32)$' { $n = [uint32]0; if (-not [uint32]::TryParse($each, [ref]$n)) { throw "$each is not a positive number ($Where)." }; return "$n" }
+        '^UInt64$' { $n = [uint64]0; if (-not [uint64]::TryParse($each, [ref]$n)) { throw "$each is not a positive number ($Where)." }; return "$n" }
+        '^(Int8|int8)$' { $n = [sbyte]0; if (-not [sbyte]::TryParse($each, [ref]$n)) { throw "$each is not a number from -128 to 127 ($Where)." }; return "$n" }
+        '^(Int16|int16)$' { $n = [int16]0; if (-not [int16]::TryParse($each, [ref]$n)) { throw "$each is not a number from -32768 to 32767 ($Where)." }; return "$n" }
+        '^(Int32|int32)$' { $n = 0; if (-not [int]::TryParse($each, [ref]$n)) { throw "$each is not a number ($Where)." }; return "$n" }
+        '^(Boolean|boolean)$' {
+            if ($each -in 'true', '1', 'on', 'yes') { return 'true' }
+            if ($each -in 'false', '0', 'off', 'no') { return 'false' }
+            throw "$each is not true or false ($Where)."
+        }
+        '^(Binary|binary|Encapsulated)$' {
+            $digits = $each -replace '^0x', '' -replace '[\s:.-]', ''
+            if ($digits -notmatch '^[0-9a-fA-F]+$') { throw "$each is not bytes in hexadecimal (01-0a-ff) ($Where)." }
+            if ($digits.Length % 2) { $digits = "0$digits" }
+            return (@(for ($i = 0; $i -lt $digits.Length; $i += 2) { $digits.Substring($i, 2) }) -join '-').ToLowerInvariant()
+        }
+        '^(Fqdn|fqdn)$' {
+            if ($each.Length -gt 254 -or $each -notmatch '^([a-zA-Z0-9_]([a-zA-Z0-9_-]{0,61}[a-zA-Z0-9_])?)(\.[a-zA-Z0-9_]([a-zA-Z0-9_-]{0,61}[a-zA-Z0-9_])?)*\.?$') { throw "$each is not a DNS name ($Where)." }
+            return $each
+        }
+        default { return $each }
+    }
 }
 
 # A server, a scope, a reservation, a lease or an option copied: what a server in memory gives is
@@ -255,8 +458,19 @@ function Import-OADUCMemoryDhcpData {
             $server.MemoryKind = "$($item['kind'])"
         }
         $server.MemoryScopes = [System.Collections.Generic.List[hashtable]]::new()
+        # The definitions and classes first: the values of the options are checked with them.
+        $server.MemoryDefinitions = [System.Collections.Generic.List[OADUCDhcpOptionDefinition]]::new()
+        foreach ($each in @(ConvertFrom-OADUCMemoryDhcpOptionDefinition -Data $item['optionDefinitions'])) { $server.MemoryDefinitions.Add($each) }
+        $server.MemoryClasses = [System.Collections.Generic.List[OADUCDhcpClass]]::new()
+        foreach ($each in @(ConvertFrom-OADUCMemoryDhcpClass -Data $item['classes'])) { $server.MemoryClasses.Add($each) }
         $server.MemoryOptions = [System.Collections.Generic.List[OADUCDhcpOption]]::new()
-        foreach ($option in @(ConvertFrom-OADUCMemoryDhcpOption -Data $item['options'])) { $server.MemoryOptions.Add($option) }
+        foreach ($option in @(ConvertFrom-OADUCMemoryDhcpOption -DhcpServer $server -Data $item['options'])) { $server.MemoryOptions.Add($option) }
+        $server.MemoryPolicies = [System.Collections.Generic.List[OADUCDhcpPolicy]]::new()
+        foreach ($policy in @($item['policies'])) {
+            if (-not $policy) { continue }
+            foreach ($each in @(ConvertFrom-OADUCMemoryDhcpPolicy -Data @(, $policy))) { $each.ProcessingOrder = $server.MemoryPolicies.Count + 1; $server.MemoryPolicies.Add($each) }
+            foreach ($option in @(ConvertFrom-OADUCMemoryDhcpOption -DhcpServer $server -Data $policy['options'])) { $option.PolicyName = "$($policy['name'])"; $server.MemoryOptions.Add($option) }
+        }
         foreach ($entry in @($item['scopes'])) {
             if (-not $entry) { continue }
             $scope = [OADUCDhcpScope]::new()
@@ -279,7 +493,17 @@ function Import-OADUCMemoryDhcpData {
                 Options = [System.Collections.Generic.List[OADUCDhcpOption]]::new()
                 ReservationOptions = @{}
             }
-            foreach ($option in @(ConvertFrom-OADUCMemoryDhcpOption -Data $entry['options'])) { $held.Options.Add($option) }
+            foreach ($option in @(ConvertFrom-OADUCMemoryDhcpOption -DhcpServer $server -Data $entry['options'])) { $held.Options.Add($option) }
+            $order = 0
+            foreach ($policy in @($entry['policies'])) {
+                if (-not $policy) { continue }
+                foreach ($each in @(ConvertFrom-OADUCMemoryDhcpPolicy -Data @(, $policy) -ScopeId $scope.ScopeId)) {
+                    $order++
+                    $each.ProcessingOrder = $order
+                    $server.MemoryPolicies.Add($each)
+                }
+                foreach ($option in @(ConvertFrom-OADUCMemoryDhcpOption -DhcpServer $server -Data $policy['options'])) { $option.PolicyName = "$($policy['name'])"; $held.Options.Add($option) }
+            }
             foreach ($each in @($entry['reservations'])) {
                 if (-not $each) { continue }
                 $reservation = [OADUCDhcpReservation]::new()
@@ -292,7 +516,7 @@ function Import-OADUCMemoryDhcpData {
                 if ($problem) { throw "A reservation of the DHCP scope $($scope.ScopeId) of ${name}: $problem" }
                 $held.Reservations.Add($reservation)
                 $list = [System.Collections.Generic.List[OADUCDhcpOption]]::new()
-                foreach ($option in @(ConvertFrom-OADUCMemoryDhcpOption -Data $each['options'])) { $list.Add($option) }
+                foreach ($option in @(ConvertFrom-OADUCMemoryDhcpOption -DhcpServer $server -Data $each['options'])) { $list.Add($option) }
                 $held.ReservationOptions[$reservation.IPAddress] = $list
             }
             foreach ($each in @($entry['leases'])) {
@@ -321,15 +545,16 @@ function Import-OADUCMemoryDhcpData {
     }
 }
 
-# The options of a description: { "<code>": value or [ values ] }.
+# The options of a description: { "<code>": value or [ values ] }, checked as the server defines
+# them.
 function ConvertFrom-OADUCMemoryDhcpOption {
     [CmdletBinding()]
     [OutputType([OADUCDhcpOption])]
-    param([AllowNull()] [object]$Data)
+    param([Parameter(Mandatory)] [OADUCDhcpServer]$DhcpServer, [AllowNull()] [object]$Data)
 
     if (-not $Data) { return }
     foreach ($key in @($Data.Keys | Sort-Object { [int]$_ })) {
-        $definition = Get-OADUCDhcpOptionDefinition -Id ([int]$key)
+        $definition = Get-OADUCDhcpServerOptionCheck -DhcpServer $DhcpServer -OptionId ([int]$key)
         $option = [OADUCDhcpOption]::new()
         $option.OptionId = $definition.Id
         $option.Name = $definition.Name
@@ -414,7 +639,11 @@ function Set-OADUCMemoryDhcpScope {
         return
     }
     $held = Get-OADUCMemoryDhcpScopeEntry -DhcpServer $DhcpServer -ScopeId $Old.ScopeId
-    if (-not $New) { [void]$DhcpServer.MemoryScopes.Remove($held); return }
+    if (-not $New) {
+        [void]$DhcpServer.MemoryScopes.Remove($held)
+        foreach ($each in @($DhcpServer.MemoryPolicies | Where-Object ScopeId -EQ $Old.ScopeId)) { [void]$DhcpServer.MemoryPolicies.Remove($each) }
+        return
+    }
     if ($New.ScopeId -ne $Old.ScopeId -or $New.SubnetMask -ne $Old.SubnetMask) { throw 'The network and the mask of a scope do not change: create another scope.' }
     $held.Scope = Copy-OADUCDhcpItem -Item $New
 }
@@ -474,7 +703,7 @@ function Set-OADUCMemoryDhcpOption {
             $list = $held.ReservationOptions[$Option.ReservationAddress]
         } else { $list = $held.Options }
     }
-    $found = @($list | Where-Object OptionId -EQ $Option.OptionId)
+    $found = @($list | Where-Object { $_.OptionId -eq $Option.OptionId -and "$($_.PolicyName)" -eq "$($Option.PolicyName)" -and "$($_.VendorClass)" -eq "$($Option.VendorClass)" -and "$($_.UserClass)" -eq "$($Option.UserClass)" })
     if ($Remove -and -not $found.Count) { throw "The option $($Option.OptionId) is not set there." }
     foreach ($each in $found) { [void]$list.Remove($each) }
     if (-not $Remove) { $list.Add((Copy-OADUCDhcpItem -Item $Option)) }

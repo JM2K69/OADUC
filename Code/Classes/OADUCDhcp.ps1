@@ -96,11 +96,106 @@ class OADUCDhcpOption {
     # Its name, as the DHCP console of Windows gives it: Router, DNS Servers, DNS Domain Name
     [string]$Name
     [string[]]$Value = @()
-    # IPv4Address, String, UInt8, UInt16, UInt32, Int32, Binary
+    # IPv4Address, String, UInt8, UInt16, UInt32, UInt64, Int32, Boolean, Fqdn, Binary,
+    # Encapsulated, IPv6Address, Record
     [string]$Type = 'String'
+    # The policy it is given by (Windows, the client classes of Kea); empty: to every client
+    [string]$PolicyName
+    # The vendor class it belongs to (Windows: Microsoft Windows 2000 Options...); empty: a
+    # standard option
+    [string]$VendorClass
+    # The user class it is given to (Windows, before the policies); empty: to every client
+    [string]$UserClass
     hidden [OADUCDhcpServer]$DhcpServer
 
     [string] ToString() { return "$($this.OptionId) $($this.Name): $(@($this.Value) -join ', ')" }
+}
+
+# The definition of an option: its code, its name, the type of its values, whether it takes a list
+# of them. A standard option is known by the server (the RFCs); the others are defined by its
+# administrator ("Set Predefined Options" of the DHCP console of Windows, option-def of Kea,
+# "option ... code ..." of dhcpd.conf).
+class OADUCDhcpOptionDefinition {
+    [string]$Server
+    [int]$OptionId
+    [string]$Name
+    # IPv4Address, String, UInt8, UInt16, UInt32, UInt64, Int32, Boolean, Fqdn, Binary,
+    # Encapsulated, IPv6Address, Record
+    [string]$Type = 'String'
+    # It takes a list of values
+    [bool]$Multiple
+    [string]$Description
+    # The vendor class it belongs to (Windows); empty: a standard option
+    [string]$VendorClass
+    # Kea: the types of the fields of a Record (uint8, ipv4-address, string...)
+    [string[]]$RecordTypes = @()
+    # Its value when it is given without one (Windows)
+    [string[]]$DefaultValue = @()
+    # Its names in Kea and in ISC dhcpd
+    [string]$KeaName
+    [string]$IscName
+    # Known by the server: it is not deleted, its type does not change
+    [bool]$IsStandard
+    hidden [OADUCDhcpServer]$DhcpServer
+
+    [string] ToString() { return "$($this.OptionId) $($this.Name)" }
+}
+
+# A class of clients of the DHCP server of Windows: what a client sends as its user class (option
+# 77) or its vendor class (option 60), named. The policies and the options of a vendor class name
+# them.
+class OADUCDhcpClass {
+    [string]$Server
+    [string]$Name
+    # User, Vendor
+    [string]$Type = 'User'
+    [string]$Description
+    # What the client sends: as text when it is text, and as hexadecimal (4d-53-46-54)
+    [string]$Data
+    [string]$DataHex
+    hidden [OADUCDhcpServer]$DhcpServer
+
+    [string] ToString() { return "$($this.Name) ($($this.Type))" }
+}
+
+# A condition of a policy: what the client sends, compared with values.
+class OADUCDhcpPolicyCondition {
+    # VendorClass, UserClass, MacAddress, ClientId, Fqdn, RelayAgent, CircuitId, RemoteId,
+    # SubscriberId
+    [string]$Type
+    # EQ: one of the values; NE: none of them
+    [string]$Operator = 'EQ'
+    # The values: a class by its name (VendorClass, UserClass), an address or an identifier in
+    # hexadecimal, a name; ending with *: what starts so; for Fqdn, starting with *: what ends so
+    [string[]]$Value = @()
+
+    [string] ToString() { return "$($this.Type) $($this.Operator) $(@($this.Value) -join ', ')" }
+}
+
+# A policy: the clients its conditions choose get its options, and in a scope the addresses of its
+# ranges. Those of the server apply in every scope, after those of the scope. The client classes of
+# Kea are shown as policies.
+class OADUCDhcpPolicy {
+    [string]$Server
+    [string]$Name
+    # The scope it applies in; empty: a policy of the server
+    [string]$ScopeId
+    [string]$Description
+    [bool]$Enabled = $true
+    # Its rank: the first policy whose conditions hold gives its options first
+    [int]$ProcessingOrder
+    # How its conditions combine: AND, OR
+    [string]$Condition = 'AND'
+    [OADUCDhcpPolicyCondition[]]$Conditions = @()
+    # The addresses it gives, in its scope
+    [OADUCDhcpRange[]]$Ranges = @()
+    # How long its clients keep their address; $null: that of the scope
+    [Nullable[timespan]]$LeaseDuration
+    # Kea: the test of its client class, as Kea writes it
+    [string]$Expression
+    hidden [OADUCDhcpServer]$DhcpServer
+
+    [string] ToString() { return $this.Name }
 }
 
 # A DHCP server authorized in the domain: an entry of dhcpServers of CN=DhcpRoot, and its object
@@ -132,6 +227,10 @@ class OADUCDhcpServer {
     # In memory: its scopes, their reservations, leases and options, from the JSON description
     hidden [System.Collections.Generic.List[hashtable]]$MemoryScopes
     hidden [System.Collections.Generic.List[OADUCDhcpOption]]$MemoryOptions
+    # In memory: the definitions of options of its administrator, its classes and its policies
+    hidden [System.Collections.Generic.List[OADUCDhcpOptionDefinition]]$MemoryDefinitions
+    hidden [System.Collections.Generic.List[OADUCDhcpClass]]$MemoryClasses
+    hidden [System.Collections.Generic.List[OADUCDhcpPolicy]]$MemoryPolicies
     # In memory: the kind of server it stands for (Windows, Kea, Isc), from the JSON description
     hidden [string]$MemoryKind
 
@@ -257,18 +356,145 @@ class OADUCDhcpServer {
         if ($null -eq $Option) { throw 'The option is required.' }
         if ($Option.Level -ne 'Server' -and $null -eq $Scope) { throw 'The scope of the option is required.' }
         $this.AssertWritable('Options')
+        $problem = Test-OADUCDhcpOptionTarget -DhcpServer $this -Scope $Scope -Option $Option
+        if ($problem) { throw $problem }
         $this.SaveOption($Scope, $Option, $Remove)
         $target = switch ($Option.Level) { 'Server' { $this.Name } 'Scope' { $Scope.ScopeId } default { $Option.ReservationAddress } }
         $details = [ordered]@{ Level = $Option.Level; OptionId = $Option.OptionId }
+        foreach ($name in 'PolicyName', 'VendorClass', 'UserClass') { if ($Option.$name) { $details[$name] = $Option.$name } }
         if (-not $Remove) { $details['Value'] = @($Option.Value) -join ', ' }
         $this.Audit($(if ($Remove) { 'RemoveDhcpOption' } else { 'SetDhcpOption' }), $target, 'dhcpOption', $Option.Name, $details)
+    }
+
+    # The definitions of the options the server knows: the standard ones and those of its
+    # administrator, by their code; those of the vendor classes after them (Windows).
+    [OADUCDhcpOptionDefinition[]] ReadOptionDefinitions() {
+        $found = [System.Collections.Generic.List[OADUCDhcpOptionDefinition]]::new()
+        foreach ($each in @($this.LoadOptionDefinitions())) {
+            $each.Server = $this.Name
+            $each.DhcpServer = $this
+            $found.Add($each)
+        }
+        $found.Sort([System.Comparison[OADUCDhcpOptionDefinition]] {
+                param($a, $b)
+                $byClass = [string]::Compare("$($a.VendorClass)", "$($b.VendorClass)", [System.StringComparison]::OrdinalIgnoreCase)
+                if ($byClass) { $byClass } else { $a.OptionId.CompareTo($b.OptionId) }
+            })
+        return $found.ToArray()
+    }
+
+    # The definition of an option by its code (of a vendor class, or a standard one); $null when
+    # the server does not define it.
+    [OADUCDhcpOptionDefinition] FindOptionDefinition([int]$OptionId, [string]$VendorClass) {
+        foreach ($each in $this.ReadOptionDefinitions()) {
+            if ($each.OptionId -eq $OptionId -and [string]::Equals("$($each.VendorClass)", "$VendorClass", [System.StringComparison]::OrdinalIgnoreCase)) { return $each }
+        }
+        return $null
+    }
+
+    # Defines an option ($Old $null), changes its definition (its name, description and default
+    # value; its type and code stay), or deletes it ($New $null): a standard option is not
+    # deleted, the values given to it go with it.
+    [OADUCDhcpOptionDefinition] SetOptionDefinition([OADUCDhcpOptionDefinition]$Old, [OADUCDhcpOptionDefinition]$New) {
+        if ($null -eq $Old -and $null -eq $New) { throw 'The definition of the option is required.' }
+        $this.AssertWritable('OptionDefinitions')
+        if ($New) {
+            $problem = Test-OADUCDhcpOptionDefinition -DhcpServer $this -Old $Old -New $New
+            if ($problem) { throw $problem }
+        } elseif ($Old.IsStandard) {
+            throw "The option $($Old.OptionId) ($($Old.Name)) is a standard option of $($this.Name): it is not deleted."
+        }
+        $this.SaveOptionDefinition($Old, $New)
+        $shown = if ($New) { $New } else { $Old }
+        $action = if ($Old -and $New) { 'SetDhcpOptionDefinition' } elseif ($New) { 'AddDhcpOptionDefinition' } else { 'RemoveDhcpOptionDefinition' }
+        $details = [ordered]@{ OptionId = $shown.OptionId; Type = $shown.Type; Multiple = $shown.Multiple }
+        if ($shown.VendorClass) { $details['VendorClass'] = $shown.VendorClass }
+        if ($Old -and $New -and $Old.Name -cne $New.Name) { $details['OldName'] = $Old.Name }
+        $this.Audit($action, "$($shown.OptionId)", 'dhcpOptionDefinition', $shown.Name, $details)
+        if (-not $New) { return $null }
+        return $this.FindOptionDefinition($New.OptionId, $New.VendorClass)
+    }
+
+    # The user and vendor classes of the server (Windows), by their kind and name.
+    [OADUCDhcpClass[]] ReadClasses() {
+        $found = [System.Collections.Generic.List[OADUCDhcpClass]]::new()
+        foreach ($each in @($this.LoadClasses())) {
+            $each.Server = $this.Name
+            $each.DhcpServer = $this
+            $found.Add($each)
+        }
+        $found.Sort([System.Comparison[OADUCDhcpClass]] {
+                param($a, $b)
+                $byType = [string]::Compare($a.Type, $b.Type, [System.StringComparison]::OrdinalIgnoreCase)
+                if ($byType) { $byType } else { [string]::Compare($a.Name, $b.Name, [System.StringComparison]::OrdinalIgnoreCase) }
+            })
+        return $found.ToArray()
+    }
+
+    # Adds a class ($Old $null), changes its description and data, or deletes it ($New $null).
+    [OADUCDhcpClass] SetClass([OADUCDhcpClass]$Old, [OADUCDhcpClass]$New) {
+        if ($null -eq $Old -and $null -eq $New) { throw 'The class is required.' }
+        $this.AssertWritable('Classes')
+        if ($New) {
+            $problem = Test-OADUCDhcpClass -DhcpServer $this -Old $Old -New $New
+            if ($problem) { throw $problem }
+        }
+        $this.SaveClass($Old, $New)
+        $shown = if ($New) { $New } else { $Old }
+        $action = if ($Old -and $New) { 'SetDhcpClass' } elseif ($New) { 'AddDhcpClass' } else { 'RemoveDhcpClass' }
+        $this.Audit($action, $shown.Name, 'dhcpClass', $shown.Name, [ordered]@{ Type = $shown.Type; Data = $shown.DataHex })
+        if (-not $New) { return $null }
+        foreach ($each in $this.ReadClasses()) { if ($each.Name -eq $New.Name) { return $each } }
+        return $null
+    }
+
+    # The policies of a scope, or those of the server ($Scope $null), by their rank.
+    [OADUCDhcpPolicy[]] ReadPolicies([OADUCDhcpScope]$Scope) {
+        $found = [System.Collections.Generic.List[OADUCDhcpPolicy]]::new()
+        foreach ($each in @($this.LoadPolicies($Scope))) {
+            $each.Server = $this.Name
+            $each.ScopeId = if ($Scope) { $Scope.ScopeId }
+            $each.DhcpServer = $this
+            $found.Add($each)
+        }
+        $found.Sort([System.Comparison[OADUCDhcpPolicy]] {
+                param($a, $b)
+                $byOrder = $a.ProcessingOrder.CompareTo($b.ProcessingOrder)
+                if ($byOrder) { $byOrder } else { [string]::Compare($a.Name, $b.Name, [System.StringComparison]::OrdinalIgnoreCase) }
+            })
+        return $found.ToArray()
+    }
+
+    # Creates a policy ($Old $null) in a scope or for the server ($Scope $null), changes it, or
+    # deletes it ($New $null) with its options.
+    [OADUCDhcpPolicy] SetPolicy([OADUCDhcpScope]$Scope, [OADUCDhcpPolicy]$Old, [OADUCDhcpPolicy]$New) {
+        if ($null -eq $Old -and $null -eq $New) { throw 'The policy is required.' }
+        $this.AssertWritable('Policies')
+        if ($New) {
+            $problem = Test-OADUCDhcpPolicy -DhcpServer $this -Scope $Scope -Old $Old -New $New
+            if ($problem) { throw $problem }
+        }
+        $this.SavePolicy($Scope, $Old, $New)
+        $shown = if ($New) { $New } else { $Old }
+        $action = if ($Old -and $New) { 'SetDhcpPolicy' } elseif ($New) { 'NewDhcpPolicy' } else { 'RemoveDhcpPolicy' }
+        $details = [ordered]@{ ScopeId = $(if ($Scope) { $Scope.ScopeId } else { '' }) }
+        if ($New) {
+            $details['Condition'] = (@($New.Conditions | ForEach-Object { "$_" }) -join " $($New.Condition) ")
+            $details['Enabled'] = $New.Enabled
+            if (@($New.Ranges).Count) { $details['Ranges'] = (@($New.Ranges | ForEach-Object { "$_" }) -join ', ') }
+        }
+        if ($Old -and $New -and $Old.Name -cne $New.Name) { $details['OldName'] = $Old.Name }
+        $this.Audit($action, $shown.Name, 'dhcpPolicy', $shown.Name, $details)
+        if (-not $New) { return $null }
+        foreach ($each in $this.ReadPolicies($Scope)) { if ($each.Name -eq $New.Name) { return $each } }
+        return $null
     }
 
     # A change: refused when the server is read only or cannot change this part, then asked to the
     # add-ons of the domain.
     hidden [void] AssertWritable([string]$Part) {
         if ($this.IsReadOnly) { throw "The DHCP server $($this.Name) is read only ($($this.Source)): nothing is changed." }
-        if ($Part -and $this.ReadOnlyParts -contains $Part) { throw "The DHCP server $($this.Name) cannot change its $($Part.ToLowerInvariant()) ($($this.Source))." }
+        if ($Part -and $this.ReadOnlyParts -contains $Part) { throw "The DHCP server $($this.Name) cannot change its $(($Part -creplace '(?<=[a-z])(?=[A-Z])', ' ').ToLowerInvariant()) ($($this.Source))." }
         if ($this.Directory -is [OADUCLdapDirectory]) { Invoke-OADUCAddOnBeforeChange -Directory $this.Directory }
     }
 
@@ -316,6 +542,12 @@ class OADUCDhcpServer {
     hidden [void] SaveReservation([OADUCDhcpScope]$Scope, [OADUCDhcpReservation]$Old, [OADUCDhcpReservation]$New) { Set-OADUCMemoryDhcpReservation -DhcpServer $this -Scope $Scope -Old $Old -New $New }
     hidden [void] DeleteLease([OADUCDhcpScope]$Scope, [OADUCDhcpLease]$Lease) { Remove-OADUCMemoryDhcpLease -DhcpServer $this -Scope $Scope -Lease $Lease }
     hidden [void] SaveOption([OADUCDhcpScope]$Scope, [OADUCDhcpOption]$Option, [bool]$Remove) { Set-OADUCMemoryDhcpOption -DhcpServer $this -Scope $Scope -Option $Option -Remove $Remove }
+    hidden [OADUCDhcpOptionDefinition[]] LoadOptionDefinitions() { return [OADUCDhcpOptionDefinition[]]@(Get-OADUCMemoryDhcpOptionDefinition -DhcpServer $this) }
+    hidden [void] SaveOptionDefinition([OADUCDhcpOptionDefinition]$Old, [OADUCDhcpOptionDefinition]$New) { Set-OADUCMemoryDhcpOptionDefinition -DhcpServer $this -Old $Old -New $New }
+    hidden [OADUCDhcpClass[]] LoadClasses() { return [OADUCDhcpClass[]]@(Get-OADUCMemoryDhcpClass -DhcpServer $this) }
+    hidden [void] SaveClass([OADUCDhcpClass]$Old, [OADUCDhcpClass]$New) { Set-OADUCMemoryDhcpClass -DhcpServer $this -Old $Old -New $New }
+    hidden [OADUCDhcpPolicy[]] LoadPolicies([OADUCDhcpScope]$Scope) { return [OADUCDhcpPolicy[]]@(Get-OADUCMemoryDhcpPolicy -DhcpServer $this -Scope $Scope) }
+    hidden [void] SavePolicy([OADUCDhcpScope]$Scope, [OADUCDhcpPolicy]$Old, [OADUCDhcpPolicy]$New) { Set-OADUCMemoryDhcpPolicy -DhcpServer $this -Scope $Scope -Old $Old -New $New }
 
     [string] ToString() { return $this.Name }
 }
@@ -339,6 +571,12 @@ class OADUCWindowsDhcpServer : OADUCDhcpServer {
     hidden [void] SaveReservation([OADUCDhcpScope]$Scope, [OADUCDhcpReservation]$Old, [OADUCDhcpReservation]$New) { Set-OADUCWindowsDhcpReservation -DhcpServer $this -Scope $Scope -Old $Old -New $New }
     hidden [void] DeleteLease([OADUCDhcpScope]$Scope, [OADUCDhcpLease]$Lease) { Remove-OADUCWindowsDhcpLease -DhcpServer $this -Scope $Scope -Lease $Lease }
     hidden [void] SaveOption([OADUCDhcpScope]$Scope, [OADUCDhcpOption]$Option, [bool]$Remove) { Set-OADUCWindowsDhcpOption -DhcpServer $this -Scope $Scope -Option $Option -Remove $Remove }
+    hidden [OADUCDhcpOptionDefinition[]] LoadOptionDefinitions() { return [OADUCDhcpOptionDefinition[]]@(Get-OADUCWindowsDhcpOptionDefinition -DhcpServer $this) }
+    hidden [void] SaveOptionDefinition([OADUCDhcpOptionDefinition]$Old, [OADUCDhcpOptionDefinition]$New) { Set-OADUCWindowsDhcpOptionDefinition -DhcpServer $this -Old $Old -New $New }
+    hidden [OADUCDhcpClass[]] LoadClasses() { return [OADUCDhcpClass[]]@(Get-OADUCWindowsDhcpClass -DhcpServer $this) }
+    hidden [void] SaveClass([OADUCDhcpClass]$Old, [OADUCDhcpClass]$New) { Set-OADUCWindowsDhcpClass -DhcpServer $this -Old $Old -New $New }
+    hidden [OADUCDhcpPolicy[]] LoadPolicies([OADUCDhcpScope]$Scope) { return [OADUCDhcpPolicy[]]@(Get-OADUCWindowsDhcpPolicy -DhcpServer $this -Scope $Scope) }
+    hidden [void] SavePolicy([OADUCDhcpScope]$Scope, [OADUCDhcpPolicy]$Old, [OADUCDhcpPolicy]$New) { Set-OADUCWindowsDhcpPolicy -DhcpServer $this -Scope $Scope -Old $Old -New $New }
 }
 
 # Kea, over the REST API of its control agent (or of the server itself, Kea 3): its configuration
@@ -358,6 +596,8 @@ class OADUCKeaDhcpServer : OADUCDhcpServer {
         $this.Uri = $Uri
         $this.Credential = $Credential
         $this.Source = "Kea $Uri (REST API)"
+        # The user and vendor classes are those of Windows: Kea tests what the clients send.
+        $this.ReadOnlyParts = [string[]]@('Classes')
     }
 
     hidden [OADUCDhcpScope[]] LoadScopes() { return [OADUCDhcpScope[]]@(Get-OADUCKeaDhcpScope -DhcpServer $this) }
@@ -368,6 +608,11 @@ class OADUCKeaDhcpServer : OADUCDhcpServer {
     hidden [void] SaveReservation([OADUCDhcpScope]$Scope, [OADUCDhcpReservation]$Old, [OADUCDhcpReservation]$New) { Set-OADUCKeaDhcpReservation -DhcpServer $this -Scope $Scope -Old $Old -New $New }
     hidden [void] DeleteLease([OADUCDhcpScope]$Scope, [OADUCDhcpLease]$Lease) { Remove-OADUCKeaDhcpLease -DhcpServer $this -Scope $Scope -Lease $Lease }
     hidden [void] SaveOption([OADUCDhcpScope]$Scope, [OADUCDhcpOption]$Option, [bool]$Remove) { Set-OADUCKeaDhcpOption -DhcpServer $this -Scope $Scope -Option $Option -Remove $Remove }
+    hidden [OADUCDhcpOptionDefinition[]] LoadOptionDefinitions() { return [OADUCDhcpOptionDefinition[]]@(Get-OADUCKeaDhcpOptionDefinition -DhcpServer $this) }
+    hidden [void] SaveOptionDefinition([OADUCDhcpOptionDefinition]$Old, [OADUCDhcpOptionDefinition]$New) { Set-OADUCKeaDhcpOptionDefinition -DhcpServer $this -Old $Old -New $New }
+    hidden [OADUCDhcpClass[]] LoadClasses() { return [OADUCDhcpClass[]]@() }
+    hidden [OADUCDhcpPolicy[]] LoadPolicies([OADUCDhcpScope]$Scope) { return [OADUCDhcpPolicy[]]@(Get-OADUCKeaDhcpPolicy -DhcpServer $this -Scope $Scope) }
+    hidden [void] SavePolicy([OADUCDhcpScope]$Scope, [OADUCDhcpPolicy]$Old, [OADUCDhcpPolicy]$New) { Set-OADUCKeaDhcpPolicy -DhcpServer $this -Scope $Scope -Old $Old -New $New }
 }
 
 # ISC dhcpd: its scopes and options read in dhcpd.conf, its leases in dhcpd.leases, its
@@ -391,7 +636,7 @@ class OADUCIscDhcpServer : OADUCDhcpServer {
         $this.LeasesPath = $LeasesPath
         $this.Source = "ISC dhcpd $OmapiHost (OMAPI, dhcpd.conf)"
         # dhcpd.conf is read, never written: its scopes and options change in the file.
-        $this.ReadOnlyParts = [string[]]@('Scopes', 'Options')
+        $this.ReadOnlyParts = [string[]]@('Scopes', 'Options', 'OptionDefinitions', 'Classes', 'Policies')
     }
 
     hidden [OADUCDhcpScope[]] LoadScopes() { return [OADUCDhcpScope[]]@(Get-OADUCIscDhcpScope -DhcpServer $this) }
@@ -400,4 +645,7 @@ class OADUCIscDhcpServer : OADUCDhcpServer {
     hidden [OADUCDhcpOption[]] LoadOptions([OADUCDhcpScope]$Scope, [string]$ReservationAddress) { return [OADUCDhcpOption[]]@(Get-OADUCIscDhcpOption -DhcpServer $this -Scope $Scope -ReservationAddress $ReservationAddress) }
     hidden [void] SaveReservation([OADUCDhcpScope]$Scope, [OADUCDhcpReservation]$Old, [OADUCDhcpReservation]$New) { Set-OADUCIscDhcpReservation -DhcpServer $this -Scope $Scope -Old $Old -New $New }
     hidden [void] DeleteLease([OADUCDhcpScope]$Scope, [OADUCDhcpLease]$Lease) { Remove-OADUCIscDhcpLease -DhcpServer $this -Scope $Scope -Lease $Lease }
+    hidden [OADUCDhcpOptionDefinition[]] LoadOptionDefinitions() { return [OADUCDhcpOptionDefinition[]]@(Get-OADUCIscDhcpOptionDefinition -DhcpServer $this) }
+    hidden [OADUCDhcpClass[]] LoadClasses() { return [OADUCDhcpClass[]]@() }
+    hidden [OADUCDhcpPolicy[]] LoadPolicies([OADUCDhcpScope]$Scope) { return [OADUCDhcpPolicy[]]@(Get-OADUCIscDhcpPolicy -DhcpServer $this -Scope $Scope) }
 }

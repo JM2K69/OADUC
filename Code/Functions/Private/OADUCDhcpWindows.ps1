@@ -24,7 +24,21 @@ public class OADUCDhcpApiSubnet { public uint Address; public uint Mask; public 
 public class OADUCDhcpApiRange { public uint Start; public uint End; }
 public class OADUCDhcpApiReservation { public uint Address; public byte[] ClientUid; public byte Types; }
 public class OADUCDhcpApiClient { public uint Address; public uint Mask; public byte[] HardwareAddress; public string Name; public string Comment; public long Expires; public byte ClientType; public byte AddressState; }
-public class OADUCDhcpApiOption { public uint Id; public int Type; public string[] Values; }
+// A value of an option: of a user class (ClassName), of a vendor class (VendorName), of a policy
+// (PolicyName); empty: of every client.
+public class OADUCDhcpApiOption { public uint Id; public int Type; public string[] Values; public string ClassName = ""; public string VendorName = ""; public string PolicyName = ""; }
+// The definition of an option (DHCP_OPTION): its type that of its default value.
+public class OADUCDhcpApiOptionInfo { public uint Id; public string Name; public string Comment; public int Type; public bool IsArray; public string[] Default; public string VendorName = ""; public string ClassName = ""; }
+public class OADUCDhcpApiClass { public string Name; public string Comment; public bool IsVendor; public byte[] Data; }
+// A policy (DHCP_POLICY): its conditions under its expressions, Expressions[0] the root.
+public class OADUCDhcpApiCondition { public uint Parent; public int Type; public uint OptionId; public uint SubOptionId; public string VendorName; public int Operator; public byte[] Value; }
+public class OADUCDhcpApiExpression { public uint Parent; public int Operator; }
+public class OADUCDhcpApiPolicy {
+    public string Name; public bool IsGlobal; public uint Subnet; public uint Order; public string Description; public bool Enabled;
+    public OADUCDhcpApiCondition[] Conditions = new OADUCDhcpApiCondition[0];
+    public OADUCDhcpApiExpression[] Expressions = new OADUCDhcpApiExpression[0];
+    public OADUCDhcpApiRange[] Ranges = new OADUCDhcpApiRange[0];
+}
 
 public class OADUCDhcpApiException : Exception {
     public uint Code;
@@ -54,6 +68,18 @@ public static class OADUCDhcpApi {
     [StructLayout(LayoutKind.Sequential)] struct DHCP_OPTION_DATA { public uint NumElements; public IntPtr Elements; }
     [StructLayout(LayoutKind.Sequential)] struct DHCP_OPTION_VALUE { public uint OptionID; public DHCP_OPTION_DATA Value; }
     [StructLayout(LayoutKind.Sequential)] struct DHCP_OPTION { public uint OptionID; public IntPtr OptionName; public IntPtr OptionComment; public DHCP_OPTION_DATA DefaultValue; public int OptionType; }
+    [StructLayout(LayoutKind.Sequential)] struct DHCP_ALL_OPTIONS { public uint Flags; public IntPtr NonVendorOptions; public uint NumVendorOptions; public IntPtr VendorOptions; }
+    [StructLayout(LayoutKind.Sequential)] struct DHCP_VENDOR_OPTION { public DHCP_OPTION Option; public IntPtr VendorName; public IntPtr ClassName; }
+    // DHCP_ALL_OPTION_VALUES and DHCP_ALL_OPTION_VALUES_PB: their sets of values, of a class or of
+    // a policy (ClassName), of a vendor class.
+    [StructLayout(LayoutKind.Sequential)] struct DHCP_ALL_OPTION_VALUES { public uint Flags; public uint NumElements; public IntPtr Options; }
+    [StructLayout(LayoutKind.Sequential)] struct DHCP_OPTION_SET { public IntPtr ClassName; public IntPtr VendorName; public int IsVendor; public IntPtr OptionsArray; }
+    [StructLayout(LayoutKind.Sequential)] struct DHCP_CLASS_INFO { public IntPtr ClassName; public IntPtr ClassComment; public uint ClassDataLength; public int IsVendor; public uint Flags; public IntPtr ClassData; }
+    [StructLayout(LayoutKind.Sequential)] struct DHCP_POL_COND { public uint ParentExpr; public int Type; public uint OptionID; public uint SubOptionID; public IntPtr VendorName; public int Operator; public IntPtr Value; public uint ValueLength; }
+    [StructLayout(LayoutKind.Sequential)] struct DHCP_POL_EXPR { public uint ParentExpr; public int Operator; }
+    [StructLayout(LayoutKind.Sequential)] struct DHCP_POLICY { public IntPtr PolicyName; public int IsGlobalPolicy; public uint Subnet; public uint ProcessingOrder; public IntPtr Conditions; public IntPtr Expressions; public IntPtr Ranges; public IntPtr Description; public int Enabled; }
+    // DHCP_POLICY then its properties (the DNS suffix), as the Ex functions give it.
+    [StructLayout(LayoutKind.Sequential)] struct DHCP_POLICY_EX { public DHCP_POLICY Policy; public IntPtr Properties; }
 
     [DllImport("dhcpsapi.dll", CharSet = CharSet.Unicode)] static extern uint DhcpGetVersion(string server, out uint major, out uint minor);
     [DllImport("dhcpsapi.dll", CharSet = CharSet.Unicode)] static extern uint DhcpEnumSubnets(string server, ref uint resume, uint preferred, out IntPtr info, out uint read, out uint total);
@@ -72,6 +98,27 @@ public static class OADUCDhcpApi {
     [DllImport("dhcpsapi.dll", CharSet = CharSet.Unicode)] static extern uint DhcpSetOptionValue(string server, uint option, ref DHCP_OPTION_SCOPE_INFO scope, ref DHCP_OPTION_DATA value);
     [DllImport("dhcpsapi.dll", CharSet = CharSet.Unicode)] static extern uint DhcpRemoveOptionValue(string server, uint option, ref DHCP_OPTION_SCOPE_INFO scope);
     [DllImport("dhcpsapi.dll", CharSet = CharSet.Unicode)] static extern uint DhcpGetOptionInfo(string server, uint option, out IntPtr info);
+    [DllImport("dhcpsapi.dll", CharSet = CharSet.Unicode)] static extern uint DhcpGetAllOptions(string server, uint flags, out IntPtr options);
+    [DllImport("dhcpsapi.dll", CharSet = CharSet.Unicode)] static extern uint DhcpCreateOptionV5(string server, uint flags, uint option, string className, string vendorName, ref DHCP_OPTION info);
+    [DllImport("dhcpsapi.dll", CharSet = CharSet.Unicode)] static extern uint DhcpSetOptionInfoV5(string server, uint flags, uint option, string className, string vendorName, ref DHCP_OPTION info);
+    [DllImport("dhcpsapi.dll", CharSet = CharSet.Unicode)] static extern uint DhcpRemoveOptionV5(string server, uint flags, uint option, string className, string vendorName);
+    [DllImport("dhcpsapi.dll", CharSet = CharSet.Unicode)] static extern uint DhcpGetAllOptionValues(string server, uint flags, ref DHCP_OPTION_SCOPE_INFO scope, out IntPtr values);
+    [DllImport("dhcpsapi.dll", CharSet = CharSet.Unicode)] static extern uint DhcpV4GetAllOptionValues(string server, uint flags, ref DHCP_OPTION_SCOPE_INFO scope, out IntPtr values);
+    [DllImport("dhcpsapi.dll", CharSet = CharSet.Unicode)] static extern uint DhcpSetOptionValueV5(string server, uint flags, uint option, string className, string vendorName, ref DHCP_OPTION_SCOPE_INFO scope, ref DHCP_OPTION_DATA value);
+    [DllImport("dhcpsapi.dll", CharSet = CharSet.Unicode)] static extern uint DhcpV4SetOptionValue(string server, uint flags, uint option, string policyName, string vendorName, ref DHCP_OPTION_SCOPE_INFO scope, ref DHCP_OPTION_DATA value);
+    [DllImport("dhcpsapi.dll", CharSet = CharSet.Unicode)] static extern uint DhcpRemoveOptionValueV5(string server, uint flags, uint option, string className, string vendorName, ref DHCP_OPTION_SCOPE_INFO scope);
+    [DllImport("dhcpsapi.dll", CharSet = CharSet.Unicode)] static extern uint DhcpV4RemoveOptionValue(string server, uint flags, uint option, string policyName, string vendorName, ref DHCP_OPTION_SCOPE_INFO scope);
+    [DllImport("dhcpsapi.dll", CharSet = CharSet.Unicode)] static extern uint DhcpEnumClasses(string server, uint reserved, ref uint resume, uint preferred, out IntPtr classes, out uint read, out uint total);
+    [DllImport("dhcpsapi.dll", CharSet = CharSet.Unicode)] static extern uint DhcpCreateClass(string server, uint reserved, ref DHCP_CLASS_INFO info);
+    [DllImport("dhcpsapi.dll", CharSet = CharSet.Unicode)] static extern uint DhcpModifyClass(string server, uint reserved, ref DHCP_CLASS_INFO info);
+    [DllImport("dhcpsapi.dll", CharSet = CharSet.Unicode)] static extern uint DhcpDeleteClass(string server, uint reserved, string name);
+    [DllImport("dhcpsapi.dll", CharSet = CharSet.Unicode)] static extern uint DhcpV4EnumPolicies(string server, ref uint resume, uint preferred, int global, uint subnet, out IntPtr policies, out uint read, out uint total);
+    [DllImport("dhcpsapi.dll", CharSet = CharSet.Unicode)] static extern uint DhcpV4EnumPoliciesEx(string server, ref uint resume, uint preferred, int global, uint subnet, out IntPtr policies, out uint read, out uint total);
+    [DllImport("dhcpsapi.dll", CharSet = CharSet.Unicode)] static extern uint DhcpV4CreatePolicy(string server, IntPtr policy);
+    [DllImport("dhcpsapi.dll", CharSet = CharSet.Unicode)] static extern uint DhcpV4SetPolicy(string server, uint fields, int global, uint subnet, string name, IntPtr policy);
+    [DllImport("dhcpsapi.dll", CharSet = CharSet.Unicode)] static extern uint DhcpV4DeletePolicy(string server, int global, uint subnet, string name);
+    [DllImport("dhcpsapi.dll", CharSet = CharSet.Unicode)] static extern uint DhcpV4AddPolicyRange(string server, uint subnet, string name, ref DHCP_IP_RANGE range);
+    [DllImport("dhcpsapi.dll", CharSet = CharSet.Unicode)] static extern uint DhcpV4RemovePolicyRange(string server, uint subnet, string name, ref DHCP_IP_RANGE range);
     [DllImport("dhcpsapi.dll")] static extern void DhcpRpcFreeMemory(IntPtr buffer);
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern IntPtr LoadLibraryEx(string file, IntPtr reserved, uint flags);
@@ -101,6 +148,42 @@ public static class OADUCDhcpApi {
         if (data.DataLength > 0 && data.Data != IntPtr.Zero) Marshal.Copy(data.Data, bytes, 0, (int)data.DataLength);
         return bytes;
     }
+
+    // An empty name is none (PowerShell gives "" for $null).
+    internal static string Null(string text) { return string.IsNullOrEmpty(text) ? null : text; }
+
+    // Bytes written in hexadecimal (0a-0b, 0A:0B, 0a0b); none for an empty text.
+    internal static byte[] ParseHex(string text) {
+        string digits = (text ?? "").Replace("-", "").Replace(":", "").Replace(" ", "");
+        if (digits.StartsWith("0x", StringComparison.OrdinalIgnoreCase)) digits = digits.Substring(2);
+        if (digits.Length % 2 != 0) throw new FormatException(text + " is not bytes in hexadecimal.");
+        var bytes = new byte[digits.Length / 2];
+        for (int i = 0; i < bytes.Length; i++) bytes[i] = Convert.ToByte(digits.Substring(2 * i, 2), 16);
+        return bytes;
+    }
+
+    // A number of 64 bits (DWORD_DWORD): its high half first.
+    internal static void SplitLong(string text, out uint high, out uint low) {
+        ulong value = ulong.Parse(text);
+        high = (uint)(value >> 32);
+        low = (uint)value;
+    }
+
+    // Memory given to the API, freed after the call.
+    static IntPtr Alloc(int size, List<IntPtr> memory) {
+        IntPtr p = Marshal.AllocHGlobal(Math.Max(1, size));
+        memory.Add(p);
+        return p;
+    }
+
+    static IntPtr Wide(string text, List<IntPtr> memory) {
+        if (text == null) return IntPtr.Zero;
+        IntPtr p = Marshal.StringToHGlobalUni(text);
+        memory.Add(p);
+        return p;
+    }
+
+    static void Free(List<IntPtr> memory) { foreach (var p in memory) Marshal.FreeHGlobal(p); }
 
     internal static string Address(uint a) { return (a >> 24) + "." + ((a >> 16) & 255) + "." + ((a >> 8) & 255) + "." + (a & 255); }
 
@@ -348,7 +431,7 @@ public static class OADUCDhcpApi {
                 case 2: values.Add(((uint)u).ToString()); break;
                 case 3: values.Add((((ulong)(uint)u << 32) | (uint)(u >> 32)).ToString()); break;
                 case 4: values.Add(Address((uint)u)); break;
-                case 5: values.Add(Text(e.Union0)); break;
+                case 5: case 8: values.Add(Text(e.Union0)); break;
                 default:
                     var bytes = Bytes(new DHCP_BINARY_DATA { DataLength = (uint)u, Data = e.Union1 });
                     values.Add(BitConverter.ToString(bytes));
@@ -400,37 +483,321 @@ public static class OADUCDhcpApi {
         } finally { DhcpRpcFreeMemory(info); }
     }
 
+    // The values of an option as the API takes them (DHCP_OPTION_DATA), of their type
+    // (DHCP_OPTION_DATA_TYPE): numbers, addresses, strings, bytes in hexadecimal.
+    static DHCP_OPTION_DATA BuildData(int type, string[] values, List<IntPtr> memory) {
+        values = values ?? new string[0];
+        int size = Marshal.SizeOf(typeof(DHCP_OPTION_DATA_ELEMENT));
+        IntPtr elements = Alloc(size * values.Length, memory);
+        for (int i = 0; i < values.Length; i++) {
+            string value = values[i] ?? "";
+            var e = new DHCP_OPTION_DATA_ELEMENT { OptionType = type };
+            switch (type) {
+                case 0: e.Union0 = new IntPtr(byte.Parse(value)); break;
+                case 1: e.Union0 = new IntPtr(ushort.Parse(value)); break;
+                case 2: e.Union0 = new IntPtr((long)uint.Parse(value)); break;
+                case 3: { uint high, low; SplitLong(value, out high, out low); e.Union0 = new IntPtr((long)(high | ((ulong)low << 32))); break; }
+                case 4: e.Union0 = new IntPtr((long)ParseAddress(value)); break;
+                case 5: case 8: e.Union0 = Wide(value, memory); break;
+                case 6: case 7: {
+                    byte[] bytes = ParseHex(value);
+                    IntPtr p = Alloc(bytes.Length, memory);
+                    Marshal.Copy(bytes, 0, p, bytes.Length);
+                    e.Union0 = new IntPtr(bytes.Length);
+                    e.Union1 = p;
+                    break;
+                }
+                default: throw new NotSupportedException("OADUC does not write the values of type " + type + ".");
+            }
+            Marshal.StructureToPtr(e, elements + i * size, false);
+        }
+        return new DHCP_OPTION_DATA { NumElements = (uint)values.Length, Elements = elements };
+    }
+
     public static void SetOptionValue(string server, uint option, int level, uint subnet, uint reserved, int type, string[] values) {
         Assert64();
         var scope = Level(level, subnet, reserved);
-        int size = Marshal.SizeOf(typeof(DHCP_OPTION_DATA_ELEMENT));
-        IntPtr elements = Marshal.AllocHGlobal(size * Math.Max(1, values.Length));
-        var strings = new List<IntPtr>();
+        var memory = new List<IntPtr>();
         try {
-            for (int i = 0; i < values.Length; i++) {
-                var e = new DHCP_OPTION_DATA_ELEMENT { OptionType = type };
-                switch (type) {
-                    case 0: e.Union0 = new IntPtr(byte.Parse(values[i])); break;
-                    case 1: e.Union0 = new IntPtr(ushort.Parse(values[i])); break;
-                    case 2: e.Union0 = new IntPtr((long)uint.Parse(values[i])); break;
-                    case 4: e.Union0 = new IntPtr((long)ParseAddress(values[i])); break;
-                    case 5: { IntPtr s = Marshal.StringToHGlobalUni(values[i]); strings.Add(s); e.Union0 = s; break; }
-                    default: throw new NotSupportedException("OADUC does not write the values of type " + type + " of the option " + option + ".");
-                }
-                Marshal.StructureToPtr(e, elements + i * size, false);
-            }
-            var data = new DHCP_OPTION_DATA { NumElements = (uint)values.Length, Elements = elements };
+            var data = BuildData(type, values, memory);
             Check(DhcpSetOptionValue(server, option, ref scope, ref data), "Setting the option " + option + " on " + server);
-        } finally {
-            foreach (var s in strings) Marshal.FreeHGlobal(s);
-            Marshal.FreeHGlobal(elements);
-        }
+        } finally { Free(memory); }
     }
 
     public static void RemoveOptionValue(string server, uint option, int level, uint subnet, uint reserved) {
         Assert64();
         var scope = Level(level, subnet, reserved);
         Check(DhcpRemoveOptionValue(server, option, ref scope), "Deleting the option " + option + " on " + server);
+    }
+
+    // The Flags of the functions of the options: DHCP_FLAGS_OPTION_IS_VENDOR for a vendor class.
+    static uint VendorFlags(string vendor) { return vendor == null ? 0u : 3u; }
+
+    static OADUCDhcpApiOptionInfo OptionInfo(DHCP_OPTION o, string vendor, string className) {
+        int type;
+        var values = ElementValues(o.DefaultValue, out type);
+        return new OADUCDhcpApiOptionInfo { Id = o.OptionID, Name = Text(o.OptionName), Comment = Text(o.OptionComment), Type = type, IsArray = o.OptionType == 1, Default = values, VendorName = vendor, ClassName = className };
+    }
+
+    // The definitions of the options of the server: the standard ones, those of its administrator,
+    // those of its vendor classes.
+    public static OADUCDhcpApiOptionInfo[] GetAllOptions(string server) {
+        Assert64();
+        IntPtr info;
+        Check(DhcpGetAllOptions(server, 0, out info), "The options defined on " + server);
+        var found = new List<OADUCDhcpApiOptionInfo>();
+        if (info == IntPtr.Zero) return found.ToArray();
+        try {
+            var all = (DHCP_ALL_OPTIONS)Marshal.PtrToStructure(info, typeof(DHCP_ALL_OPTIONS));
+            if (all.NonVendorOptions != IntPtr.Zero) {
+                var array = (DHCP_ELEMENT_ARRAY)Marshal.PtrToStructure(all.NonVendorOptions, typeof(DHCP_ELEMENT_ARRAY));
+                int size = Marshal.SizeOf(typeof(DHCP_OPTION));
+                for (int i = 0; i < array.NumElements; i++) found.Add(OptionInfo((DHCP_OPTION)Marshal.PtrToStructure(array.Elements + i * size, typeof(DHCP_OPTION)), "", ""));
+            }
+            int vendorSize = Marshal.SizeOf(typeof(DHCP_VENDOR_OPTION));
+            for (int i = 0; i < all.NumVendorOptions && all.VendorOptions != IntPtr.Zero; i++) {
+                var v = (DHCP_VENDOR_OPTION)Marshal.PtrToStructure(all.VendorOptions + i * vendorSize, typeof(DHCP_VENDOR_OPTION));
+                found.Add(OptionInfo(v.Option, Text(v.VendorName), Text(v.ClassName)));
+            }
+            return found.ToArray();
+        } finally { DhcpRpcFreeMemory(info); }
+    }
+
+    // Defines an option ($create) or changes its definition: its name, its description, its default
+    // value (its type that of its values); of a vendor class when $vendor is given.
+    public static void SetOptionInfo(string server, uint option, string vendor, string name, string comment, int type, bool isArray, string[] defaults, bool create) {
+        Assert64();
+        vendor = Null(vendor);
+        var memory = new List<IntPtr>();
+        try {
+            var o = new DHCP_OPTION { OptionID = option, OptionName = Wide(name ?? "", memory), OptionComment = Wide(comment ?? "", memory), DefaultValue = BuildData(type, defaults, memory), OptionType = isArray ? 1 : 0 };
+            if (create) Check(DhcpCreateOptionV5(server, VendorFlags(vendor), option, null, vendor, ref o), "Defining the option " + option + " on " + server);
+            else Check(DhcpSetOptionInfoV5(server, VendorFlags(vendor), option, null, vendor, ref o), "Changing the definition of the option " + option + " on " + server);
+        } finally { Free(memory); }
+    }
+
+    public static void RemoveOption(string server, uint option, string vendor) {
+        Assert64();
+        vendor = Null(vendor);
+        Check(DhcpRemoveOptionV5(server, VendorFlags(vendor), option, null, vendor), "Deleting the definition of the option " + option + " on " + server);
+    }
+
+    // The values of the options of a level, of every class ($policies false), or of the policies.
+    public static OADUCDhcpApiOption[] GetAllOptionValues(string server, int level, uint subnet, uint reserved, bool policies) {
+        Assert64();
+        var scope = Level(level, subnet, reserved);
+        IntPtr info;
+        uint code = policies ? DhcpV4GetAllOptionValues(server, 0, ref scope, out info) : DhcpGetAllOptionValues(server, 0, ref scope, out info);
+        Check(code, "The options " + (policies ? "of the policies " : "") + "of " + server);
+        var found = new List<OADUCDhcpApiOption>();
+        if (info == IntPtr.Zero) return found.ToArray();
+        try {
+            var all = (DHCP_ALL_OPTION_VALUES)Marshal.PtrToStructure(info, typeof(DHCP_ALL_OPTION_VALUES));
+            int setSize = Marshal.SizeOf(typeof(DHCP_OPTION_SET)), valueSize = Marshal.SizeOf(typeof(DHCP_OPTION_VALUE));
+            for (int i = 0; i < all.NumElements && all.Options != IntPtr.Zero; i++) {
+                var set = (DHCP_OPTION_SET)Marshal.PtrToStructure(all.Options + i * setSize, typeof(DHCP_OPTION_SET));
+                if (set.OptionsArray == IntPtr.Zero) continue;
+                string first = Text(set.ClassName), vendor = Text(set.VendorName);
+                var array = (DHCP_ELEMENT_ARRAY)Marshal.PtrToStructure(set.OptionsArray, typeof(DHCP_ELEMENT_ARRAY));
+                for (int j = 0; j < array.NumElements; j++) {
+                    var v = (DHCP_OPTION_VALUE)Marshal.PtrToStructure(array.Elements + j * valueSize, typeof(DHCP_OPTION_VALUE));
+                    int type;
+                    var values = ElementValues(v.Value, out type);
+                    found.Add(new OADUCDhcpApiOption { Id = v.OptionID, Type = type, Values = values, ClassName = policies ? "" : first, PolicyName = policies ? first : "", VendorName = vendor });
+                }
+            }
+            return found.ToArray();
+        } finally { DhcpRpcFreeMemory(info); }
+    }
+
+    // Sets the value of an option at its level: of a policy, or of a user class and a vendor class.
+    public static void SetOptionValueOf(string server, uint option, int level, uint subnet, uint reserved, string policy, string userClass, string vendor, int type, string[] values) {
+        Assert64();
+        policy = Null(policy); userClass = Null(userClass); vendor = Null(vendor);
+        var scope = Level(level, subnet, reserved);
+        var memory = new List<IntPtr>();
+        try {
+            var data = BuildData(type, values, memory);
+            uint code = policy != null
+                ? DhcpV4SetOptionValue(server, VendorFlags(vendor), option, policy, vendor, ref scope, ref data)
+                : DhcpSetOptionValueV5(server, VendorFlags(vendor), option, userClass, vendor, ref scope, ref data);
+            Check(code, "Setting the option " + option + (policy != null ? " of the policy " + policy : "") + " on " + server);
+        } finally { Free(memory); }
+    }
+
+    public static void RemoveOptionValueOf(string server, uint option, int level, uint subnet, uint reserved, string policy, string userClass, string vendor) {
+        Assert64();
+        policy = Null(policy); userClass = Null(userClass); vendor = Null(vendor);
+        var scope = Level(level, subnet, reserved);
+        uint code = policy != null
+            ? DhcpV4RemoveOptionValue(server, VendorFlags(vendor), option, policy, vendor, ref scope)
+            : DhcpRemoveOptionValueV5(server, VendorFlags(vendor), option, userClass, vendor, ref scope);
+        Check(code, "Deleting the option " + option + (policy != null ? " of the policy " + policy : "") + " on " + server);
+    }
+
+    public static OADUCDhcpApiClass[] EnumClasses(string server) {
+        Assert64();
+        var found = new List<OADUCDhcpApiClass>();
+        uint resume = 0;
+        int size = Marshal.SizeOf(typeof(DHCP_CLASS_INFO));
+        while (true) {
+            IntPtr info; uint read, total;
+            uint code = DhcpEnumClasses(server, 0, ref resume, 0xFFFFFFFF, out info, out read, out total);
+            if (code == ERROR_NO_MORE_ITEMS) break;
+            if (code != 0 && code != ERROR_MORE_DATA) Check(code, "The classes of " + server);
+            if (info != IntPtr.Zero) {
+                try {
+                    var array = (DHCP_ELEMENT_ARRAY)Marshal.PtrToStructure(info, typeof(DHCP_ELEMENT_ARRAY));
+                    for (int i = 0; i < array.NumElements; i++) {
+                        var c = (DHCP_CLASS_INFO)Marshal.PtrToStructure(array.Elements + i * size, typeof(DHCP_CLASS_INFO));
+                        found.Add(new OADUCDhcpApiClass { Name = Text(c.ClassName), Comment = Text(c.ClassComment), IsVendor = c.IsVendor != 0, Data = Bytes(new DHCP_BINARY_DATA { DataLength = c.ClassDataLength, Data = c.ClassData }) });
+                    }
+                } finally { DhcpRpcFreeMemory(info); }
+            }
+            if (code == 0) break;
+        }
+        return found.ToArray();
+    }
+
+    // Adds a class ($create), or changes its description and data (found by its name).
+    public static void SetClass(string server, string name, string comment, bool isVendor, byte[] data, bool create) {
+        Assert64();
+        var memory = new List<IntPtr>();
+        try {
+            data = data ?? new byte[0];
+            IntPtr bytes = Alloc(data.Length, memory);
+            Marshal.Copy(data, 0, bytes, data.Length);
+            var c = new DHCP_CLASS_INFO { ClassName = Wide(name, memory), ClassComment = Wide(comment ?? "", memory), ClassDataLength = (uint)data.Length, IsVendor = isVendor ? 1 : 0, ClassData = bytes };
+            if (create) Check(DhcpCreateClass(server, 0, ref c), "Adding the class " + name + " on " + server);
+            else Check(DhcpModifyClass(server, 0, ref c), "Changing the class " + name + " on " + server);
+        } finally { Free(memory); }
+    }
+
+    public static void DeleteClass(string server, string name) {
+        Assert64();
+        Check(DhcpDeleteClass(server, 0, name), "Deleting the class " + name + " on " + server);
+    }
+
+    static OADUCDhcpApiPolicy ReadPolicy(IntPtr at) {
+        var p = (DHCP_POLICY)Marshal.PtrToStructure(at, typeof(DHCP_POLICY));
+        var policy = new OADUCDhcpApiPolicy { Name = Text(p.PolicyName), IsGlobal = p.IsGlobalPolicy != 0, Subnet = p.Subnet, Order = p.ProcessingOrder, Description = Text(p.Description), Enabled = p.Enabled != 0 };
+        if (p.Conditions != IntPtr.Zero) {
+            var array = (DHCP_ELEMENT_ARRAY)Marshal.PtrToStructure(p.Conditions, typeof(DHCP_ELEMENT_ARRAY));
+            int size = Marshal.SizeOf(typeof(DHCP_POL_COND));
+            var list = new List<OADUCDhcpApiCondition>();
+            for (int i = 0; i < array.NumElements; i++) {
+                var c = (DHCP_POL_COND)Marshal.PtrToStructure(array.Elements + i * size, typeof(DHCP_POL_COND));
+                list.Add(new OADUCDhcpApiCondition { Parent = c.ParentExpr, Type = c.Type, OptionId = c.OptionID, SubOptionId = c.SubOptionID, VendorName = Text(c.VendorName), Operator = c.Operator, Value = Bytes(new DHCP_BINARY_DATA { DataLength = c.ValueLength, Data = c.Value }) });
+            }
+            policy.Conditions = list.ToArray();
+        }
+        if (p.Expressions != IntPtr.Zero) {
+            var array = (DHCP_ELEMENT_ARRAY)Marshal.PtrToStructure(p.Expressions, typeof(DHCP_ELEMENT_ARRAY));
+            int size = Marshal.SizeOf(typeof(DHCP_POL_EXPR));
+            var list = new List<OADUCDhcpApiExpression>();
+            for (int i = 0; i < array.NumElements; i++) {
+                var e = (DHCP_POL_EXPR)Marshal.PtrToStructure(array.Elements + i * size, typeof(DHCP_POL_EXPR));
+                list.Add(new OADUCDhcpApiExpression { Parent = e.ParentExpr, Operator = e.Operator });
+            }
+            policy.Expressions = list.ToArray();
+        }
+        if (p.Ranges != IntPtr.Zero) {
+            var array = (DHCP_ELEMENT_ARRAY)Marshal.PtrToStructure(p.Ranges, typeof(DHCP_ELEMENT_ARRAY));
+            int size = Marshal.SizeOf(typeof(DHCP_IP_RANGE));
+            var list = new List<OADUCDhcpApiRange>();
+            for (int i = 0; i < array.NumElements; i++) {
+                var r = (DHCP_IP_RANGE)Marshal.PtrToStructure(array.Elements + i * size, typeof(DHCP_IP_RANGE));
+                list.Add(new OADUCDhcpApiRange { Start = r.StartAddress, End = r.EndAddress });
+            }
+            policy.Ranges = list.ToArray();
+        }
+        return policy;
+    }
+
+    // The policies of the server ($global) or of a scope: by the Ex function, which gives them all
+    // (those of a name or of a relay agent compared in part too), else by the first one.
+    public static OADUCDhcpApiPolicy[] EnumPolicies(string server, bool global, uint subnet) {
+        Assert64();
+        var found = new List<OADUCDhcpApiPolicy>();
+        bool ex = true;
+        uint resume = 0;
+        while (true) {
+            IntPtr info; uint read, total, code;
+            if (ex) {
+                try { code = DhcpV4EnumPoliciesEx(server, ref resume, 0xFFFFFFFF, global ? 1 : 0, subnet, out info, out read, out total); }
+                catch (EntryPointNotFoundException) { ex = false; resume = 0; continue; }
+                // RPC_S_PROCNUM_OUT_OF_RANGE: a server before Windows Server 2012 R2.
+                if (code == 1745 && found.Count == 0) { ex = false; resume = 0; continue; }
+            } else code = DhcpV4EnumPolicies(server, ref resume, 0xFFFFFFFF, global ? 1 : 0, subnet, out info, out read, out total);
+            if (code == ERROR_NO_MORE_ITEMS) break;
+            if (code != 0 && code != ERROR_MORE_DATA) Check(code, "The policies of " + (global ? server : "the scope " + Address(subnet) + " of " + server));
+            if (info != IntPtr.Zero) {
+                try {
+                    var array = (DHCP_ELEMENT_ARRAY)Marshal.PtrToStructure(info, typeof(DHCP_ELEMENT_ARRAY));
+                    int size = Marshal.SizeOf(ex ? typeof(DHCP_POLICY_EX) : typeof(DHCP_POLICY));
+                    for (int i = 0; i < array.NumElements; i++) found.Add(ReadPolicy(array.Elements + i * size));
+                } finally { DhcpRpcFreeMemory(info); }
+            }
+            if (code == 0) break;
+        }
+        return found.ToArray();
+    }
+
+    static IntPtr BuildArray<T>(T[] items, List<IntPtr> memory) {
+        int size = Marshal.SizeOf(typeof(T));
+        IntPtr elements = items.Length > 0 ? Alloc(size * items.Length, memory) : IntPtr.Zero;
+        for (int i = 0; i < items.Length; i++) Marshal.StructureToPtr(items[i], elements + i * size, false);
+        IntPtr array = Alloc(Marshal.SizeOf(typeof(DHCP_ELEMENT_ARRAY)), memory);
+        Marshal.StructureToPtr(new DHCP_ELEMENT_ARRAY { NumElements = (uint)items.Length, Elements = elements }, array, false);
+        return array;
+    }
+
+    static IntPtr BuildPolicy(OADUCDhcpApiPolicy p, List<IntPtr> memory) {
+        var conditions = new List<DHCP_POL_COND>();
+        foreach (var c in p.Conditions ?? new OADUCDhcpApiCondition[0]) {
+            byte[] value = c.Value ?? new byte[0];
+            IntPtr bytes = IntPtr.Zero;
+            if (value.Length > 0) { bytes = Alloc(value.Length, memory); Marshal.Copy(value, 0, bytes, value.Length); }
+            conditions.Add(new DHCP_POL_COND { ParentExpr = c.Parent, Type = c.Type, OptionID = c.OptionId, SubOptionID = c.SubOptionId, VendorName = Wide(Null(c.VendorName), memory), Operator = c.Operator, Value = bytes, ValueLength = (uint)value.Length });
+        }
+        var expressions = new List<DHCP_POL_EXPR>();
+        foreach (var e in p.Expressions ?? new OADUCDhcpApiExpression[0]) expressions.Add(new DHCP_POL_EXPR { ParentExpr = e.Parent, Operator = e.Operator });
+        var ranges = new List<DHCP_IP_RANGE>();
+        foreach (var r in p.Ranges ?? new OADUCDhcpApiRange[0]) ranges.Add(new DHCP_IP_RANGE { StartAddress = r.Start, EndAddress = r.End });
+        var policy = new DHCP_POLICY {
+            PolicyName = Wide(p.Name, memory), IsGlobalPolicy = p.IsGlobal ? 1 : 0, Subnet = p.Subnet, ProcessingOrder = p.Order,
+            Conditions = BuildArray(conditions.ToArray(), memory), Expressions = BuildArray(expressions.ToArray(), memory), Ranges = BuildArray(ranges.ToArray(), memory),
+            Description = Wide(p.Description ?? "", memory), Enabled = p.Enabled ? 1 : 0 };
+        IntPtr at = Alloc(Marshal.SizeOf(typeof(DHCP_POLICY)), memory);
+        Marshal.StructureToPtr(policy, at, false);
+        return at;
+    }
+
+    public static void CreatePolicy(string server, OADUCDhcpApiPolicy policy) {
+        Assert64();
+        var memory = new List<IntPtr>();
+        try { Check(DhcpV4CreatePolicy(server, BuildPolicy(policy, memory)), "Creating the policy " + policy.Name + " on " + server); }
+        finally { Free(memory); }
+    }
+
+    // Changes a policy (by its name): the fields of DHCP_POLICY_FIELDS_TO_UPDATE given in $fields.
+    public static void SetPolicy(string server, uint fields, bool global, uint subnet, string name, OADUCDhcpApiPolicy policy) {
+        Assert64();
+        var memory = new List<IntPtr>();
+        try { Check(DhcpV4SetPolicy(server, fields, global ? 1 : 0, subnet, name, BuildPolicy(policy, memory)), "Changing the policy " + name + " on " + server); }
+        finally { Free(memory); }
+    }
+
+    public static void DeletePolicy(string server, bool global, uint subnet, string name) {
+        Assert64();
+        Check(DhcpV4DeletePolicy(server, global ? 1 : 0, subnet, name), "Deleting the policy " + name + " on " + server);
+    }
+
+    public static void ChangePolicyRange(string server, uint subnet, string name, uint start, uint end, bool add) {
+        Assert64();
+        var range = new DHCP_IP_RANGE { StartAddress = start, EndAddress = end };
+        string what = (add ? "Adding the range " : "Removing the range ") + Address(start) + " - " + Address(end) + " of the policy " + name + " on " + server;
+        Check(add ? DhcpV4AddPolicyRange(server, subnet, name, ref range) : DhcpV4RemovePolicyRange(server, subnet, name, ref range), what);
     }
 }
 '@
@@ -579,22 +946,43 @@ function Get-OADUCDhcpApiOptionLevel {
     , [object[]]@($level, $subnet, $reserved)
 }
 
+# The options of a level: those of every client, of the user and vendor classes, and (server and
+# scope) of the policies; named and typed as the server defines them.
 function Get-OADUCWindowsDhcpOption {
     [CmdletBinding()]
     [OutputType([OADUCDhcpOption])]
     param([Parameter(Mandatory)] [OADUCWindowsDhcpServer]$DhcpServer, [AllowNull()] [OADUCDhcpScope]$Scope, [string]$ReservationAddress)
 
     $level = Get-OADUCDhcpApiOptionLevel -Scope $Scope -ReservationAddress $ReservationAddress
-    $types = @{ 0 = 'UInt8'; 1 = 'UInt16'; 2 = 'UInt32'; 3 = 'UInt64'; 4 = 'IPv4Address'; 5 = 'String' }
-    foreach ($each in @(Invoke-OADUCDhcpApi -DhcpServer $DhcpServer -Operation EnumOptionValues -ArgumentList $level)) {
-        # The lease duration of a scope is its own setting in the consoles, not an option.
-        if ($Scope -and -not $ReservationAddress -and $each.Id -eq 51) { continue }
-        $definition = Get-OADUCDhcpOptionDefinition -Id ([int]$each.Id)
+    $definitions = @{}
+    foreach ($each in @(Get-OADUCWindowsDhcpOptionDefinition -DhcpServer $DhcpServer)) { $definitions["$($each.VendorClass)|$($each.OptionId)"] = $each }
+    $policyValues = @()
+    if (-not $ReservationAddress) {
+        # A server before Windows Server 2012 has no policies.
+        try { $policyValues = @(Invoke-OADUCDhcpApi -DhcpServer $DhcpServer -Operation GetAllOptionValues -ArgumentList ($level + @($true)) | Where-Object PolicyName) }
+        catch { Write-Verbose "The options of the policies of $($DhcpServer.Name) are not read: $($_.Exception.Message)" }
+    }
+    # The sets of the classes may hold those of the policies, by their names: left out, not a user
+    # class of the same name.
+    $keyOf = { param($Set, $Value) "$Set|$($Value.VendorName)|$(if ($Value.Id -gt 256) { $Value.Id - 256 } else { $Value.Id })" }
+    $ofPolicies = @{}
+    foreach ($each in $policyValues) { $ofPolicies[(& $keyOf $each.PolicyName $each)] = $true }
+    $values = @(Invoke-OADUCDhcpApi -DhcpServer $DhcpServer -Operation GetAllOptionValues -ArgumentList ($level + @($false)) | Where-Object { -not $_.ClassName -or -not $ofPolicies.ContainsKey((& $keyOf $_.ClassName $_)) })
+    foreach ($each in $values + $policyValues) {
+        $id = [int]$each.Id
+        # The options of a vendor class are numbered after 256 in the sets of the server.
+        if ($id -gt 256) { $id -= 256 }
+        # The lease duration of a scope, of a policy, is its own setting in the consoles, not an option.
+        if (-not $ReservationAddress -and $id -eq 51 -and -not $each.ClassName -and -not $each.VendorName -and ($Scope -or $each.PolicyName)) { continue }
+        $definition = $definitions["$($each.VendorName)|$id"]
         $option = [OADUCDhcpOption]::new()
-        $option.OptionId = [int]$each.Id
-        $option.Name = $definition.Name
-        $option.Type = if ($types.ContainsKey([int]$each.Type)) { $types[[int]$each.Type] } else { 'Binary' }
-        $option.Value = [string[]]@($each.Values)
+        $option.OptionId = $id
+        $option.Name = if ($definition) { $definition.Name } else { (Get-OADUCDhcpOptionCatalogEntry -Id $id).Name }
+        $option.Type = if ($definition) { $definition.Type } else { Get-OADUCDhcpOptionTypeName -WindowsType ([int]$each.Type) }
+        $option.Value = ConvertFrom-OADUCDhcpApiValue -Type $option.Type -Value $each.Values
+        $option.PolicyName = $each.PolicyName
+        $option.VendorClass = $each.VendorName
+        $option.UserClass = $each.ClassName
         $option
     }
 }
@@ -693,23 +1081,25 @@ function Remove-OADUCWindowsDhcpLease {
     $null = Invoke-OADUCDhcpApi -DhcpServer $DhcpServer -Operation DeleteClient -ArgumentList @([uint32](ConvertTo-OADUCDhcpAddressNumber -Address $Lease.IPAddress))
 }
 
-# An option set or deleted at its level, its values of the type the server defines for it.
+# An option set or deleted at its level (of a policy, of a user or vendor class), its values of the
+# type the server defines for it.
 function Set-OADUCWindowsDhcpOption {
     [CmdletBinding(SupportsShouldProcess)]
     param([Parameter(Mandatory)] [OADUCWindowsDhcpServer]$DhcpServer, [AllowNull()] [OADUCDhcpScope]$Scope, [Parameter(Mandatory)] [OADUCDhcpOption]$Option, [bool]$Remove)
 
     if (-not $PSCmdlet.ShouldProcess("$($DhcpServer.Name) $($Option.OptionId)", 'Change the option')) { return }
     $level = Get-OADUCDhcpApiOptionLevel -Scope $(if ($Option.Level -ne 'Server') { $Scope }) -ReservationAddress $(if ($Option.Level -eq 'Reservation') { $Option.ReservationAddress })
+    $policy = if ($Option.PolicyName) { $Option.PolicyName } else { $null }
+    $user = if ($Option.UserClass) { $Option.UserClass } else { $null }
+    $vendor = if ($Option.VendorClass) { $Option.VendorClass } else { $null }
+    $names = @($policy, $user, $vendor)
     if ($Remove) {
-        $null = Invoke-OADUCDhcpApi -DhcpServer $DhcpServer -Operation RemoveOptionValue -ArgumentList (@([uint32]$Option.OptionId) + $level)
+        $null = Invoke-OADUCDhcpApi -DhcpServer $DhcpServer -Operation RemoveOptionValueOf -ArgumentList (@([uint32]$Option.OptionId) + $level + $names)
         return
     }
-    $type = [int](Invoke-OADUCDhcpApi -DhcpServer $DhcpServer -Operation GetOptionType -ArgumentList @([uint32]$Option.OptionId))
-    if ($type -lt 0) { throw "The DHCP server $($DhcpServer.Name) does not define the option $($Option.OptionId)." }
-    $definition = Get-OADUCDhcpOptionDefinition -Id $Option.OptionId
-    $typeName = @{ 0 = 'UInt8'; 1 = 'UInt16'; 2 = 'UInt32'; 4 = 'IPv4Address'; 5 = 'String' }[$type]
-    if (-not $typeName) { throw "OADUC does not write the values of the option $($Option.OptionId) (its type $type)." }
-    $checked = @{ Id = $definition.Id; Name = $definition.Name; Type = $typeName; Multiple = $true }
-    $values = ConvertTo-OADUCDhcpOptionValue -Definition $checked -Value $Option.Value
-    $null = Invoke-OADUCDhcpApi -DhcpServer $DhcpServer -Operation SetOptionValue -ArgumentList (@([uint32]$Option.OptionId) + $level + @($type, [string[]]$values))
+    $known = $DhcpServer.FindOptionDefinition($Option.OptionId, "$vendor")
+    if (-not $known) { throw "The DHCP server $($DhcpServer.Name) does not define the option $($Option.OptionId)$(if ($vendor) { " of the vendor class $vendor" }): define it first (Add-OADUCDhcpOptionDefinition)." }
+    $type = $script:OADUCDhcpOptionType[$known.Type].Windows
+    $values = ConvertTo-OADUCDhcpOptionValue -Definition (ConvertTo-OADUCDhcpOptionCheck -Definition $known) -Value $Option.Value
+    $null = Invoke-OADUCDhcpApi -DhcpServer $DhcpServer -Operation SetOptionValueOf -ArgumentList (@([uint32]$Option.OptionId) + $level + $names + @([int]$type, [string[]]@($values)))
 }

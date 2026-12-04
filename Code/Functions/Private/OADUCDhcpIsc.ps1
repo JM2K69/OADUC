@@ -70,26 +70,30 @@ function ConvertFrom-OADUCIscText {
     $parse = {
         $statements = [System.Collections.Generic.List[hashtable]]::new()
         $words = [System.Collections.Generic.List[string]]::new()
+        $quoted = [System.Collections.Generic.List[bool]]::new()
         $comment = $null
         while ($state.Position -lt $tokens.Count) {
             $token = $tokens[$state.Position]
             $state.Position++
             if (-not $token.Quoted -and $token.Value -eq ';') {
-                if ($words.Count) { $statements.Add(@{ Words = [string[]]$words.ToArray(); Comment = $comment; Block = $null }) }
+                if ($words.Count) { $statements.Add(@{ Words = [string[]]$words.ToArray(); Quoted = [bool[]]$quoted.ToArray(); Comment = $comment; Block = $null }) }
                 $words = [System.Collections.Generic.List[string]]::new()
+                $quoted = [System.Collections.Generic.List[bool]]::new()
                 $comment = $null
                 continue
             }
             if (-not $token.Quoted -and $token.Value -eq '{') {
                 $inner = & $parse
-                $statements.Add(@{ Words = [string[]]$words.ToArray(); Comment = $comment; Block = $inner })
+                $statements.Add(@{ Words = [string[]]$words.ToArray(); Quoted = [bool[]]$quoted.ToArray(); Comment = $comment; Block = $inner })
                 $words = [System.Collections.Generic.List[string]]::new()
+                $quoted = [System.Collections.Generic.List[bool]]::new()
                 $comment = $null
                 continue
             }
             if (-not $token.Quoted -and $token.Value -eq '}') { return , $statements.ToArray() }
             if (-not $words.Count -and $token.Comment) { $comment = $token.Comment }
             $words.Add($token.Value)
+            $quoted.Add([bool]$token.Quoted)
         }
         , $statements.ToArray()
     }
@@ -117,14 +121,28 @@ function Get-OADUCIscConfiguration {
 
     if (-not $DhcpServer.ConfigurationPath) { throw "The scopes of ISC dhcpd $($DhcpServer.Name) are read in its dhcpd.conf: its path is required (-ConfigurationPath)." }
     $statements = Read-OADUCIscFile -Path $DhcpServer.ConfigurationPath -What 'configuration (dhcpd.conf)'
-    $configuration = @{ Options = [System.Collections.Generic.List[object]]::new(); LeaseTime = 43200; Subnets = [System.Collections.Generic.List[hashtable]]::new(); Hosts = [System.Collections.Generic.List[hashtable]]::new() }
+    $configuration = @{
+        Options = [System.Collections.Generic.List[object]]::new()
+        LeaseTime = 43200
+        Subnets = [System.Collections.Generic.List[hashtable]]::new()
+        Hosts = [System.Collections.Generic.List[hashtable]]::new()
+        # option <name> code <code> = <type>; and the classes of the clients
+        Definitions = [System.Collections.Generic.List[object]]::new()
+        Classes = [System.Collections.Generic.List[object]]::new()
+    }
     $walk = {
         param($List, $Holder, $Subnet)
         foreach ($statement in @($List)) {
             $words = @($statement.Words)
             if (-not $words.Count) { continue }
             switch ($words[0]) {
-                'option' { if ($words.Count -ge 3 -and -not $statement.Block) { $Holder.Options.Add($statement) } }
+                'option' {
+                    if ($words.Count -ge 3 -and -not $statement.Block) {
+                        if ($words[2] -eq 'code') { $configuration.Definitions.Add($statement) }
+                        elseif ($words[1] -ne 'space') { $Holder.Options.Add($statement) }
+                    }
+                }
+                'class' { if ($statement.Block -and $words.Count -ge 2) { $configuration.Classes.Add($statement) } }
                 'default-lease-time' { if ($words.Count -ge 2) { $Holder.LeaseTime = [int]$words[1] } }
                 'range' {
                     if ($Subnet) {
@@ -335,16 +353,101 @@ function Get-OADUCIscDhcpOption {
         foreach ($statement in $all) { $found += @(Find-OADUCIscHostOption -Statement $statement -Address $ReservationAddress) }
         $found
     } elseif ($Scope) { (Find-OADUCIscSubnet -Configuration $configuration -Scope $Scope).Options } else { $configuration.Options }
-    foreach ($statement in @($statements)) {
-        $words = @($statement.Words)
-        $definition = Get-OADUCDhcpOptionDefinition -IscName $words[1]
-        if (-not $definition) { $definition = @{ Id = 0; Name = $words[1]; Type = 'String' } }
+    $definitions = @(Get-OADUCIscDhcpOptionDefinition -DhcpServer $DhcpServer -Configuration $configuration)
+    $read = {
+        param($Statement, $PolicyName)
+        $words = @($Statement.Words)
+        $definition = @($definitions | Where-Object { $_.IscName -eq $words[1] })[0]
         $option = [OADUCDhcpOption]::new()
-        $option.OptionId = $definition.Id
-        $option.Name = $definition.Name
-        $option.Type = $definition.Type
+        $option.OptionId = if ($definition) { $definition.OptionId } else { 0 }
+        $option.Name = if ($definition) { $definition.Name } else { $words[1] }
+        $option.Type = if ($definition) { $definition.Type } else { 'String' }
         $option.Value = [string[]]@($words | Select-Object -Skip 2 | Where-Object { $_ -ne ',' })
+        $option.PolicyName = $PolicyName
         $option
+    }
+    foreach ($statement in @($statements)) { & $read $statement '' }
+    # The options of the classes: those of the policies of the server.
+    if (-not $Scope -and -not $ReservationAddress) {
+        foreach ($class in @($configuration.Classes)) {
+            foreach ($statement in @($class.Block)) {
+                if ($statement.Words[0] -eq 'option' -and $statement.Words.Count -ge 3 -and $statement.Words[2] -ne 'code') { & $read $statement $class.Words[1] }
+            }
+        }
+    }
+}
+
+# The type of an option of ISC dhcpd as OADUC names it ("array of" a list, { ... } a record of its
+# fields).
+function ConvertFrom-OADUCIscOptionType {
+    [CmdletBinding()]
+    [OutputType([hashtable])]
+    param([Parameter(Mandatory)] [AllowEmptyCollection()] [string[]]$Words)
+
+    $text = (($Words -join ' ') -replace '\s+,', ',').Trim()
+    $multiple = $text -match '^array of\s+'
+    $text = $text -replace '^array of\s+', ''
+    if ($text -match '^\{(.*)\}$') {
+        $fields = @($Matches[1].Split(',') | ForEach-Object { (ConvertFrom-OADUCIscOptionType -Words @($_.Trim())).Type })
+        return @{ Type = 'Record'; Multiple = $multiple; RecordTypes = [string[]]@(foreach ($each in $fields) { $script:OADUCDhcpOptionType[$each].Kea }) }
+    }
+    $type = switch -Regex ($text) {
+        '^(unsigned\s+)?integer\s+8$' { 'UInt8' }
+        '^(unsigned\s+)?integer\s+16$' { 'UInt16' }
+        '^(unsigned\s+)?integer\s+32$' { 'UInt32' }
+        '^signed\s+integer\s+8$' { 'Int8' }
+        '^signed\s+integer\s+16$' { 'Int16' }
+        '^signed\s+integer\s+32$' { 'Int32' }
+        '^ip-address$' { 'IPv4Address' }
+        '^ip6-address$' { 'IPv6Address' }
+        '^boolean$' { 'Boolean' }
+        '^(domain-name|domain-list)' { 'Fqdn' }
+        '^(string|encapsulate\b)' { 'Binary' }
+        default { 'String' }
+    }
+    @{ Type = $type; Multiple = $multiple -or $text -match '^domain-list'; RecordTypes = [string[]]@() }
+}
+
+# The definitions of the options of ISC dhcpd: its standard ones, then those of dhcpd.conf (option
+# <name> code <code> = <type>;).
+function Get-OADUCIscDhcpOptionDefinition {
+    [CmdletBinding()]
+    [OutputType([OADUCDhcpOptionDefinition])]
+    param([Parameter(Mandatory)] [OADUCIscDhcpServer]$DhcpServer, [hashtable]$Configuration)
+
+    if (-not $Configuration) { $Configuration = Get-OADUCIscConfiguration -DhcpServer $DhcpServer }
+    $own = @(foreach ($statement in @($Configuration.Definitions)) {
+            $words = @($statement.Words)
+            # option <name> code <code> = <type...>; a name of a space (agent.x, SUNW.x) is not a DHCPv4 option.
+            if ($words.Count -lt 6 -or $words[1] -match '\.' -or $words[3] -notmatch '^\d+$' -or $words[4] -ne '=') { continue }
+            $type = ConvertFrom-OADUCIscOptionType -Words @($words | Select-Object -Skip 5)
+            [OADUCDhcpOptionDefinition]@{ OptionId = [int]$words[3]; Name = $words[1]; Type = $type.Type; Multiple = $type.Multiple; RecordTypes = $type.RecordTypes; IscName = $words[1]; Description = "$($statement.Comment)" }
+        })
+    foreach ($each in @(Get-OADUCDhcpStandardOptionDefinition -Kind Isc)) {
+        if (@($own | Where-Object OptionId -EQ $each.OptionId).Count) { continue }
+        $each
+    }
+    $own
+}
+
+# The classes of dhcpd.conf as policies of the server: their match as their expression, the options
+# of their block; read only (dhcpd.conf is changed in the file).
+function Get-OADUCIscDhcpPolicy {
+    [CmdletBinding()]
+    [OutputType([OADUCDhcpPolicy])]
+    param([Parameter(Mandatory)] [OADUCIscDhcpServer]$DhcpServer, [AllowNull()] [OADUCDhcpScope]$Scope)
+
+    if ($Scope) { return }
+    $configuration = Get-OADUCIscConfiguration -DhcpServer $DhcpServer
+    $order = 0
+    foreach ($class in @($configuration.Classes)) {
+        $order++
+        $match = @(foreach ($statement in @($class.Block)) {
+                if ($statement.Words[0] -notin 'match', 'spawn') { continue }
+                $text = @(for ($i = 0; $i -lt $statement.Words.Count; $i++) { if ($statement.Quoted -and $statement.Quoted[$i]) { '"{0}"' -f $statement.Words[$i] } else { $statement.Words[$i] } }) -join ' '
+                "$($text -replace ' ,', ',');"
+            })
+        [OADUCDhcpPolicy]@{ Name = $class.Words[1]; Description = "$($class.Comment)"; ProcessingOrder = $order; Expression = ($match -join ' ') }
     }
 }
 
