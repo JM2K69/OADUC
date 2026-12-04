@@ -1886,6 +1886,34 @@ subnet 192.168.252.0 netmask 255.255.255.0 {
             }
             @($Kea | Get-OADUCDhcpScope).ScopeId | Should -Not -Contain '192.168.251.0'
         }
+
+        It 'Defines an option, writes a policy of the scope with its range, lease duration and options, changes it and takes it back' {
+            $Scope = $Kea | Get-OADUCDhcpScope 192.168.250.0
+            try {
+                $null = $Kea | Add-OADUCDhcpOptionDefinition -OptionId 250 -Name oaduc-test-option -Type String -Description 'OADUC test'
+                ($Kea | Get-OADUCDhcpOptionDefinition -OptionId 250).Name | Should -Be 'oaduc-test-option'
+                $Policy = $Scope | New-OADUCDhcpPolicy -Name oaduc-test-phones -Condition OR -VendorClass EQ, OADUC-PHONE*, OADUC-TEST -MacAddress EQ, 00-15-5d* -Range 192.168.250.170-192.168.250.174 -LeaseDuration 1.00:00:00 -Description 'OADUC test' -PassThru
+                $Policy | Set-OADUCDhcpOption -OptionId 15 -Value phones.oaduc-tests.lab
+                $Policy | Set-OADUCDhcpOption -OptionId 250 -Value oaduc
+                $Read = $Scope | Get-OADUCDhcpPolicy -Name oaduc-test-phones
+                $Read.Condition | Should -Be 'OR'
+                @($Read.Conditions | ForEach-Object { "$_" }) | Should -Be @('VendorClass EQ OADUC-PHONE*, OADUC-TEST', 'MacAddress EQ 00-15-5d*')
+                "$($Read.Ranges)" | Should -Be '192.168.250.170 - 192.168.250.174'
+                $Read.LeaseDuration | Should -Be ([timespan]::FromDays(1))
+                $Read.Description | Should -Be 'OADUC test'
+                @($Read | Get-OADUCDhcpOption | Sort-Object OptionId | ForEach-Object { "$($_.OptionId)=$($_.Value)" }) | Should -Be @('15=phones.oaduc-tests.lab', '250=oaduc')
+                $Changed = $Read | Set-OADUCDhcpPolicy -NewName oaduc-test-voip -LeaseDuration 0 -Enabled $false -PassThru
+                $Changed.Name | Should -Be 'oaduc-test-voip'
+                $Changed.LeaseDuration | Should -BeNullOrEmpty
+                $Changed.Enabled | Should -BeFalse
+                @($Changed | Get-OADUCDhcpOption).OptionId | Sort-Object | Should -Be @(15, 250)
+            } finally {
+                $Kea | Get-OADUCDhcpScope 192.168.250.0 | Get-OADUCDhcpPolicy | Where-Object Name -Like 'oaduc-test-*' | Remove-OADUCDhcpPolicy -Confirm:$false
+                $Kea | Get-OADUCDhcpOptionDefinition -Custom | Where-Object OptionId -EQ 250 | Remove-OADUCDhcpOptionDefinition -Confirm:$false
+            }
+            @($Kea | Get-OADUCDhcpScope 192.168.250.0 | Get-OADUCDhcpPolicy).Name | Should -Not -Contain 'oaduc-test-voip'
+            @($Kea | Get-OADUCDhcpOptionDefinition -Custom).OptionId | Should -Not -Contain 250
+        }
     }
 
     Describe 'DHCP server of Windows of the lab' -Skip:(-not $WindowsDhcp) {
@@ -1929,6 +1957,140 @@ subnet 192.168.252.0 netmask 255.255.255.0 {
             $Scope = $Windows | Get-OADUCDhcpScope 192.168.250.0
             $Scope.LeaseDuration | Should -Be $Before.LeaseDuration
             @($Scope | Get-OADUCDhcpReservation).IPAddress | Should -Not -Contain '192.168.250.192'
+        }
+
+        It 'Adds classes and definitions, writes policies with every kind of condition and their options, changes and deletes them' {
+            $Scope = $Windows | Get-OADUCDhcpScope 192.168.250.0
+            try {
+                $Class = $Windows | Add-OADUCDhcpClass -Name 'OADUC Test Class' -Type User -Data OADUCTEST -Description 'OADUC test' -PassThru
+                $Class.DataHex | Should -Be '4f-41-44-55-43-54-45-53-54'
+                $null = $Windows | Add-OADUCDhcpClass -Name 'OADUC Test Vendor' -Type Vendor -DataHex 4f-41-44-55-43-56 -Description 'OADUC test'
+                $Read = @($Windows | Get-OADUCDhcpClass | Where-Object Name -Like 'OADUC Test *' | Sort-Object Name | ForEach-Object { "$($_.Name)|$($_.Type)|$($_.Data)|$($_.Description)" })
+                $Read | Should -Be @('OADUC Test Class|User|OADUCTEST|OADUC test', 'OADUC Test Vendor|Vendor|OADUCV|OADUC test')
+                ($Class | Set-OADUCDhcpClass -Description 'OADUC test changed' -PassThru).Description | Should -Be 'OADUC test changed'
+
+                $Definition = $Windows | Add-OADUCDhcpOptionDefinition -OptionId 249 -Name 'OADUC Test Option' -Type String -Description 'OADUC test' -PassThru
+                $null = $Windows | Add-OADUCDhcpOptionDefinition -OptionId 248 -Name 'OADUC Test Array' -Type IPv4Address -Multiple -Description 'OADUC test'
+                $null = $Windows | Add-OADUCDhcpOptionDefinition -OptionId 1 -VendorClass 'OADUC Test Vendor' -Name 'OADUC Test Vendor Option' -Type UInt32
+                $Read = $Windows | Get-OADUCDhcpOptionDefinition -OptionId 249
+                "$($Read.Name)|$($Read.Type)|$($Read.Description)|$($Read.IsStandard)" | Should -Be 'OADUC Test Option|String|OADUC test|False'
+                "$(($Windows | Get-OADUCDhcpOptionDefinition -OptionId 248).Type)|$(($Windows | Get-OADUCDhcpOptionDefinition -OptionId 248).Multiple)" | Should -Be 'IPv4Address|True'
+                ($Windows | Get-OADUCDhcpOptionDefinition -OptionId 1 -VendorClass 'OADUC Test Vendor').Type | Should -Be 'UInt32'
+                $null = $Definition | Set-OADUCDhcpOptionDefinition -Description 'OADUC test changed' -DefaultValue oaduc
+                ($Windows | Get-OADUCDhcpOptionDefinition -OptionId 249).DefaultValue | Should -Be @('oaduc')
+
+                # The options of a vendor class and of a user class in the scope.
+                $Scope | Set-OADUCDhcpOption -OptionId 1 -Value 7 -VendorClass 'OADUC Test Vendor'
+                $Scope | Set-OADUCDhcpOption -OptionId 15 -Value userclass.oaduc-tests.lab -UserClass 'OADUC Test Class'
+                $Scope | Set-OADUCDhcpOption -OptionId 248 -Value 192.168.250.1, 192.168.250.2
+                @($Scope | Get-OADUCDhcpOption | Where-Object { $_.VendorClass -like 'OADUC*' -or $_.UserClass -like 'OADUC*' -or $_.OptionId -eq 248 } | ForEach-Object { "$($_.OptionId)|$($_.VendorClass)|$($_.UserClass)|$($_.Value -join ',')" } | Sort-Object) |
+                    Should -Be @('1|OADUC Test Vendor||7', '15||OADUC Test Class|userclass.oaduc-tests.lab', '248|||192.168.250.1,192.168.250.2')
+
+                # A policy of the scope on what the client sends (AND), one on its relay and name (OR),
+                # one of the server.
+                $A = $Scope | New-OADUCDhcpPolicy -Name 'OADUC Test A' -VendorClass NE, 'Microsoft Windows 98 Options' -UserClass EQ, 'OADUC Test Class' -MacAddress EQ, 00-15-5d*, 00-1d-d8-00-00-01 -ClientId EQ, 01-00-15-5d-01-02-03 -Range 192.168.250.165-192.168.250.169 -LeaseDuration 1.00:00:00 -Description 'OADUC test A' -PassThru
+                $A | Set-OADUCDhcpOption -OptionId 15 -Value a.oaduc-tests.lab
+                $A | Set-OADUCDhcpOption -OptionId 249 -Value oaduc-a
+                $null = $Scope | New-OADUCDhcpPolicy -Name 'OADUC Test B' -Condition OR -Fqdn EQ, *.oaduc-tests.lab, pc01.oaduc-tests.lab -RelayAgent EQ, 01-04-00-00-00-01 -CircuitId EQ, 00-04-00-01* -RemoteId NE, 00-15-5d-00-00-01 -SubscriberId EQ, 73-75-62-33 -Disabled -Description 'OADUC test B'
+                $Server = $Windows | New-OADUCDhcpPolicy -Name 'OADUC Test Server' -VendorClass EQ, 'Microsoft Options' -Description 'OADUC test of the server' -PassThru
+                $Server | Set-OADUCDhcpOption -OptionId 15 -Value server.oaduc-tests.lab
+
+                $ReadA = $Scope | Get-OADUCDhcpPolicy -Name 'OADUC Test A'
+                $ReadA.Condition | Should -Be 'AND'
+                @($ReadA.Conditions | ForEach-Object { "$_" }) | Should -Be @('VendorClass NE Microsoft Windows 98 Options', 'UserClass EQ OADUC Test Class', 'MacAddress EQ 00-15-5d*, 00-1d-d8-00-00-01', 'ClientId EQ 01-00-15-5d-01-02-03')
+                "$($ReadA.Ranges)" | Should -Be '192.168.250.165 - 192.168.250.169'
+                $ReadA.LeaseDuration | Should -Be ([timespan]::FromDays(1))
+                $ReadA.Description | Should -Be 'OADUC test A'
+                $ReadA.Enabled | Should -BeTrue
+                @($ReadA | Get-OADUCDhcpOption | Sort-Object OptionId | ForEach-Object { "$($_.OptionId)=$($_.Value)" }) | Should -Be @('15=a.oaduc-tests.lab', '249=oaduc-a')
+                $ReadB = $Scope | Get-OADUCDhcpPolicy -Name 'OADUC Test B'
+                $ReadB.Condition | Should -Be 'OR'
+                $ReadB.Enabled | Should -BeFalse
+                @($ReadB.Conditions | ForEach-Object { "$_" }) | Should -Be @('Fqdn EQ *.oaduc-tests.lab, pc01.oaduc-tests.lab', 'RelayAgent EQ 01-04-00-00-00-01', 'CircuitId EQ 00-04-00-01*', 'RemoteId NE 00-15-5d-00-00-01', 'SubscriberId EQ 73-75-62-33')
+                $ReadServer = $Windows | Get-OADUCDhcpPolicy -Name 'OADUC Test Server'
+                $ReadServer.ScopeId | Should -BeNullOrEmpty
+                @($ReadServer.Conditions | ForEach-Object { "$_" }) | Should -Be @('VendorClass EQ Microsoft Options')
+                ($Windows | Get-OADUCDhcpOption -PolicyName 'OADUC Test Server').Value | Should -Be @('server.oaduc-tests.lab')
+                { $Windows | Get-OADUCDhcpClass -Name 'OADUC Test Class' | Remove-OADUCDhcpClass -Confirm:$false -ErrorAction Stop } | Should -Throw '*OADUC Test A*'
+
+                # Its rank, its name, its lease duration, its ranges and conditions changed.
+                $null = $ReadB | Set-OADUCDhcpPolicy -ProcessingOrder 1 -Enabled $true
+                @($Scope | Get-OADUCDhcpPolicy | Sort-Object ProcessingOrder)[0].Name | Should -Be 'OADUC Test B'
+                $C = $ReadA | Set-OADUCDhcpPolicy -NewName 'OADUC Test C' -LeaseDuration 0 -Range 192.168.250.165-192.168.250.166, 192.168.250.168-192.168.250.169 -MacAddress EQ, 00-15-5e* -ClientId @() -PassThru
+                $ReadC = $Scope | Get-OADUCDhcpPolicy -Name 'OADUC Test C'
+                $ReadC.LeaseDuration | Should -BeNullOrEmpty
+                "$($ReadC.Ranges)" | Should -Be '192.168.250.165 - 192.168.250.166 192.168.250.168 - 192.168.250.169'
+                @($ReadC.Conditions | ForEach-Object { "$_" }) | Should -Be @('VendorClass NE Microsoft Windows 98 Options', 'UserClass EQ OADUC Test Class', 'MacAddress EQ 00-15-5e*')
+                @($ReadC | Get-OADUCDhcpOption).OptionId | Sort-Object | Should -Be @(15, 249)
+                $C.Name | Should -Be 'OADUC Test C'
+            } finally {
+                $Scope = $Windows | Get-OADUCDhcpScope 192.168.250.0
+                $Scope | Get-OADUCDhcpPolicy | Where-Object Name -Like 'OADUC Test *' | Remove-OADUCDhcpPolicy -Confirm:$false
+                $Windows | Get-OADUCDhcpPolicy | Where-Object Name -Like 'OADUC Test *' | Remove-OADUCDhcpPolicy -Confirm:$false
+                $Scope | Get-OADUCDhcpOption | Where-Object { $_.VendorClass -like 'OADUC Test*' -or $_.UserClass -like 'OADUC Test*' -or $_.OptionId -eq 248 } | Remove-OADUCDhcpOption -Confirm:$false
+                $Windows | Get-OADUCDhcpOptionDefinition | Where-Object { $_.Name -like 'OADUC Test*' } | Remove-OADUCDhcpOptionDefinition -Confirm:$false
+                $Windows | Get-OADUCDhcpClass | Where-Object Name -Like 'OADUC Test *' | Remove-OADUCDhcpClass -Confirm:$false
+            }
+            @($Scope | Get-OADUCDhcpPolicy).Name | Should -Not -Contain 'OADUC Test C'
+            @($Windows | Get-OADUCDhcpClass).Name | Should -Not -Contain 'OADUC Test Class'
+            @($Windows | Get-OADUCDhcpOptionDefinition -Custom).Name | Should -Not -Contain 'OADUC Test Option'
+        }
+
+        # What Windows wrote itself (.dev/lab-dhcp/win-dhcp-ref.ps1 -Mode Create on the server) read
+        # by OADUC; the same written by OADUC as mirrors, that the script compares as Windows reads
+        # them (-Mode Show), kept with OADUC_TEST_DHCP_KEEP_MIRROR.
+        It 'Reads the policies, classes and definitions Windows wrote, and writes the same as mirrors' -Skip:(-not $env:OADUC_TEST_DHCP_REFERENCE) {
+            $Scope = $Windows | Get-OADUCDhcpScope 192.168.250.0
+            $Policies = @($Scope | Get-OADUCDhcpPolicy) + @($Windows | Get-OADUCDhcpPolicy)
+            $A = @($Policies | Where-Object Name -EQ 'OADUC Ref A')[0]
+            $A | Should -Not -BeNullOrEmpty -Because 'win-dhcp-ref.ps1 -Mode Create writes the reference on the server first'
+            $A.Condition | Should -Be 'AND'
+            @($A.Conditions | ForEach-Object { "$_" }) | Should -Be @('VendorClass NE Microsoft Windows 98 Options', 'UserClass EQ OADUC Ref User', 'MacAddress EQ 00-15-5d*, 00-1d-d8-00-00-01', 'ClientId EQ 01-00-15-5d-01-02-03')
+            "$($A.Ranges)" | Should -Be '192.168.250.160 - 192.168.250.164'
+            $A.LeaseDuration | Should -Be ([timespan]::FromDays(1))
+            $A.Description | Should -Be 'OADUC reference A'
+            ($A | Get-OADUCDhcpOption -OptionId 15).Value | Should -Be @('ref-a.oaduc-tests.lab')
+            $B = @($Policies | Where-Object Name -EQ 'OADUC Ref B')[0]
+            $B.Condition | Should -Be 'OR'
+            $B.Enabled | Should -BeFalse
+            @($B.Conditions | ForEach-Object { "$_" }) | Should -Be @('Fqdn EQ *.oaduc-tests.lab, pc01.oaduc-tests.lab', 'RelayAgent EQ 01-04-00-00-00-01', 'CircuitId EQ 00-04-00-01*', 'RemoteId NE 00-15-5d-00-00-01', 'SubscriberId EQ 73-75-62-33')
+            $Server = @($Policies | Where-Object Name -EQ 'OADUC Ref Server')[0]
+            $Server.ScopeId | Should -BeNullOrEmpty
+            @($Server.Conditions | ForEach-Object { "$_" }) | Should -Be @('VendorClass EQ Microsoft Options')
+            ($Windows | Get-OADUCDhcpOption -PolicyName 'OADUC Ref Server').Value | Should -Be @('ref-server.oaduc-tests.lab')
+            @($Windows | Get-OADUCDhcpClass | Where-Object Name -Like 'OADUC Ref *' | Sort-Object Name | ForEach-Object { "$($_.Name)|$($_.Type)|$($_.Data)|$($_.DataHex)" }) |
+                Should -Be @('OADUC Ref User|User|OADUCREF|4f-41-44-55-43-52-45-46', 'OADUC Ref Vendor|Vendor|OADUCVEN|4f-41-44-55-43-56-45-4e')
+            $Definition = $Windows | Get-OADUCDhcpOptionDefinition -OptionId 250
+            "$($Definition.Name)|$($Definition.Type)|$($Definition.DefaultValue)|$($Definition.Description)" | Should -Be 'OADUC Ref Option|String|ref-default|OADUC reference option'
+            "$(($Windows | Get-OADUCDhcpOptionDefinition -OptionId 247).Type)|$(($Windows | Get-OADUCDhcpOptionDefinition -OptionId 247).Multiple)" | Should -Be 'IPv4Address|True'
+            ($Windows | Get-OADUCDhcpOptionDefinition -OptionId 1 -VendorClass 'OADUC Ref Vendor').Type | Should -Be 'UInt32'
+            @($Scope | Get-OADUCDhcpOption | Where-Object { $_.VendorClass -like 'OADUC Ref*' -or $_.UserClass -like 'OADUC Ref*' -or $_.OptionId -eq 250 } | ForEach-Object { "$($_.OptionId)|$($_.VendorClass)|$($_.UserClass)|$($_.Value -join ',')" } | Sort-Object) |
+                Should -Be @('1|OADUC Ref Vendor||7', '15||OADUC Ref User|userclass.oaduc-tests.lab', '250|||ref-scope')
+
+            # The mirrors: the conditions of each reference written by OADUC, read back the same.
+            $Platform = if ($IsWindows) { 'Windows' } else { 'Linux' }
+            $Range = if ($IsWindows) { '192.168.250.170-192.168.250.172' } else { '192.168.250.173-192.168.250.175' }
+            $Mirrors = foreach ($Ref in $A, $B, $Server) {
+                $Name = $Ref.Name -replace '^OADUC Ref (\S+)$', "OADUC Mirror `$1 $Platform"
+                $Level = if ($Ref.ScopeId) { $Scope } else { $Windows }
+                $Level | Get-OADUCDhcpPolicy | Where-Object Name -EQ $Name | Remove-OADUCDhcpPolicy -Confirm:$false
+                $Parameters = @{ Name = $Name; Condition = $Ref.Condition; Disabled = (-not $Ref.Enabled); PassThru = $true }
+                foreach ($Each in $Ref.Conditions) { $Parameters[$Each.Type] = @($Each.Operator) + @($Each.Value) }
+                if ($Ref.LeaseDuration) { $Parameters.LeaseDuration = $Ref.LeaseDuration }
+                if ($Ref.Ranges) { $Parameters.Range = $Range }
+                $Level | New-OADUCDhcpPolicy @Parameters
+            }
+            try {
+                foreach ($Mirror in $Mirrors) {
+                    $Ref = @($A, $B, $Server | Where-Object Name -EQ ($Mirror.Name -replace '^OADUC Mirror (\S+) .*$', 'OADUC Ref $1'))[0]
+                    $Level = if ($Ref.ScopeId) { $Scope } else { $Windows }
+                    $Read = $Level | Get-OADUCDhcpPolicy -Name $Mirror.Name
+                    "$($Read.Condition)|$($Read.Enabled)|$($Read.LeaseDuration)|$(@($Read.Conditions | ForEach-Object { "$_" }) -join ';')" |
+                        Should -Be "$($Ref.Condition)|$($Ref.Enabled)|$($Ref.LeaseDuration)|$(@($Ref.Conditions | ForEach-Object { "$_" }) -join ';')"
+                }
+            } finally {
+                if (-not $env:OADUC_TEST_DHCP_KEEP_MIRROR) { $Mirrors | Remove-OADUCDhcpPolicy -Confirm:$false }
+            }
         }
     }
 
