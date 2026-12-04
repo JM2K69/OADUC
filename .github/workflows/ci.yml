@@ -364,15 +364,23 @@ jobs:
             }
           }
           EOF
-          # config-write: Kea writes its configuration file as its own user.
+          # config-write: Kea writes its configuration file as its own user. The profile of AppArmor
+          # of Ubuntu lets kea-dhcp4 read /etc/kea only: unloaded on this runner of the tests.
           sudo chown "$owner" /etc/kea/kea-dhcp4.conf
           sudo chmod g+w,o+rx /etc/kea
           sudo chgrp "$owner" /etc/kea
+          for profile in usr.sbin.kea-dhcp4 usr.sbin.kea-ctrl-agent; do
+            if [ -f "/etc/apparmor.d/$profile" ]; then sudo apparmor_parser -R "/etc/apparmor.d/$profile" || true; fi
+          done
           sudo systemctl start kea-dhcp4-server kea-ctrl-agent
           for i in $(seq 1 30); do
             if curl -sf -u "kea-api:$(cat /tmp/oaduc-ci/kea-api-password)" -H 'Content-Type: application/json' -d '{ "command": "version-get", "service": [ "dhcp4" ] }' http://127.0.0.1:8000/ >/dev/null; then break; fi
             sleep 1
           done
+          written=$(curl -s -u "kea-api:$(cat /tmp/oaduc-ci/kea-api-password)" -H 'Content-Type: application/json' \
+            -d '{ "command": "config-write", "service": [ "dhcp4" ] }' http://127.0.0.1:8000/)
+          echo "config-write: $written"
+          echo "$written" | grep -q '"result": 0' || { echo "Kea cannot write its configuration file."; exit 1; }
           curl -s -u "kea-api:$(cat /tmp/oaduc-ci/kea-api-password)" -H 'Content-Type: application/json' \
             -d '{ "command": "lease4-add", "service": [ "dhcp4" ], "arguments": { "ip-address": "192.168.250.120", "hw-address": "00:15:5d:00:fa:20", "hostname": "oaduc-test-lease" } }' \
             http://127.0.0.1:8000/
@@ -399,11 +407,18 @@ jobs:
           }
           EOF
           echo 'INTERFACESv4="oaduc-isc0"' | sudo tee /etc/default/isc-dhcp-server
-          sudo systemctl start isc-dhcp-server
+          if [ -f /etc/apparmor.d/usr.sbin.dhcpd ]; then sudo apparmor_parser -R /etc/apparmor.d/usr.sbin.dhcpd || true; fi
+          sudo systemctl start isc-dhcp-server || true
           for i in $(seq 1 30); do
             if sudo ss -ltn | grep -q ':7911 '; then break; fi
             sleep 1
           done
+          # Not started: what dhcpd says of its configuration, and its log.
+          if ! sudo ss -ltn | grep -q ':7911 '; then
+            sudo dhcpd -t -4 -cf /etc/dhcp/dhcpd.conf || true
+            sudo journalctl -u isc-dhcp-server --no-pager -n 60 || true
+            exit 1
+          fi
           sudo chmod a+r /etc/dhcp/dhcpd.conf /var/lib/dhcp/dhcpd.leases
           sudo systemctl --no-pager status isc-dhcp-server | head -n 20
 
