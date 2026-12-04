@@ -406,9 +406,11 @@ jobs:
               option routers 192.168.252.1;
           }
           EOF
-          echo 'INTERFACESv4="oaduc-isc0"' | sudo tee /etc/default/isc-dhcp-server
           if [ -f /etc/apparmor.d/usr.sbin.dhcpd ]; then sudo apparmor_parser -R /etc/apparmor.d/usr.sbin.dhcpd || true; fi
-          sudo systemctl start isc-dhcp-server || true
+          sudo mkdir -p /var/lib/dhcp && sudo touch /var/lib/dhcp/dhcpd.leases
+          # Kea holds the DHCP port 67 on this runner: dhcpd answers on 1067 (the tests use its OMAPI
+          # on 7911 and its files), started by itself, not by its service.
+          sudo dhcpd -4 -p 1067 -cf /etc/dhcp/dhcpd.conf -lf /var/lib/dhcp/dhcpd.leases -pf /run/dhcpd-oaduc.pid oaduc-isc0 || true
           for i in $(seq 1 30); do
             if sudo ss -ltn | grep -q ':7911 '; then break; fi
             sleep 1
@@ -416,11 +418,11 @@ jobs:
           # Not started: what dhcpd says of its configuration, and its log.
           if ! sudo ss -ltn | grep -q ':7911 '; then
             sudo dhcpd -t -4 -cf /etc/dhcp/dhcpd.conf || true
-            sudo journalctl -u isc-dhcp-server --no-pager -n 60 || true
+            sudo journalctl -t dhcpd --no-pager -n 60 || true
             exit 1
           fi
           sudo chmod a+r /etc/dhcp/dhcpd.conf /var/lib/dhcp/dhcpd.leases
-          sudo systemctl --no-pager status isc-dhcp-server | head -n 20
+          pgrep -a dhcpd
 
       - name: Test against the DHCP servers
         # -Command, not -File: -File passes the list of test files as separate arguments.
