@@ -22,6 +22,11 @@ InModuleScope -ModuleName OADUC {
             foreach ($Texts in $script:OADUCAuditCheckText.Values) { foreach ($Key in $Texts) { [void]$Keys.Add($Key) } }
             foreach ($Key in $script:OADUCObjectClassText.Values) { [void]$Keys.Add($Key) }
             [void]$Keys.Add('Unassigned')
+            # The DHCP: the columns of each kind of node, the states of a scope, the levels and
+            # names of the options.
+            foreach ($Kind in 'Root', 'Server', 'Scope', 'Pool', 'Leases', 'Reservations', 'Options') { foreach ($Key in (Get-OADUCDhcpColumn -Kind $Kind)) { if ($Key) { [void]$Keys.Add($Key) } } }
+            foreach ($Key in 'Active', 'Inactive', 'Server', 'Scope', 'Reservation') { [void]$Keys.Add($Key) }
+            foreach ($Definition in $script:OADUCDhcpOptionDefinition) { [void]$Keys.Add($Definition.Name) }
             # The checks of the settings of a PSO, said in the language of the interface
             # (Test-OADUCPasswordPolicy -Localized).
             $Checks = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot '..' '..' 'Code' 'Functions' 'Private' 'OADUCPasswordPolicy.ps1')
@@ -75,7 +80,7 @@ InModuleScope -ModuleName OADUC {
 
         It 'Parses the windows once translated in <Language>' -ForEach $Languages {
             $null = Set-OADUCLanguage -Language $Language
-            foreach ($Xaml in (Get-OADUCLauncherWindowXaml), (Get-OADUCAuditLogWindowXaml), (Get-OADUCUsersWindowXaml), (Get-OADUCPropertiesWindowXaml), (Get-OADUCResetPasswordWindowXaml), (Get-OADUCNewObjectWindowXaml), (Get-OADUCObjectActionWindowXaml), (Get-OADUCSelectObjectWindowXaml), (Get-OADUCPasswordPolicyWindowXaml), (Get-OADUCPasswordPolicyEditorXaml), (Get-OADUCResultantPasswordWindowXaml), (Get-OADUCConfigurationConsoleXaml)) {
+            foreach ($Xaml in (Get-OADUCLauncherWindowXaml), (Get-OADUCAuditLogWindowXaml), (Get-OADUCUsersWindowXaml), (Get-OADUCPropertiesWindowXaml), (Get-OADUCResetPasswordWindowXaml), (Get-OADUCNewObjectWindowXaml), (Get-OADUCObjectActionWindowXaml), (Get-OADUCSelectObjectWindowXaml), (Get-OADUCPasswordPolicyWindowXaml), (Get-OADUCPasswordPolicyEditorXaml), (Get-OADUCResultantPasswordWindowXaml), (Get-OADUCConfigurationConsoleXaml), (Get-OADUCDhcpManagerWindowXaml), (Get-OADUCDhcpScopeWindowXaml), (Get-OADUCDhcpReservationWindowXaml), (Get-OADUCDhcpOptionWindowXaml), (Get-OADUCDhcpFieldWindowXaml)) {
                 { [xml](ConvertTo-OADUCLocalizedXaml -Xaml $Xaml) } | Should -Not -Throw
             }
         }

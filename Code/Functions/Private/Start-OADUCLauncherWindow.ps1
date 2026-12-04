@@ -327,6 +327,12 @@ function Get-OADUCLauncherTool {
         Icon        = 'globe'
     }
     @{
+        Command     = 'Show-OADUCDhcpManager'
+        Title       = Get-OADUCText 'DHCP'
+        Description = Get-OADUCText 'The DHCP servers of Windows, Kea and ISC dhcpd: their scopes, leases, reservations and options'
+        Icon        = 'server'
+    }
+    @{
         Command     = 'Show-OADUCAuditLog'
         Title       = Get-OADUCText 'Audit Log'
         Description = Get-OADUCText 'What the consoles and the commands changed in the domain: who, when, from where, on which object'

@@ -124,6 +124,25 @@ class AvaloniaDnsRow {
     [object]$Item
 }
 
+# A row of the list of the console of the DHCP (Show-OADUCDhcpManager): a server, a scope, a folder
+# of a scope, its range and exclusions, a lease, a reservation, an option; its three columns after
+# the name those of the node listed (Get-OADUCDhcpColumn)
+class AvaloniaDhcpRow {
+    [string]$IconData
+    [string]$IconBrush
+    [string]$Name
+    [string]$Column1
+    [string]$Column2
+    [string]$Column3
+    # Server, Scope, Folder, Range, Exclusion, Lease, Reservation, Option
+    [string]$Kind
+    # The OADUCDhcpServer, OADUCDhcpScope, the kind of the folder, the OADUCDhcpRange, the
+    # OADUCDhcpLease, OADUCDhcpReservation or OADUCDhcpOption
+    [object]$Item
+    # Greyed: an inactive scope, an expired lease
+    [double]$Opacity = 1.0
+}
+
 # A role of the domain in the console of the delegation (Start-OADUCDelegationConsole): its name,
 # what it gives, its description
 class AvaloniaRoleRow {

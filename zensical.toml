@@ -134,6 +134,7 @@ nav = [
       "reference/commands/show-oaducauditlog.md",
       "reference/commands/show-oaducconfiguration.md",
       "reference/commands/show-oaducdelegation.md",
+      "reference/commands/show-oaducdhcpmanager.md",
       "reference/commands/show-oaducdnsmanager.md",
       "reference/commands/show-oaducpasswordsettings.md",
       "reference/commands/show-oaducusersandcomputers.md",

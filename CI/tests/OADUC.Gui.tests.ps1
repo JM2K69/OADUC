@@ -53,20 +53,21 @@ InModuleScope -ModuleName OADUC {
 
     Describe 'Launcher window' -Skip:$AvaloniaMissing {
         It 'Shows a tile for each console, and a click opens it in a process of its own, in the language of the launcher' {
-            @(Get-OADUCLauncherTool).Command | Should -Be @('Show-OADUCUsersAndComputers', 'Show-OADUCPasswordSettings', 'Show-OADUCDelegation', 'Show-OADUCDnsManager', 'Show-OADUCAuditLog', 'Show-OADUCConfiguration') -Because 'the console of the users and computers first'
+            @(Get-OADUCLauncherTool).Command | Should -Be @('Show-OADUCUsersAndComputers', 'Show-OADUCPasswordSettings', 'Show-OADUCDelegation', 'Show-OADUCDnsManager', 'Show-OADUCDhcpManager', 'Show-OADUCAuditLog', 'Show-OADUCConfiguration') -Because 'the console of the users and computers first'
             $script:LauncherProcess = [pscustomobject]@{ HasExited = $false; ExitCode = 0 }
             Mock Start-OADUCToolProcess { [pscustomobject]@{ Process = $script:LauncherProcess; ProblemPath = $null } }
             Start-OADUCLauncherWindow -Tools (Get-TestLauncherTool) -OnShown {
                 param($Ui)
                 $Ui.Window.Icon | Should -Not -BeNullOrEmpty -Because 'the logo is the icon of the window'
                 $Ui.logoImage.Source.PixelSize.Width | Should -Be 256
-                @($Ui.Tiles.Tag.Command) | Should -Be @('Show-OADUCUsersAndComputers', 'Show-OADUCPasswordSettings', 'Show-OADUCDelegation', 'Show-OADUCDnsManager', 'Show-OADUCAuditLog', 'Show-OADUCConfiguration', 'Show-OADUCTestConsole')
+                @($Ui.Tiles.Tag.Command) | Should -Be @('Show-OADUCUsersAndComputers', 'Show-OADUCPasswordSettings', 'Show-OADUCDelegation', 'Show-OADUCDnsManager', 'Show-OADUCDhcpManager', 'Show-OADUCAuditLog', 'Show-OADUCConfiguration', 'Show-OADUCTestConsole')
                 $Ui.Tiles[0].Content.Children[1].Text | Should -Be 'Users and Computers'
                 $Ui.Tiles[1].Content.Children[1].Text | Should -Be 'Password Settings'
                 $Ui.Tiles[2].Content.Children[1].Text | Should -Be 'Delegation and Roles'
                 $Ui.Tiles[3].Content.Children[1].Text | Should -Be 'DNS Manager'
-                $Ui.Tiles[4].Content.Children[1].Text | Should -Be 'Audit Log'
-                $Ui.Tiles[5].Content.Children[1].Text | Should -Be 'Configuration'
+                $Ui.Tiles[4].Content.Children[1].Text | Should -Be 'DHCP'
+                $Ui.Tiles[5].Content.Children[1].Text | Should -Be 'Audit Log'
+                $Ui.Tiles[6].Content.Children[1].Text | Should -Be 'Configuration'
                 Invoke-Click $Ui.Tiles[0]
                 $Ui.Tiles[0].IsEnabled | Should -BeFalse -Because 'its console runs'
                 $Ui.Tiles[1].IsEnabled | Should -BeTrue -Because 'the other consoles open beside it'
@@ -259,7 +260,9 @@ InModuleScope -ModuleName OADUC {
                     $Ui.Tiles[1].Content.Children[1].Text | Should -Be "Param`u{E8}tres de mot de passe"
                     $Ui.Tiles[2].Content.Children[1].Text | Should -Be "D`u{E9}l`u{E9}gation et r`u{F4}les"
                     $Ui.Tiles[3].Content.Children[1].Text | Should -Be 'Gestionnaire DNS'
-                    $Ui.Tiles[4].Content.Children[1].Text | Should -Be "Journal d'audit"
+                    $Ui.Tiles[4].Content.Children[1].Text | Should -Be 'DHCP'
+                    $Ui.Tiles[4].Content.Children[2].Text | Should -Be "Les serveurs DHCP de Windows, Kea et ISC dhcpd : leurs `u{E9}tendues, baux, r`u{E9}servations et options"
+                    $Ui.Tiles[5].Content.Children[1].Text | Should -Be "Journal d'audit"
                     $Ui.themeToggleText.Text | Should -BeIn 'Mode sombre', 'Mode clair'
                 }
             } finally { $null = Set-OADUCLanguage -Language 'en-US' }
@@ -2595,6 +2598,363 @@ InModuleScope -ModuleName OADUC {
             Start-OADUCDnsManagerWindow -Directory $Empty -OnShown {
                 param($Ui)
                 @(@($Ui.dnsTreeView.ItemsSource)[0].Children | ForEach-Object { $_.Children.Count }) | Should -Be @(0, 0)
+                $Ui.rowEmptyTextBlock.IsVisible | Should -BeTrue
+            }
+        }
+    }
+
+    Describe 'DHCP window' -Skip:$AvaloniaMissing {
+        BeforeAll {
+            # The actions a menu of the DHCP console shows, as its opening sets them.
+            $DhcpActions = 'NewScope', 'NewExclusion', 'NewReservation', 'AddReservation', 'Options', 'Activate', 'Deactivate', 'Credential', 'Authorize', 'Unauthorize', 'Delete', 'Properties'
+        }
+
+        It 'Shows the DHCP servers of the domain, their scopes, pools, leases, reservations and options as the DHCP console does' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            Start-OADUCDhcpManagerWindow -Directory $Directory -OnShown {
+                param($Ui)
+                $Ui.Window.Title | Should -Be 'DHCP'
+                $Root = @($Ui.dhcpTreeView.ItemsSource)[0]
+                $Root.Header | Should -Be 'DHCP - corp.contoso.com'
+                @($Root.Children.Header) | Should -Be @('dhcp01.corp.contoso.com', 'http://kea01.corp.contoso.com:8000/')
+                @($Ui.dhcpGrid.Columns | Where-Object IsVisible | ForEach-Object Header) | Should -Be @('Name', 'Kind', 'Version', 'Source')
+                @($Ui.dhcpGrid.ItemsSource | ForEach-Object { "$($_.Name) | $($_.Column2) | $($_.Column3)" }) | Should -Be @(
+                    'dhcp01.corp.contoso.com | Windows Server 2025 (10.0) | in memory (Windows)', 'http://kea01.corp.contoso.com:8000/ | Kea 2.6.3 | in memory (Kea)')
+                $Ui.rowCountTextBlock.Text | Should -Be '2 item(s)'
+
+                # A server: its scopes, an inactive one greyed, and its server options.
+                $null = & $Ui.SelectPath @{ Kind = 'Server'; Server = 'dhcp01.corp.contoso.com' }
+                @($Ui.dhcpGrid.Columns | Where-Object IsVisible | ForEach-Object Header) | Should -Be @('Name', 'State', 'Address range', 'Description')
+                @($Ui.dhcpGrid.ItemsSource | ForEach-Object { "$($_.Name) | $($_.Column1) | $($_.Column2) | $($_.Column3) | $($_.Opacity)" }) | Should -Be @(
+                    'Scope [10.0.1.0] Paris - Workstations | Active | 10.0.1.50 - 10.0.1.250 | Floors 1 to 3 | 1'
+                    'Scope [10.0.2.0] Paris - Guests | Inactive | 10.0.2.10 - 10.0.2.200 |  | 0.55'
+                    'Server Options |  |  |  | 1')
+
+                # A scope: its folders, opened from the list.
+                $null = & $Ui.SelectPath @{ Kind = 'Scope'; Server = 'dhcp01.corp.contoso.com'; ScopeId = '10.0.1.0' }
+                $Ui.nodeTitleTextBlock.Text | Should -Be 'Scope [10.0.1.0] Paris - Workstations'
+                $Ui.nodePathTextBlock.Text | Should -Be 'dhcp01.corp.contoso.com - 10.0.1.0/24 - Lease duration: 8 day(s) - Active'
+                @($Ui.dhcpGrid.ItemsSource.Name) | Should -Be @('Address Pool', 'Address Leases', 'Reservations', 'Scope Options')
+                & $Ui.OpenRow @($Ui.dhcpGrid.ItemsSource)[0]
+                $Ui.nodeTitleTextBlock.Text | Should -Be 'Address Pool'
+                @($Ui.dhcpGrid.ItemsSource | ForEach-Object { "$($_.Kind) $($_.Name) - $($_.Column1)" }) | Should -Be @('Range 10.0.1.50 - 10.0.1.250', 'Exclusion 10.0.1.200 - 10.0.1.219')
+
+                # Its leases: a reservation without a lease, an expired lease and a declined address greyed.
+                $null = & $Ui.SelectPath @{ Kind = 'Leases'; Server = 'dhcp01.corp.contoso.com'; ScopeId = '10.0.1.0' }
+                @($Ui.dhcpGrid.Columns | Where-Object IsVisible | ForEach-Object Header) | Should -Be @('Client IP Address', 'Name', 'Lease Expiration', 'Unique ID')
+                $Leases = @($Ui.dhcpGrid.ItemsSource)
+                @($Leases.Name) | Should -Be @('10.0.1.60', '10.0.1.61', '10.0.1.101', '10.0.1.102', '10.0.1.103', '10.0.1.104')
+                @($Leases | Where-Object Name -EQ '10.0.1.61').Column2 | Should -Be 'Reservation (inactive)'
+                @($Leases | Where-Object Name -EQ '10.0.1.103').Column2 | Should -BeLike '* (expired)'
+                @($Leases | Where-Object Name -EQ '10.0.1.104').Column2 | Should -Be 'Declined (BAD_ADDRESS)'
+                @($Leases | Where-Object Opacity -LT 1 | ForEach-Object Name) | Should -Be @('10.0.1.103', '10.0.1.104')
+
+                # Its reservations, a reservation and its options; the options of the scope and the server.
+                $null = & $Ui.SelectPath @{ Kind = 'Reservations'; Server = 'dhcp01.corp.contoso.com'; ScopeId = '10.0.1.0' }
+                @($Ui.dhcpGrid.ItemsSource | ForEach-Object { "$($_.Name) | $($_.Column1) | $($_.Column2) | $($_.Column3)" }) | Should -Be @(
+                    '10.0.1.60 | par-prn-001 | 00-15-5d-01-02-60 | Printer, 2nd floor', '10.0.1.61 | par-prn-002 | 00-15-5d-01-02-61 | Printer, 3rd floor')
+                & $Ui.OpenRow @($Ui.dhcpGrid.ItemsSource)[0]
+                $Ui.nodeTitleTextBlock.Text | Should -Be '[10.0.1.60] par-prn-001'
+                @($Ui.dhcpGrid.ItemsSource | ForEach-Object { "$($_.Name) | $($_.Column1) | $($_.Column2)" }) | Should -Be @('015 DNS Domain Name | print.corp.contoso.com | Reservation')
+                $null = & $Ui.SelectPath @{ Kind = 'ScopeOptions'; Server = 'dhcp01.corp.contoso.com'; ScopeId = '10.0.1.0' }
+                @($Ui.dhcpGrid.ItemsSource | ForEach-Object { "$($_.Name) | $($_.Column1) | $($_.Column2)" }) | Should -Be @('003 Router | 10.0.1.1 | Scope')
+                $null = & $Ui.SelectPath @{ Kind = 'ServerOptions'; Server = 'dhcp01.corp.contoso.com' }
+                @($Ui.dhcpGrid.ItemsSource | ForEach-Object { "$($_.Name) | $($_.Column1)" }) | Should -Be @('006 DNS Servers | 10.0.0.10, 10.0.0.11', '015 DNS Domain Name | corp.contoso.com')
+
+                # Refresh: the node shown stays.
+                & $Ui.Refresh
+                $Ui.nodeTitleTextBlock.Text | Should -Be 'Server Options'
+                $Ui.errorBannerTextBlock.Text | Should -BeLike 'The DHCP servers are read again, at *'
+                $Ui.demoBanner.IsVisible | Should -BeFalse
+            }
+        }
+
+        It 'Makes a scope, changes it, deactivates and activates it, excludes addresses and deletes it from the menus where they are clicked' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            Start-OADUCDhcpManagerWindow -Directory $Directory -OnShown {
+                param($Ui)
+                $Shown = { param($Prefix) $null = & $Ui.UpdateMenu -Prefix $Prefix; @(foreach ($Name in $DhcpActions) { if ($Ui["$Prefix$($Name)MenuItem"].IsVisible) { $Name } }) }
+                & $Shown 'tree' | Should -Be @('Authorize') -Because 'the domain authorizes the DHCP servers of Windows'
+                $null = & $Ui.SelectPath @{ Kind = 'Server'; Server = 'dhcp01.corp.contoso.com' }
+                & $Shown 'tree' | Should -Be @('NewScope', 'Unauthorize')
+                $Ui.dhcpGrid.SelectedItem = $null
+                & $Shown 'row' | Should -Be @('NewScope', 'Unauthorize') -Because 'a click beside the scopes'
+
+                # New Scope: its network from its range and length; a refusal stays in the window.
+                Invoke-Click $Ui.rowNewScopeMenuItem
+                $Window = $Ui.Dhcp.EditorWindow
+                $Window.Title | Should -Be 'New Scope'
+                $Scope = $Window.Tag.Ui
+                @($Scope.scopeLengthUpDown.Value, $Scope.scopeMaskTextBox.Text, $Scope.scopeDaysUpDown.Value, $Scope.scopeActiveCheckBox.IsVisible) | Should -Be @(24, '255.255.255.0', 8, $true)
+                $Scope.scopeStartTextBox.Text = '10.0.4.10'
+                $Scope.scopeEndTextBox.Text = '10.0.4.99'
+                $Scope.scopeNetworkTextBlock.Text | Should -Be 'Network: 10.0.4.0/24'
+                Invoke-Click $Scope.scopeOkButton
+                $Window.IsVisible | Should -BeTrue
+                $Scope.scopeErrorTextBlock.Text | Should -Be 'Not saved: The name of the scope is required.'
+                $Scope.scopeNameTextBox.Text = 'Paris - Printers'
+                $Scope.scopeExclusionTextBox.Text = '10.0.4.50 - 10.0.4.59'
+                $Scope.scopeDaysUpDown.Value = 2
+                Invoke-Click $Scope.scopeOkButton
+                $Window.IsVisible | Should -BeFalse
+                $Ui.errorBannerTextBlock.Text | Should -Be 'Saved: Scope [10.0.4.0] Paris - Printers.'
+                $Ui.nodePathTextBlock.Text | Should -Be 'dhcp01.corp.contoso.com - 10.0.4.0/24 - Lease duration: 2 day(s) - Active'
+                $Server = @($Ui.Dhcp.Servers)[0]
+                $Made = $Server.FindScope('10.0.4.0')
+                @($Made.StartRange, $Made.EndRange, "$($Made.Exclusions)", $Made.State) | Should -Be @('10.0.4.10', '10.0.4.99', '10.0.4.50 - 10.0.4.59', 'Active')
+
+                # Its properties: its network kept; deactivated.
+                & $Shown 'tree' | Should -Be @('NewReservation', 'Deactivate', 'Delete', 'Properties')
+                Invoke-Click $Ui.treePropertiesMenuItem
+                $Window = $Ui.Dhcp.EditorWindow
+                $Window.Title | Should -Be 'Scope [10.0.4.0] Paris - Printers Properties'
+                $Scope = $Window.Tag.Ui
+                @($Scope.scopeLengthUpDown.IsEnabled, $Scope.scopeNetworkTextBlock.Text, $Scope.scopeExclusionTextBox.Text) | Should -Be @($false, 'Network: 10.0.4.0/24', '10.0.4.50 - 10.0.4.59')
+                $Scope.scopeDescriptionTextBox.Text = 'Printers of the 4th floor'
+                $Scope.scopeActiveCheckBox.IsChecked = $false
+                Invoke-Click $Scope.scopeOkButton
+                $Ui.nodePathTextBlock.Text | Should -BeLike '* - Inactive'
+                @($Server.FindScope('10.0.4.0').Description, $Server.FindScope('10.0.4.0').State) | Should -Be @('Printers of the 4th floor', 'Inactive')
+                & $Shown 'tree' | Should -Be @('NewReservation', 'Activate', 'Delete', 'Properties')
+                Invoke-Click $Ui.treeActivateMenuItem
+                $Ui.errorBannerTextBlock.Text | Should -Be 'Scope [10.0.4.0] Paris - Printers: Active.'
+                $Server.FindScope('10.0.4.0').State | Should -Be 'Active'
+
+                # Its address pool: New Exclusion Range, then one deleted.
+                $null = & $Ui.SelectPath @{ Kind = 'Pool'; Server = 'dhcp01.corp.contoso.com'; ScopeId = '10.0.4.0' }
+                $Ui.dhcpGrid.SelectedItem = $null
+                & $Shown 'row' | Should -Be @('NewExclusion')
+                Invoke-Click $Ui.rowNewExclusionMenuItem
+                $Window = $Ui.Dhcp.EditorWindow
+                $Window.Title | Should -Be 'Add Exclusion'
+                $Field = $Window.Tag.Ui
+                @($Field.fieldFirstTextBlock.Text, $Field.fieldFirstTextBox.Text, $Field.fieldSecondTextBlock.Text) | Should -Be @('Start IP address:', '10.0.4.', 'End IP address:')
+                $Field.fieldFirstTextBox.Text = '10.0.4.60'
+                $Field.fieldSecondTextBox.Text = '10.0.4.69'
+                Invoke-Click $Field.fieldOkButton
+                $Window.IsVisible | Should -BeFalse
+                $Ui.errorBannerTextBlock.Text | Should -Be 'Excluded: 10.0.4.60 - 10.0.4.69.'
+                @($Ui.dhcpGrid.ItemsSource | ForEach-Object { "$($_.Kind) $($_.Name)" }) | Should -Be @('Range 10.0.4.10', 'Exclusion 10.0.4.50', 'Exclusion 10.0.4.60')
+                $Ui.dhcpGrid.SelectedItem = @($Ui.dhcpGrid.ItemsSource | Where-Object Name -EQ '10.0.4.50')[0]
+                & $Shown 'row' | Should -Be @('NewExclusion', 'Delete')
+                Invoke-Click $Ui.rowDeleteMenuItem
+                $Action = $Ui.Dhcp.ActionWindow.Tag.Ui
+                $Action.actionMessageTextBlock.Text | Should -Be 'Do you want to delete the exclusion range 10.0.4.50 - 10.0.4.59? Its addresses are given again.'
+                Invoke-Click $Action.actionOkButton
+                $Ui.errorBannerTextBlock.Text | Should -Be 'Deleted: 10.0.4.50 - 10.0.4.59.'
+                "$($Server.FindScope('10.0.4.0').Exclusions)" | Should -Be '10.0.4.60 - 10.0.4.69'
+
+                # Delete the scope, from the tree: the server shown.
+                $null = & $Ui.SelectPath @{ Kind = 'Scope'; Server = 'dhcp01.corp.contoso.com'; ScopeId = '10.0.4.0' }
+                Invoke-Click $Ui.treeDeleteMenuItem
+                $Action = $Ui.Dhcp.ActionWindow.Tag.Ui
+                $Action.actionMessageTextBlock.Text | Should -Be 'Do you want to delete the scope Scope [10.0.4.0] Paris - Printers? Its reservations, leases and options are deleted with it, and its clients get no address from it anymore.'
+                Invoke-Click $Action.actionOkButton
+                $Ui.errorBannerTextBlock.Text | Should -Be 'Deleted: Scope [10.0.4.0] Paris - Printers.'
+                $Ui.nodeTitleTextBlock.Text | Should -Be 'dhcp01.corp.contoso.com'
+                $Server.FindScope('10.0.4.0') | Should -BeNullOrEmpty
+            }
+        }
+
+        It 'Adds a reservation from a lease, changes it, configures the options of each level and deletes them' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            Start-OADUCDhcpManagerWindow -Directory $Directory -OnShown {
+                param($Ui)
+                $Shown = { param($Prefix) $null = & $Ui.UpdateMenu -Prefix $Prefix; @(foreach ($Name in $DhcpActions) { if ($Ui["$Prefix$($Name)MenuItem"].IsVisible) { $Name } }) }
+                $Server = @($Ui.Dhcp.Servers)[0]
+
+                # Add to Reservation: the lease of a workstation.
+                $null = & $Ui.SelectPath @{ Kind = 'Leases'; Server = 'dhcp01.corp.contoso.com'; ScopeId = '10.0.1.0' }
+                & $Shown 'tree' | Should -BeNullOrEmpty -Because 'the leases are made by the clients'
+                $Ui.dhcpGrid.SelectedItem = @($Ui.dhcpGrid.ItemsSource | Where-Object Name -EQ '10.0.1.101')[0]
+                & $Shown 'row' | Should -Be @('AddReservation', 'Delete')
+                Invoke-Click $Ui.rowAddReservationMenuItem
+                $Window = $Ui.Dhcp.EditorWindow
+                $Window.Title | Should -Be 'New Reservation'
+                $Reservation = $Window.Tag.Ui
+                @($Reservation.reservationNameTextBox.Text, $Reservation.reservationAddressTextBox.Text, $Reservation.reservationClientTextBox.Text, $Reservation.reservationTypePanel.IsVisible) | Should -Be @(
+                    'par-ws-001', '10.0.1.101', '00-15-5d-01-01-01', $true)
+                Invoke-Click $Reservation.reservationOkButton
+                $Window.IsVisible | Should -BeFalse
+                $Ui.errorBannerTextBlock.Text | Should -Be 'Saved: [10.0.1.101] par-ws-001.'
+
+                # A refusal stays in the window: an address reserved already.
+                $null = & $Ui.SelectPath @{ Kind = 'Reservations'; Server = 'dhcp01.corp.contoso.com'; ScopeId = '10.0.1.0' }
+                @($Ui.dhcpGrid.ItemsSource.Name) | Should -Be @('10.0.1.60', '10.0.1.61', '10.0.1.101')
+                Invoke-Click $Ui.treeNewReservationMenuItem
+                $Reservation = $Ui.Dhcp.EditorWindow.Tag.Ui
+                $Reservation.reservationAddressTextBox.Text | Should -Be '10.0.1.'
+                $Reservation.reservationNameTextBox.Text = 'par-prn-003'
+                $Reservation.reservationAddressTextBox.Text = '10.0.1.60'
+                $Reservation.reservationClientTextBox.Text = '00-15-5d-01-02-63'
+                Invoke-Click $Reservation.reservationOkButton
+                $Ui.Dhcp.EditorWindow.IsVisible | Should -BeTrue
+                $Reservation.reservationErrorTextBlock.Text | Should -BeLike 'Not saved: *'
+                $Ui.Dhcp.EditorWindow.Close()
+
+                # Its properties, then its options.
+                $Ui.dhcpGrid.SelectedItem = @($Ui.dhcpGrid.ItemsSource | Where-Object Name -EQ '10.0.1.101')[0]
+                & $Shown 'row' | Should -Be @('NewReservation', 'Options', 'Delete', 'Properties')
+                Invoke-Click $Ui.rowPropertiesMenuItem
+                $Window = $Ui.Dhcp.EditorWindow
+                $Window.Title | Should -Be '[10.0.1.101] par-ws-001 Properties'
+                $Window.Tag.Ui.reservationDescriptionTextBox.Text = 'Workstation, 1st floor'
+                Invoke-Click $Window.Tag.Ui.reservationOkButton
+                @($Ui.dhcpGrid.ItemsSource | Where-Object Name -EQ '10.0.1.101').Column3 | Should -Be 'Workstation, 1st floor'
+                $Ui.dhcpGrid.SelectedItem = @($Ui.dhcpGrid.ItemsSource | Where-Object Name -EQ '10.0.1.101')[0]
+                Invoke-Click $Ui.rowOptionsMenuItem
+                $Window = $Ui.Dhcp.EditorWindow
+                $Window.Title | Should -Be 'Configure Options'
+                $Option = $Window.Tag.Ui
+                $Option.optionLevelTextBlock.Text | Should -Be 'Reservation [10.0.1.101] par-ws-001 of Scope [10.0.1.0] Paris - Workstations'
+                $Option.optionComboBox.SelectedIndex = @($Option.optionComboBox.ItemsSource).IndexOf('003 Router')
+                $Option.optionTypeTextBlock.Text | Should -BeLike 'Value: *'
+                Invoke-Click $Option.optionOkButton
+                $Option.optionErrorTextBlock.Text | Should -Be 'Give a value to the option.'
+                $Option.optionValueTextBox.Text = '10.0.1.254'
+                Invoke-Click $Option.optionOkButton
+                $Window.IsVisible | Should -BeFalse
+                $Ui.errorBannerTextBlock.Text | Should -Be 'Saved: 003 Router.'
+
+                # The reservation opened: its option, deleted; then the reservation, from the tree.
+                $null = & $Ui.SelectPath @{ Kind = 'Reservation'; Server = 'dhcp01.corp.contoso.com'; ScopeId = '10.0.1.0'; Reservation = '10.0.1.101' }
+                @($Ui.dhcpGrid.ItemsSource | ForEach-Object { "$($_.Name) | $($_.Column1) | $($_.Column2)" }) | Should -Be @('003 Router | 10.0.1.254 | Reservation')
+                & $Shown 'tree' | Should -Be @('Options', 'Delete', 'Properties')
+                $Ui.dhcpGrid.SelectedItem = @($Ui.dhcpGrid.ItemsSource)[0]
+                & $Shown 'row' | Should -Be @('Options', 'Delete', 'Properties')
+                Invoke-Click $Ui.rowDeleteMenuItem
+                $Action = $Ui.Dhcp.ActionWindow.Tag.Ui
+                $Action.actionMessageTextBlock.Text | Should -Be 'Do you want to delete the option 003 Router?'
+                Invoke-Click $Action.actionOkButton
+                $Ui.errorBannerTextBlock.Text | Should -Be 'Deleted: 003 Router.'
+                @($Ui.dhcpGrid.ItemsSource) | Should -BeNullOrEmpty
+                Invoke-Click $Ui.treeDeleteMenuItem
+                $Action = $Ui.Dhcp.ActionWindow.Tag.Ui
+                $Action.actionMessageTextBlock.Text | Should -Be 'Do you want to delete the reservation [10.0.1.101] par-ws-001?'
+                Invoke-Click $Action.actionOkButton
+                $Ui.nodeTitleTextBlock.Text | Should -Be 'Reservations' -Because 'the folder of the reservation deleted'
+                @($Ui.dhcpGrid.ItemsSource.Name) | Should -Be @('10.0.1.60', '10.0.1.61')
+
+                # A server option changed from its properties; a lease deleted.
+                $null = & $Ui.SelectPath @{ Kind = 'ServerOptions'; Server = 'dhcp01.corp.contoso.com' }
+                $Ui.dhcpGrid.SelectedItem = @($Ui.dhcpGrid.ItemsSource | Where-Object Name -EQ '015 DNS Domain Name')[0]
+                Invoke-Click $Ui.rowPropertiesMenuItem
+                $Window = $Ui.Dhcp.EditorWindow
+                $Option = $Window.Tag.Ui
+                @($Window.Title, $Option.optionComboBox.IsEnabled, $Option.optionValueTextBox.Text, $Option.optionLevelTextBlock.Text) | Should -Be @(
+                    '015 DNS Domain Name Properties', $false, 'corp.contoso.com', 'Server options of dhcp01.corp.contoso.com')
+                $Option.optionValueTextBox.Text = 'paris.corp.contoso.com'
+                Invoke-Click $Option.optionOkButton
+                @($Ui.dhcpGrid.ItemsSource | Where-Object Name -EQ '015 DNS Domain Name').Column1 | Should -Be 'paris.corp.contoso.com'
+                $null = & $Ui.SelectPath @{ Kind = 'Leases'; Server = 'dhcp01.corp.contoso.com'; ScopeId = '10.0.1.0' }
+                $Ui.dhcpGrid.SelectedItem = @($Ui.dhcpGrid.ItemsSource | Where-Object Name -EQ '10.0.1.103')[0]
+                Invoke-Click $Ui.rowDeleteMenuItem
+                $Action = $Ui.Dhcp.ActionWindow.Tag.Ui
+                $Action.actionMessageTextBlock.Text | Should -Be 'Do you want to delete the lease of 10.0.1.103 par-ws-003.corp.contoso.com? Its address is free again.'
+                Invoke-Click $Action.actionOkButton
+                @($Ui.dhcpGrid.ItemsSource | Where-Object Name -EQ '10.0.1.103') | Should -BeNullOrEmpty
+                @($Server.ReadLeases($Server.FindScope('10.0.1.0')) | Where-Object IPAddress -EQ '10.0.1.103') | Should -BeNullOrEmpty
+            }
+        }
+
+        It 'Authorizes and unauthorizes a DHCP server of Windows; Kea has neither, nor inactive scopes' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            Start-OADUCDhcpManagerWindow -Directory $Directory -OnShown {
+                param($Ui)
+                $Shown = { param($Prefix) $null = & $Ui.UpdateMenu -Prefix $Prefix; @(foreach ($Name in $DhcpActions) { if ($Ui["$Prefix$($Name)MenuItem"].IsVisible) { $Name } }) }
+                Invoke-Click $Ui.treeAuthorizeMenuItem
+                $Window = $Ui.Dhcp.EditorWindow
+                $Window.Title | Should -Be 'Authorize a DHCP Server'
+                $Field = $Window.Tag.Ui
+                $Field.fieldFirstTextBox.Text = 'dhcp02.corp.contoso.com'
+                $Field.fieldSecondTextBox.Text = '10.0.0.13'
+                Invoke-Click $Field.fieldOkButton
+                $Window.IsVisible | Should -BeFalse
+                $Ui.errorBannerTextBlock.Text | Should -Be 'Authorized: dhcp02.corp.contoso.com (10.0.0.13).'
+                @(Get-OADUCDhcpAuthorizedServer -Directory $Directory | ForEach-Object { "$_" }) | Should -Be @('dhcp01.corp.contoso.com (10.0.0.12)', 'dhcp02.corp.contoso.com (10.0.0.13)')
+
+                $null = & $Ui.SelectPath @{ Kind = 'Server'; Server = 'dhcp01.corp.contoso.com' }
+                Invoke-Click $Ui.treeUnauthorizeMenuItem
+                $Action = $Ui.Dhcp.ActionWindow.Tag.Ui
+                $Action.actionMessageTextBlock.Text | Should -Be 'Do you want to take the authorization of dhcp01.corp.contoso.com (10.0.0.12) out of corp.contoso.com? A DHCP server of Windows not authorized gives no address anymore.'
+                Invoke-Click $Action.actionOkButton
+                $Ui.errorBannerTextBlock.Text | Should -Be 'Unauthorized: dhcp01.corp.contoso.com.'
+                @(Get-OADUCDhcpAuthorizedServer -Directory $Directory | ForEach-Object { "$_" }) | Should -Be @('dhcp02.corp.contoso.com (10.0.0.13)')
+                $null = & $Ui.SelectPath @{ Kind = 'Server'; Server = 'dhcp01.corp.contoso.com' }
+                Invoke-Click $Ui.treeUnauthorizeMenuItem
+                $Ui.Dhcp.ActionWindow | Should -BeNullOrEmpty
+                $Ui.errorBannerTextBlock.Text | Should -Be 'The DHCP server dhcp01.corp.contoso.com is not authorized in corp.contoso.com.'
+
+                # Kea: no authorization in the domain, no inactive scope, no types of clients.
+                $null = & $Ui.SelectPath @{ Kind = 'Server'; Server = 'http://kea01.corp.contoso.com:8000/' }
+                & $Shown 'tree' | Should -Be @('NewScope')
+                $null = & $Ui.SelectPath @{ Kind = 'Scope'; Server = 'http://kea01.corp.contoso.com:8000/'; ScopeId = '10.0.3.0' }
+                & $Shown 'tree' | Should -Be @('NewReservation', 'Delete', 'Properties')
+                Invoke-Click $Ui.treePropertiesMenuItem
+                $Ui.Dhcp.EditorWindow.Tag.Ui.scopeActiveCheckBox.IsVisible | Should -BeFalse
+                $Ui.Dhcp.EditorWindow.Close()
+                Invoke-Click $Ui.treeNewReservationMenuItem
+                $Ui.Dhcp.EditorWindow.Tag.Ui.reservationTypePanel.IsVisible | Should -BeFalse
+                $Ui.Dhcp.EditorWindow.Close()
+            }
+        }
+
+        It 'Reads an ISC dhcpd from its dhcpd.conf, its scopes not changed; the key of OMAPI given for the session' {
+            $Configuration = Join-Path $TestDrive 'dhcpd.conf'
+            [System.IO.File]::WriteAllText($Configuration, "# Workstations`nsubnet 192.168.252.0 netmask 255.255.255.0 {`n    range 192.168.252.100 192.168.252.149;`n}`n")
+            $Isc = Get-OADUCDhcpServer -OmapiHost 127.0.0.1 -ConfigurationPath $Configuration
+            try {
+                Start-OADUCDhcpManagerWindow -DhcpServer $Isc -OnShown {
+                    param($Ui)
+                    $Shown = { param($Prefix) $null = & $Ui.UpdateMenu -Prefix $Prefix; @(foreach ($Name in $DhcpActions) { if ($Ui["$Prefix$($Name)MenuItem"].IsVisible) { $Name } }) }
+                    & $Shown 'tree' | Should -BeNullOrEmpty -Because 'no domain to authorize a server in'
+                    $null = & $Ui.SelectPath @{ Kind = 'Server'; Server = '127.0.0.1' }
+                    @($Ui.dhcpGrid.ItemsSource.Name) | Should -Be @('Scope [192.168.252.0] Workstations', 'Server Options')
+                    & $Shown 'tree' | Should -Be @('Credential') -Because 'dhcpd.conf is not written'
+                    $null = & $Ui.SelectPath @{ Kind = 'Scope'; Server = '127.0.0.1'; ScopeId = '192.168.252.0' }
+                    & $Shown 'tree' | Should -Be @('NewReservation', 'Properties')
+                    Invoke-Click $Ui.treePropertiesMenuItem
+                    $Scope = $Ui.Dhcp.EditorWindow.Tag.Ui
+                    @($Scope.scopeOkButton.IsEnabled, $Scope.scopeErrorTextBlock.Text) | Should -Be @($false, "The scopes of 127.0.0.1 are read here, not changed (ISC dhcpd 127.0.0.1 (OMAPI, dhcpd.conf)).")
+                    $Ui.Dhcp.EditorWindow.Close()
+
+                    $null = & $Ui.SelectPath @{ Kind = 'Server'; Server = '127.0.0.1' }
+                    Invoke-Click $Ui.treeCredentialMenuItem
+                    $Window = $Ui.Dhcp.EditorWindow
+                    $Window.Title | Should -Be 'Credentials'
+                    $Field = $Window.Tag.Ui
+                    @($Field.fieldFirstTextBlock.Text, $Field.fieldFirstTextBox.Text, $Field.fieldSecondTextBlock.Text, [int]$Field.fieldSecondTextBox.PasswordChar) | Should -Be @('Key name:', 'omapi_key', 'Secret:', 0x25CF)
+                    $Field.fieldSecondTextBox.Text = 'c2VjcmV0LW9mLW9hZHVjLXRlc3Rz'
+                    Invoke-Click $Field.fieldOkButton
+                    $Window.IsVisible | Should -BeFalse
+                    $Ui.errorBannerTextBlock.Text | Should -Be 'The credentials of 127.0.0.1 are kept for this session.'
+                }
+                $Isc.OmapiKey.UserName | Should -Be 'omapi_key'
+                $Isc.OmapiKey.GetNetworkCredential().Password | Should -Be 'c2VjcmV0LW9mLW9hZHVjLXRlc3Rz'
+            } finally { $script:OADUCDhcpCredential.Remove('127.0.0.1') }
+        }
+
+        It 'Speaks French, and says when the domain has no DHCP server' {
+            $Directory = Import-OADUCDirectory -Path $SamplePath
+            try {
+                Start-OADUCDhcpManagerWindow -Directory $Directory -Language 'fr-FR' -OnShown {
+                    param($Ui)
+                    $null = & $Ui.SelectPath @{ Kind = 'Scope'; Server = 'dhcp01.corp.contoso.com'; ScopeId = '10.0.1.0' }
+                    $Ui.nodeTitleTextBlock.Text | Should -Be "`u{C9}tendue [10.0.1.0] Paris - Workstations"
+                    @($Ui.dhcpGrid.ItemsSource.Name) | Should -Be @("Pool d'adresses", 'Baux d''adresses', "R`u{E9}servations", "Options d'`u{E9}tendue")
+                    $null = & $Ui.SelectPath @{ Kind = 'Leases'; Server = 'dhcp01.corp.contoso.com'; ScopeId = '10.0.1.0' }
+                    @($Ui.dhcpGrid.Columns | Where-Object IsVisible | ForEach-Object Header) | Should -Be @("Adresse IP du client", 'Nom', "Expiration du bail", 'ID unique')
+                    @($Ui.rowAddReservationMenuItem.Header, $Ui.treeNewScopeMenuItem.Header) | Should -Be @("Ajouter `u{E0} la r`u{E9}servation", "Nouvelle `u{E9}tendue...")
+                    $Ui.dhcpGrid.SelectedItem = @($Ui.dhcpGrid.ItemsSource | Where-Object Name -EQ '10.0.1.101')[0]
+                    Invoke-Click $Ui.rowAddReservationMenuItem
+                    @($Ui.Dhcp.EditorWindow.Title, $Ui.Dhcp.EditorWindow.Tag.Ui.reservationOkButton.Content) | Should -Be @("Nouvelle r`u{E9}servation", 'OK')
+                    $Ui.Dhcp.EditorWindow.Close()
+                }
+            } finally { $null = Set-OADUCLanguage -Language 'en-US' }
+            $Empty = Import-OADUCDirectory -Path (Join-Path $PSScriptRoot 'OADUC.PasswordPolicy.sample.json')
+            Start-OADUCDhcpManagerWindow -Directory $Empty -OnShown {
+                param($Ui)
+                @(@($Ui.dhcpTreeView.ItemsSource)[0].Children) | Should -BeNullOrEmpty
                 $Ui.rowEmptyTextBlock.IsVisible | Should -BeTrue
             }
         }

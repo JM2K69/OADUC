@@ -132,6 +132,8 @@ class OADUCDhcpServer {
     # In memory: its scopes, their reservations, leases and options, from the JSON description
     hidden [System.Collections.Generic.List[hashtable]]$MemoryScopes
     hidden [System.Collections.Generic.List[OADUCDhcpOption]]$MemoryOptions
+    # In memory: the kind of server it stands for (Windows, Kea, Isc), from the JSON description
+    hidden [string]$MemoryKind
 
     OADUCDhcpServer() {}
     OADUCDhcpServer([string]$Name) {

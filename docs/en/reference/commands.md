@@ -312,6 +312,7 @@ secrets. Each change is asked to the add-ons of the domain and written to its au
 | [`Remove-OADUCDhcpAuthorizedServer`](commands/remove-oaducdhcpauthorizedserver.md) `-AuthorizedServer [-DnsName] [-IPAddress]` `[-Directory] [-Server] [-Credential] [-UseSsl]` | takes the authorization of a DHCP server out |
 | [`Register-OADUCDhcpServer`](commands/register-oaducdhcpserver.md) `-Name -KeaUri [-UserName] -OmapiHost [-OmapiPort] [-KeyName] -ConfigurationPath [-LeasesPath]` `[-Directory] [-Server] [-Credential] [-UseSsl]` | adds a Kea or ISC dhcpd server to the configuration of the domain, for every console |
 | [`Unregister-OADUCDhcpServer`](commands/unregister-oaducdhcpserver.md) `-Name` `[-Directory] [-Server] [-Credential] [-UseSsl]` | takes it out |
+| [`Show-OADUCDhcpManager`](commands/show-oaducdhcpmanager.md) `[-Server] [-Credential] [-UseSsl] [-Directory] [-DhcpServer] [-Language]` | opens the console of the DHCP, as the DHCP console of Windows: the tree of the servers, their scopes and their folders, what the node selected holds |
 
 ```powershell
 $dhcp = Get-OADUCDhcpServer -ComputerName dhcp1.corp.contoso.com

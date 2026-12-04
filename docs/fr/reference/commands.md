@@ -321,6 +321,7 @@ d'audit.
 | [`Remove-OADUCDhcpAuthorizedServer`](commands/remove-oaducdhcpauthorizedserver.md) `-AuthorizedServer [-DnsName] [-IPAddress]` `[-Directory] [-Server] [-Credential] [-UseSsl]` | retire l'autorisation d'un serveur DHCP |
 | [`Register-OADUCDhcpServer`](commands/register-oaducdhcpserver.md) `-Name -KeaUri [-UserName] -OmapiHost [-OmapiPort] [-KeyName] -ConfigurationPath [-LeasesPath]` `[-Directory] [-Server] [-Credential] [-UseSsl]` | ajoute un serveur Kea ou ISC dhcpd à la configuration du domaine, pour chaque console |
 | [`Unregister-OADUCDhcpServer`](commands/unregister-oaducdhcpserver.md) `-Name` `[-Directory] [-Server] [-Credential] [-UseSsl]` | l'en retire |
+| [`Show-OADUCDhcpManager`](commands/show-oaducdhcpmanager.md) `[-Server] [-Credential] [-UseSsl] [-Directory] [-DhcpServer] [-Language]` | ouvre la console du DHCP, comme la console DHCP de Windows : l'arborescence des serveurs, de leurs étendues et de leurs dossiers, ce que contient le nœud sélectionné |
 
 ```powershell
 $dhcp = Get-OADUCDhcpServer -ComputerName dhcp1.corp.contoso.com

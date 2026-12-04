@@ -250,7 +250,10 @@ function Import-OADUCMemoryDhcpData {
         $server = [OADUCDhcpServer]::new($name)
         $server.Directory = $Directory
         $server.Version = "$($item['version'])"
-        if ($item['kind']) { $server.Source = "in memory ($($item['kind']))" }
+        if ($item['kind']) {
+            $server.Source = "in memory ($($item['kind']))"
+            $server.MemoryKind = "$($item['kind'])"
+        }
         $server.MemoryScopes = [System.Collections.Generic.List[hashtable]]::new()
         $server.MemoryOptions = [System.Collections.Generic.List[OADUCDhcpOption]]::new()
         foreach ($option in @(ConvertFrom-OADUCMemoryDhcpOption -Data $item['options'])) { $server.MemoryOptions.Add($option) }
