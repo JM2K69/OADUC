@@ -66,9 +66,9 @@ function Set-OADUCLapsPasswordExpiration {
 
     begin {
         $Directory = Resolve-OADUCCommandDirectory -Directory $Directory -BoundParameters $PSBoundParameters
-        Use-OADUCDomainConfiguration -Directory $Directory
     }
     process {
+        Use-OADUCDomainConfiguration -Directory $Directory
         try {
             $computer = $Directory.FindObject($Identity)
             if ($PSCmdlet.ShouldProcess($computer.DistinguishedName, "Expire the LAPS password on $($WhenEffective.ToString('g'))")) {

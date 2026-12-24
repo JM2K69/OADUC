@@ -164,15 +164,18 @@ InModuleScope -ModuleName OADUC {
 
         It 'Is on by default, and writes nothing once Audit.Enabled is $false in the configuration of the domain' {
             (Get-OADUCConfigurationData).Audit.Enabled | Should -BeTrue
-            $Before = $script:OADUCConfigurationState.Override
+            $Before = $script:OADUCConfigurationState
             try {
+                # The configuration of this domain: a change reads the one of the domain changed.
+                $script:OADUCConfigurationState = $Before.Clone()
+                $script:OADUCConfigurationState.Directory = $Directory
                 $script:OADUCConfigurationState.Override = @{ Audit = @{ Enabled = $false } }
                 $Directory.WriteConfigurationFile([byte[]](64, 123, 125))
                 @(Get-OADUCAuditLog).Count | Should -Be 0
                 Should -Invoke Write-OADUCSysvolItem -Times 1 -Exactly -Because 'the change is made, only not logged'
                 (Get-OADUCConfigurationSetting | Where-Object Key -EQ 'Audit.Enabled').Kind | Should -Be 'Bool' -Because 'the settings of the console offer it'
             } finally {
-                $script:OADUCConfigurationState.Override = $Before
+                $script:OADUCConfigurationState = $Before
             }
         }
 
@@ -218,13 +221,15 @@ InModuleScope -ModuleName OADUC {
     Describe 'Central audit log, a folder per tier' {
         BeforeEach {
             $script:Central = Join-Path $TestDrive "central-$([guid]::NewGuid())"
-            $script:Before = $script:OADUCConfigurationState.Override
+            $script:Before = $script:OADUCConfigurationState
+            $script:OADUCConfigurationState = $script:Before.Clone()
             $script:OADUCConfigurationState.Override = @{ Audit = @{ Path = $script:Central; Tiers = @{ Tier1 = 'AD-Tier1-Admins'; Tier2 = 'AD-Tier2-Admins' }; Readers = 'AD-Auditors' } }
             $Directory = [OADUCLdapDirectory]::new('contoso.com', 'DC=contoso,DC=com', 'dc1.contoso.com', 'Samba AD')
+            $script:OADUCConfigurationState.Directory = $Directory
             $Directory.Account = 'CONTOSO\tiers1'
             $Directory.IsDomainAdministrator = $false
         }
-        AfterEach { $script:OADUCConfigurationState.Override = $script:Before }
+        AfterEach { $script:OADUCConfigurationState = $script:Before }
 
         It 'Finds the tier of the account in its groups: Tier 0 the administrators of the domain, then Audit.Tiers' {
             Mock Get-OADUCAccountGroupSid { , [string[]]@('S-1-5-21-1-2-3-1105', 'S-1-5-21-1-2-3-2001') }
@@ -257,6 +262,8 @@ InModuleScope -ModuleName OADUC {
             Write-OADUCAuditEntry -Directory $Directory -Action 'SetUser' -Target 'CN=alice,OU=Users,DC=contoso,DC=com' -ObjectClass 'user' -ObjectName 'alice'
             $Other = [OADUCLdapDirectory]::new('contoso.com', 'DC=contoso,DC=com', 'dc1.contoso.com', 'Samba AD')
             $Other.Account = 'CONTOSO\tiers2'
+            # The same domain read by another account: the same configuration.
+            $script:OADUCConfigurationState.Directory = $Other
             $Other.AuditTier = 'Tier2'
             Write-OADUCAuditEntry -Directory $Other -Action 'SetComputer' -Target 'CN=PC1,OU=Workstations,DC=contoso,DC=com' -ObjectClass 'computer' -ObjectName 'PC1'
 

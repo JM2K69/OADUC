@@ -1,5 +1,17 @@
 # OADUC Release History
 
+## 0.1.1
+
+The last version of OADUC, which is now part of HGPM.
+
+### Changed
+
+* OADUC goes on in HGPM (`Install-PSResource -Name HGPM`): its consoles are in the launcher of HGPM, its commands beside those of the GPOs (`Get-OADUCObject` is `Get-PSGPOObject`). [Coming from OADUC](https://jm2k69.github.io/PSGPOTools/en/getting-started/from-oaduc/) gives the names of the consoles, and copies the roles of the delegation and the DHCP servers to the configuration of HGPM. The import of the module says so in a session of a user, not in a script (`OADUC_SKIP_UPDATE_CHECK=1` leaves it out, as the check of the updates)
+
+### Fixed
+
+* Between two domains (`-Directory` of each one), a command of a pipeline uses the configuration of its own domain, not the one of the command before it: `Get-OADUCDelegationRole` of a domain piped to `Remove-OADUCDelegationRole` of another one wrote the roles of the first over those of the second. A change is written to the audit log of the domain changed, not to the one of the last domain read
+
 ## 0.1.0
 
 ### Added

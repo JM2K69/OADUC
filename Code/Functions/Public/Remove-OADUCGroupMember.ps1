@@ -62,9 +62,9 @@ function Remove-OADUCGroupMember {
 
     begin {
         $Directory = Resolve-OADUCCommandDirectory -Directory $Directory -BoundParameters $PSBoundParameters
-        Use-OADUCDomainConfiguration -Directory $Directory
     }
     process {
+        Use-OADUCDomainConfiguration -Directory $Directory
         try {
             $group = $Directory.FindObject($Identity)
             $found = @(foreach ($name in $Members) { $Directory.FindObject($name) })

@@ -546,6 +546,21 @@ InModuleScope -ModuleName OADUC {
             @(Get-OADUCDelegationRole -Directory $Directory).Name | Should -Be @('Service desk')
         }
 
+        It 'Changes the roles of its own domain when they come from another one' {
+            $Source = Import-OADUCDirectory -Path $SamplePath
+            $Target = Import-OADUCDirectory -Path $SamplePath
+            foreach ($Name in 'Helpdesk', 'Readers', 'Only in the source') { New-OADUCDelegationRole -Directory $Source -Name $Name -Task UnlockUsers }
+            foreach ($Name in 'Helpdesk', 'Readers', 'Only in the target') { New-OADUCDelegationRole -Directory $Target -Name $Name -Task ReadUsers }
+
+            Get-OADUCDelegationRole -Directory $Source -Name 'Readers' | Set-OADUCDelegationRole -Directory $Target -Description 'Changed'
+            @(Get-OADUCDelegationRole -Directory $Target).Name | Should -Be @('Helpdesk', 'Readers', 'Only in the target')
+            (Get-OADUCDelegationRole -Directory $Target -Name 'Readers').Tasks | Should -Be @('ReadUsers') -Because 'the role changed is the one of the target'
+
+            Get-OADUCDelegationRole -Directory $Source -Name 'Helpdesk', 'Readers' | Remove-OADUCDelegationRole -Directory $Target
+            @(Get-OADUCDelegationRole -Directory $Target).Name | Should -Be @('Only in the target')
+            @(Get-OADUCDelegationRole -Directory $Source).Name | Should -Be @('Helpdesk', 'Readers', 'Only in the source')
+        }
+
         It 'Says why a role is refused' {
             $Directory = Import-OADUCDirectory -Path $SamplePath
             New-OADUCDelegationRole -Directory $Directory -Name 'Helpdesk' -Task UnlockUsers

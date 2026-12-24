@@ -63,9 +63,9 @@ function Set-OADUCObjectOwner {
 
     begin {
         $Directory = Resolve-OADUCCommandDirectory -Directory $Directory -BoundParameters $PSBoundParameters
-        Use-OADUCDomainConfiguration -Directory $Directory
     }
     process {
+        Use-OADUCDomainConfiguration -Directory $Directory
         try {
             $item = $Directory.FindObject($Identity)
             $sid = Resolve-OADUCPrincipalSid -Directory $Directory -Principal $Owner

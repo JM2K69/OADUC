@@ -62,9 +62,9 @@ function Get-OADUCObjectPermission {
 
     begin {
         $Directory = Resolve-OADUCCommandDirectory -Directory $Directory -BoundParameters $PSBoundParameters
-        Use-OADUCDomainConfiguration -Directory $Directory
     }
     process {
+        Use-OADUCDomainConfiguration -Directory $Directory
         try {
             $item = $Directory.FindObject($Identity)
             $security = ConvertTo-OADUCObjectSecurity -Directory $Directory -DistinguishedName $item.DistinguishedName -Source:(-not $Explicit)

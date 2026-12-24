@@ -74,9 +74,9 @@ function Set-OADUCDelegationRole {
 
     begin {
         $Directory = Resolve-OADUCCommandDirectory -Directory $Directory -BoundParameters $PSBoundParameters
-        Use-OADUCDomainConfiguration -Directory $Directory
     }
     process {
+        Use-OADUCDomainConfiguration -Directory $Directory
         try {
             $roles = @(Get-OADUCDelegationRoleList)
             $role = Get-OADUCDelegationRoleByName -Name $Name

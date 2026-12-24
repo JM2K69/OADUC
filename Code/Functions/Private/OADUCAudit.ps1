@@ -277,6 +277,8 @@ function Write-OADUCAuditEntry {
         [System.Collections.IDictionary]$Details = @{}
     )
 
+    # The log of the domain changed, not that of the last domain read.
+    Use-OADUCDomainConfiguration -Directory $Directory
     if ((Get-OADUCConfigurationData).Audit.Enabled -eq $false) { return }
     $now = [datetime]::UtcNow
     $entry = [ordered]@{

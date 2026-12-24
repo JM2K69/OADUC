@@ -90,9 +90,9 @@ function Set-OADUCAccountPassword {
     begin {
         if ($Directory -and ($Server -or $Credential -or $UseSsl)) { throw 'Give the domain (-Directory), or where to read it (-Server, -Credential, -UseSsl), not both.' }
         $Directory = Resolve-OADUCCommandDirectory -Directory $Directory -BoundParameters $PSBoundParameters
-        Use-OADUCDomainConfiguration -Directory $Directory
     }
     process {
+        Use-OADUCDomainConfiguration -Directory $Directory
         try {
             $account = $Directory.FindAccount($Identity)
             if (-not $PSCmdlet.ShouldProcess($account.DistinguishedName, 'Reset the password')) { return }

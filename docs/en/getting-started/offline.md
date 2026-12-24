@@ -6,7 +6,7 @@ attestation: a proof, signed by GitHub, that they were built by the workflow of 
 the commit of the tag.
 
 The releases are on [GitHub](https://github.com/JM2K69/OADUC/releases), the first one
-[v0.1.0](https://github.com/JM2K69/OADUC/releases/tag/v0.1.0).
+[v0.1.1](https://github.com/JM2K69/OADUC/releases/tag/v0.1.1).
 
 ## What a release has
 
@@ -25,7 +25,7 @@ Linux: the CI checks it at each commit).
 The SHA-256 of an archive, against `SHA256SUMS`:
 
 ```powershell
-$archive = 'OADUC-0.1.0-win-x64.zip'
+$archive = 'OADUC-0.1.1-win-x64.zip'
 $expected = (Get-Content SHA256SUMS | Where-Object { $_.EndsWith("  $archive") }).Split(' ')[0]
 (Get-FileHash $archive -Algorithm SHA256).Hash.ToLower() -eq $expected
 ```
@@ -33,7 +33,7 @@ $expected = (Get-Content SHA256SUMS | Where-Object { $_.EndsWith("  $archive") }
 Its attestation, with the GitHub CLI (from a computer with internet):
 
 ```bash
-gh attestation verify OADUC-0.1.0-win-x64.zip --repo JM2K69/OADUC
+gh attestation verify OADUC-0.1.1-win-x64.zip --repo JM2K69/OADUC
 ```
 
 It says the file was built by the Release workflow of the repository, from the commit of the tag,
@@ -45,7 +45,7 @@ workstation, require the release workflow and the tag you expect: another tag, o
 by another workflow, then fails.
 
 ```bash
-gh attestation verify OADUC-0.1.0-win-x64.zip --repo JM2K69/OADUC --signer-workflow JM2K69/OADUC/.github/workflows/release.yml --source-ref refs/tags/v0.1.0
+gh attestation verify OADUC-0.1.1-win-x64.zip --repo JM2K69/OADUC --signer-workflow JM2K69/OADUC/.github/workflows/release.yml --source-ref refs/tags/v0.1.1
 ```
 
 ## Install it
@@ -54,19 +54,19 @@ Windows: unblock the archive before extracting it. Downloaded from the internet,
 marked, and the execution policy `RemoteSigned` would refuse the scripts that are not signed.
 
 ```powershell
-Unblock-File .\OADUC-0.1.0-win-x64.zip
-Expand-Archive .\OADUC-0.1.0-win-x64.zip -DestinationPath $env:TEMP\OADUC-0.1.0
+Unblock-File .\OADUC-0.1.1-win-x64.zip
+Expand-Archive .\OADUC-0.1.1-win-x64.zip -DestinationPath $env:TEMP\OADUC-0.1.1
 $modules = "$env:ProgramFiles\PowerShell\Modules\OADUC"      # all the users; $HOME\Documents\PowerShell\Modules\OADUC for one
 New-Item -ItemType Directory -Path $modules -Force | Out-Null
-Copy-Item $env:TEMP\OADUC-0.1.0\OADUC "$modules\0.1.0" -Recurse
+Copy-Item $env:TEMP\OADUC-0.1.1\OADUC "$modules\0.1.1" -Recurse
 ```
 
 Linux:
 
 ```bash
-unzip OADUC-0.1.0-linux-x64.zip -d /tmp/oaduc
+unzip OADUC-0.1.1-linux-x64.zip -d /tmp/oaduc
 mkdir -p ~/.local/share/powershell/Modules/OADUC      # one user; /usr/local/share/powershell/Modules for all
-cp -r /tmp/oaduc/OADUC ~/.local/share/powershell/Modules/OADUC/0.1.0
+cp -r /tmp/oaduc/OADUC ~/.local/share/powershell/Modules/OADUC/0.1.1
 ```
 
 The folder of a version is named after its number, without its label (`0.2.0`, not
@@ -104,7 +104,7 @@ workflow), each script of the module is signed, and the catalog `OADUC.cat` list
 module:
 
 ```powershell
-$module = "$env:ProgramFiles\PowerShell\Modules\OADUC\0.1.0"
+$module = "$env:ProgramFiles\PowerShell\Modules\OADUC\0.1.1"
 Get-AuthenticodeSignature "$module\OADUC.psm1"
 # The runtime of an offline archive is not in the catalog (the module checks it, above), nor the file Install-PSResource adds.
 $skip = @(Get-ChildItem "$module\Avalonia\bin" -Recurse -File -ErrorAction SilentlyContinue).Name + 'PSGetModuleInfo.xml'
@@ -120,7 +120,7 @@ organization (`Set-AuthenticodeSignature`) once checked as above.
 Anyone can build the module again from the tag, and compare it with the release:
 
 ```powershell
-git clone --branch v0.1.0 https://github.com/JM2K69/OADUC
+git clone --branch v0.1.1 https://github.com/JM2K69/OADUC
 cd OADUC
 ./CI/03_Build.ps1
 (Get-FileHash OADUC/OADUC.psm1 -Algorithm SHA256).Hash.ToLower()   # the line OADUC/OADUC.psm1 of SHA256SUMS

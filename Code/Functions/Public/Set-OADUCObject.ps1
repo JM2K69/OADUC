@@ -88,9 +88,9 @@ function Set-OADUCObject {
 
     begin {
         $Directory = Resolve-OADUCCommandDirectory -Directory $Directory -BoundParameters $PSBoundParameters
-        Use-OADUCDomainConfiguration -Directory $Directory
     }
     process {
+        Use-OADUCDomainConfiguration -Directory $Directory
         try {
             $protection = $PSBoundParameters.ContainsKey('ProtectedFromAccidentalDeletion')
             $replaced = @{}

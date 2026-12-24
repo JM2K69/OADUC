@@ -38,6 +38,15 @@ InModuleScope -ModuleName OADUC {
             $Read.Configuration.View.ShowUnmanaged | Should -BeTrue
         }
 
+        It 'Writes a change to the audit log of its own domain, whichever was read last' {
+            $Folders = foreach ($Name in 'read', 'changed') { (New-Item -ItemType Directory -Path (Join-Path $TestDrive "audit-$Name")).FullName }
+            $Read, $Changed = foreach ($Folder in $Folders) { Set-DomainConfiguration "@{ Audit = @{ Path = '$Folder' } }" }
+            Use-OADUCDomainConfiguration -Directory $Read
+            Write-OADUCAuditEntry -Directory $Changed -Action 'SetObject' -Target 'CN=Alice,DC=corp,DC=contoso,DC=com'
+            @(Get-ChildItem -LiteralPath $Folders[0]).Count | Should -Be 0
+            @(Get-ChildItem -LiteralPath $Folders[1]).Count | Should -Be 1
+        }
+
         It 'Takes the keys of the configuration of the domain, the others keeping their default' {
             $Domain = Set-DomainConfiguration "@{ Log = @{ Level = 'Verbose' }; Audit = @{ Path = '\\files\ad-audit'; Tiers = @{ Tier1 = 'Tier1-Admins' } } }"
             $Read = Get-OADUCConfiguration

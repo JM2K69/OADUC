@@ -171,8 +171,17 @@ function Test-OADUCUpdateCheckSkipped {
     [bool](@([Environment]::GetCommandLineArgs()) | Where-Object { $_ -match '^-(?i:noni|noninteractive)$' })
 }
 
-# What the import of the module says: its version, and the command that installs a newer one.
-# Never fails the import.
+# Where OADUC goes on: said at the import, in a session of a user (Write-OADUCImportBanner).
+function Get-OADUCMovedNotice {
+    [CmdletBinding()]
+    [OutputType([string])]
+    param()
+
+    'OADUC is now part of HGPM, and is not developed here any more: Install-PSResource -Name HGPM. Its commands and its settings in HGPM: https://jm2k69.github.io/PSGPOTools/en/getting-started/from-oaduc/'
+}
+
+# What the import of the module says: its version, the command that installs a newer one, and that
+# OADUC goes on in HGPM. Never fails the import.
 function Write-OADUCImportBanner {
     [CmdletBinding()]
     param()
@@ -190,6 +199,7 @@ function Write-OADUCImportBanner {
                 $message += "`nOADUC $latest is available on the PowerShell Gallery: $(Get-OADUCUpdateCommand -InstalledPath $installed.Path -Latest $latest), then open a new PowerShell session. (Test-OADUCUpdate for the details; OADUC_SKIP_UPDATE_CHECK=1 skips this check.)"
             }
         }
+        if (-not (Test-OADUCUpdateCheckSkipped)) { $message += "`n$(Get-OADUCMovedNotice)" }
         Write-Information -MessageData $message -InformationAction Continue
     } catch {
         Write-Verbose "The version of OADUC is not shown: $($_.Exception.Message)"

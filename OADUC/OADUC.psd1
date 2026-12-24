@@ -12,7 +12,7 @@
 RootModule = 'OADUC.psm1'
 
 # Version number of this module.
-ModuleVersion = '0.1.0'
+ModuleVersion = '0.1.1'
 
 # Supported PSEditions
 CompatiblePSEditions = 'Core'
@@ -30,7 +30,7 @@ CompanyName = 'JM2K69'
 Copyright = '(c) 2026 JM2K69. Apache License 2.0, see NOTICE.'
 
 # Description of the functionality provided by this module
-Description = 'Open Active Directory Users and Computers: a console for Samba AD and Windows AD, on Windows and Linux (PowerShell 7 and Avalonia), for the users, groups, computers and organizational units of a domain, their delegation by roles, LAPS, DNS and DHCP.'
+Description = 'OADUC is now part of HGPM: install HGPM instead, this version is the last one. Open Active Directory Users and Computers: a console for Samba AD and Windows AD, on Windows and Linux (PowerShell 7 and Avalonia), for the users, groups, computers and organizational units of a domain, their delegation by roles, LAPS, DNS and DHCP.'
 
 # Minimum version of the PowerShell engine required by this module
 PowerShellVersion = '7.4'

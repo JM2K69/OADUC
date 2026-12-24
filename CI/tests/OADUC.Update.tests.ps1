@@ -105,6 +105,7 @@ InModuleScope -ModuleName OADUC {
             Mock Get-OADUCGalleryVersion { $script:Gallery }
             Mock Get-InstalledPSResource { [pscustomobject]@{ Name = 'OADUC'; InstalledLocation = 'C:\Users\me\Documents\PowerShell\Modules' } }
             Mock Test-OADUCUpdateCheckSkipped { $false }
+            $Moved = Get-OADUCMovedNotice
         }
         AfterEach { $env:OADUC_SKIP_UPDATE_CHECK = $script:Skip }
 
@@ -129,12 +130,12 @@ InModuleScope -ModuleName OADUC {
 
         It 'Compares a stable version with the stable ones only' {
             $script:Installed = '0.1.3'
-            @(Write-OADUCImportBanner 6>&1).MessageData | Should -Be 'OADUC 0.1.3'
+            @(Write-OADUCImportBanner 6>&1).MessageData | Should -Be "OADUC 0.1.3`n$Moved"
         }
 
         It 'Gives the version only when the Gallery cannot be read, or the check is skipped' {
             Mock Get-OADUCGalleryVersion { throw 'No such host is known.' }
-            @(Write-OADUCImportBanner 6>&1).MessageData | Should -Be 'OADUC 0.1.5-alpha'
+            @(Write-OADUCImportBanner 6>&1).MessageData | Should -Be "OADUC 0.1.5-alpha`n$Moved"
             Mock Get-OADUCGalleryVersion { $script:Gallery }
             Mock Test-OADUCUpdateCheckSkipped { $true }
             @(Write-OADUCImportBanner 6>&1).MessageData | Should -Be 'OADUC 0.1.5-alpha'
@@ -143,8 +144,8 @@ InModuleScope -ModuleName OADUC {
 
         It 'Keeps for an hour that the Gallery cannot be read: no wait at each import without network' {
             Mock Get-OADUCGalleryVersion { throw 'The request was canceled due to the configured HttpClient.Timeout of 3 seconds elapsing.' }
-            @(Write-OADUCImportBanner 6>&1).MessageData | Should -Be 'OADUC 0.1.5-alpha'
-            @(Write-OADUCImportBanner 6>&1).MessageData | Should -Be 'OADUC 0.1.5-alpha'
+            @(Write-OADUCImportBanner 6>&1).MessageData | Should -Be "OADUC 0.1.5-alpha`n$Moved"
+            @(Write-OADUCImportBanner 6>&1).MessageData | Should -Be "OADUC 0.1.5-alpha`n$Moved"
             Should -Invoke Get-OADUCGalleryVersion -Times 1 -Exactly
             (Get-Content -LiteralPath $script:Cache -Raw | ConvertFrom-Json).Failed | Should -BeTrue
             # An hour later, the Gallery is read again.
@@ -153,6 +154,13 @@ InModuleScope -ModuleName OADUC {
             Set-Content -LiteralPath $script:Cache -Value ($Kept | ConvertTo-Json)
             Mock Get-OADUCGalleryVersion { $script:Gallery }
             @(Write-OADUCImportBanner 6>&1).MessageData -join "`n" | Should -BeLike '*0.1.6-alpha is available*'
+        }
+
+        It 'Says that OADUC goes on in HGPM, in a session of a user only' {
+            $Message = @(Write-OADUCImportBanner 6>&1).MessageData -join "`n"
+            $Message | Should -BeLike '*OADUC is now part of HGPM*Install-PSResource -Name HGPM*https://jm2k69.github.io/PSGPOTools/en/getting-started/from-oaduc/'
+            Mock Test-OADUCUpdateCheckSkipped { $true }
+            @(Write-OADUCImportBanner 6>&1).MessageData -join "`n" | Should -Not -BeLike '*HGPM*' -Because 'a script or a scheduled task does not read it'
         }
 
         It 'Never fails the import' {

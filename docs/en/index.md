@@ -5,19 +5,13 @@ a domain, in the spirit of Active Directory Users and Computers, written in Powe
 [Avalonia](https://avaloniaui.net/) interface. It runs on **Windows and Linux**, and works with
 **Samba AD** and **Windows Active Directory** domains alike.
 
-!!! warning "OADUC will be included in HGPM"
-    The consoles and the commands of OADUC come with the next version of
-    [HGPM](https://jm2k69.github.io/PSGPOTools/en/), the module it is derived from: one module for the
-    group policies and the objects of a domain. OADUC will then have a last version, 0.1.1, and will
-    not be developed on its own any more.
+!!! warning "OADUC is now part of HGPM"
+    OADUC is not developed on its own any more, and 0.1.1 is its last version: install HGPM,
+    `Install-PSResource -Name HGPM`. Its commands, its roles and its DHCP servers in HGPM:
+    [Coming from OADUC](https://jm2k69.github.io/PSGPOTools/en/getting-started/from-oaduc/).
 
-    - Until then, nothing changes: OADUC 0.1.0 stays on the PowerShell Gallery and works as it is.
-    - The names of the commands will change: `Get-OADUCObject` will be `Get-PSGPOObject`.
-    - HGPM will not read the configuration of OADUC: its documentation will say how to copy the roles of
-      the delegation and the DHCP servers.
-
-!!! info "The first release: the foundation and the consoles"
-    OADUC 0.1.0 has its foundation (lot 0): the access to the domain, its configuration,
+!!! info "The foundation and the consoles"
+    OADUC 0.1.1 has its foundation (lot 0): the access to the domain, its configuration,
     the logs, the audit log, the add-ons, the updates and the launcher; the consoles of the users
     and computers and of the password settings (lot 1); LAPS (lot 2); the permissions, the
     delegation of control and its roles (lot 3); the DNS of the domain, over LDAP (lot 4); the DHCP

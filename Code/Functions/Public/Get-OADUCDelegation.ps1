@@ -56,9 +56,9 @@ function Get-OADUCDelegation {
 
     begin {
         $Directory = Resolve-OADUCCommandDirectory -Directory $Directory -BoundParameters $PSBoundParameters
-        Use-OADUCDomainConfiguration -Directory $Directory
     }
     process {
+        Use-OADUCDomainConfiguration -Directory $Directory
         try {
             $item = $Directory.FindObject($Identity)
             foreach ($delegation in Find-OADUCDelegation -Directory $Directory -DistinguishedName $item.DistinguishedName) {

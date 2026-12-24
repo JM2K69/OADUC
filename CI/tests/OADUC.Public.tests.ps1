@@ -65,6 +65,17 @@ Describe 'Commands that write' {
     }
 }
 
+Describe 'Pipeline of the commands' {
+    It 'Chooses the configuration of its domain where it works, not only before the command upstream' {
+        $Early = foreach ($Command in Get-Command -Module OADUC -CommandType Function) {
+            $Body = $Command.ScriptBlock.Ast.Body
+            $Calls = { param($Block) $Block -and $Block.Extent.Text -match 'Use-OADUCDomainConfiguration' }
+            if ((& $Calls $Body.BeginBlock) -and -not (& $Calls $Body.ProcessBlock) -and -not (& $Calls $Body.EndBlock)) { $Command.Name }
+        }
+        $Early | Should -BeNullOrEmpty
+    }
+}
+
 Describe 'Help of the commands' {
     It '<Command> has a synopsis, an example and the help of each of its parameters' -ForEach @(
         # At discovery: the module is imported after it.

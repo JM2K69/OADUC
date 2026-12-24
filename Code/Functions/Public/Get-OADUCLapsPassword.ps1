@@ -78,9 +78,9 @@ function Get-OADUCLapsPassword {
 
     begin {
         $Directory = Resolve-OADUCCommandDirectory -Directory $Directory -BoundParameters $PSBoundParameters
-        Use-OADUCDomainConfiguration -Directory $Directory
     }
     process {
+        Use-OADUCDomainConfiguration -Directory $Directory
         try {
             $laps = $Directory.ReadLapsPassword($Directory.FindObject($Identity))
             if ($laps.DecryptionError) { throw "The LAPS password of $($laps.ComputerName) is encrypted and is not decrypted: $($laps.DecryptionError)" }

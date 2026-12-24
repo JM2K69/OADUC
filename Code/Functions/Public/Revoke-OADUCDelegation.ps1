@@ -69,9 +69,9 @@ function Revoke-OADUCDelegation {
 
     begin {
         $Directory = Resolve-OADUCCommandDirectory -Directory $Directory -BoundParameters $PSBoundParameters
-        Use-OADUCDomainConfiguration -Directory $Directory
     }
     process {
+        Use-OADUCDomainConfiguration -Directory $Directory
         try {
             if (-not $Task.Count -and -not $Role.Count) { throw 'Give the tasks (-Task) or the roles (-Role) to take back.' }
             $item = Resolve-OADUCDelegationContainer -Directory $Directory -Identity $Identity

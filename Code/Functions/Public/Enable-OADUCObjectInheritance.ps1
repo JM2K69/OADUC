@@ -52,9 +52,9 @@ function Enable-OADUCObjectInheritance {
 
     begin {
         $Directory = Resolve-OADUCCommandDirectory -Directory $Directory -BoundParameters $PSBoundParameters
-        Use-OADUCDomainConfiguration -Directory $Directory
     }
     process {
+        Use-OADUCDomainConfiguration -Directory $Directory
         try {
             $item = $Directory.FindObject($Identity)
             if ($PSCmdlet.ShouldProcess($item.DistinguishedName, 'Enable the inheritance of the permissions')) { $Directory.SetInheritance($item, $true, $false) }

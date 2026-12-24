@@ -58,9 +58,9 @@ function Disable-OADUCAccount {
 
     begin {
         $Directory = Resolve-OADUCCommandDirectory -Directory $Directory -BoundParameters $PSBoundParameters
-        Use-OADUCDomainConfiguration -Directory $Directory
     }
     process {
+        Use-OADUCDomainConfiguration -Directory $Directory
         try {
             $account = $Directory.FindAccount($Identity)
             if ($PSCmdlet.ShouldProcess($account.DistinguishedName, 'Disable the account')) {

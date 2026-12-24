@@ -6,10 +6,9 @@
 [![Documentation](https://github.com/JM2K69/OADUC/actions/workflows/docs.yml/badge.svg)](https://jm2k69.github.io/OADUC/en/)
 
 > [!IMPORTANT]
-> **OADUC will be included in [HGPM](https://github.com/JM2K69/PSGPOTools)**, the module it is derived from:
-> its consoles and its commands come with the next version of HGPM. OADUC will then have a last version,
-> 0.1.1, and will not be developed on its own any more. Until then, OADUC 0.1.0 stays on the PowerShell
-> Gallery and works as it is.
+> **OADUC is now part of [HGPM](https://github.com/JM2K69/PSGPOTools)**, and is not developed here any more:
+> `Install-PSResource -Name HGPM`. Its commands, its roles and its DHCP servers in HGPM:
+> [Coming from OADUC](https://jm2k69.github.io/PSGPOTools/en/getting-started/from-oaduc/). OADUC 0.1.1 is the last version.
 
 **OADUC** (Open Active Directory Users and Computers) is a console for the users and computers of a
 domain, in the spirit of Active Directory Users and Computers, written in PowerShell 7 with an
@@ -18,7 +17,7 @@ domain, in the spirit of Active Directory Users and Computers, written in PowerS
 
 **Documentation: <https://jm2k69.github.io/OADUC/en/>** ([français](https://jm2k69.github.io/OADUC/fr/))
 
-OADUC 0.1.0 is its first release: its foundation, the consoles of the users and computers, of the
+OADUC 0.1.1 has its foundation, the consoles of the users and computers, of the
 password settings, of the delegation, of the DNS, of the DHCP and of the sites, the Directory Editor, and
 LAPS. It is on the [PowerShell Gallery](https://www.powershellgallery.com/packages/OADUC).
 
@@ -38,7 +37,7 @@ OADUC is built in lots:
 | 5 | DHCP: the DHCP console, the scopes, leases, reservations and options of Windows Server (MS-DHCPM), Kea (REST) and ISC dhcpd (OMAPI), the authorization of the servers | 0.1.0 |
 | 6 | Sites and Services, as dssite.msc: the sites, subnets, site links and their schedules, bridges, servers and connections; the Directory Editor, the equivalent of ADSI Edit: every naming context, its entries and their attributes | 0.1.0 |
 
-What version 0.1.0 has:
+What version 0.1.1 has:
 
 - **Users and Computers**: `Show-OADUCUsersAndComputers`, the console of the domain as Active
   Directory Users and Computers: the tree of the organizational units and containers, the objects

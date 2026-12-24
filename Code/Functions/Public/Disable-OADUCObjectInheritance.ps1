@@ -58,9 +58,9 @@ function Disable-OADUCObjectInheritance {
 
     begin {
         $Directory = Resolve-OADUCCommandDirectory -Directory $Directory -BoundParameters $PSBoundParameters
-        Use-OADUCDomainConfiguration -Directory $Directory
     }
     process {
+        Use-OADUCDomainConfiguration -Directory $Directory
         try {
             $item = $Directory.FindObject($Identity)
             $what = if ($KeepInherited) { 'Disable the inheritance of the permissions, its inherited entries kept as its own' } else { 'Disable the inheritance of the permissions, its inherited entries removed' }

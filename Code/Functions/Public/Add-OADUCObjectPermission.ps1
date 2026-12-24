@@ -105,9 +105,9 @@ function Add-OADUCObjectPermission {
 
     begin {
         $Directory = Resolve-OADUCCommandDirectory -Directory $Directory -BoundParameters $PSBoundParameters
-        Use-OADUCDomainConfiguration -Directory $Directory
     }
     process {
+        Use-OADUCDomainConfiguration -Directory $Directory
         try {
             $item = $Directory.FindObject($Identity)
             $ace = ConvertTo-OADUCAce -Directory $Directory -Permission @{

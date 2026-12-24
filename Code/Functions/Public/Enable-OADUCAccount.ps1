@@ -55,9 +55,9 @@ function Enable-OADUCAccount {
 
     begin {
         $Directory = Resolve-OADUCCommandDirectory -Directory $Directory -BoundParameters $PSBoundParameters
-        Use-OADUCDomainConfiguration -Directory $Directory
     }
     process {
+        Use-OADUCDomainConfiguration -Directory $Directory
         try {
             $account = $Directory.FindAccount($Identity)
             if ($PSCmdlet.ShouldProcess($account.DistinguishedName, 'Enable the account')) {

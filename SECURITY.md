@@ -29,7 +29,10 @@ reporter first.
 
 ## Supported versions
 
-Only the latest version of OADUC gets security fixes, the one published on the
+OADUC is now part of [HGPM](https://github.com/JM2K69/PSGPOTools): the security fixes are made there, and
+OADUC 0.1.1 is its last version. Install HGPM (`Install-PSResource -Name HGPM`), and report a flaw to it.
+
+Until then, only the latest version of OADUC got security fixes, the one published on the
 [PowerShell Gallery](https://www.powershellgallery.com/packages/OADUC) (built from `main`). Update before reporting, and keep every console of a domain on the same version
 (`Console.MinimumVersion` in the configuration of the domain: an older console leaves the
 configuration of the domain out).

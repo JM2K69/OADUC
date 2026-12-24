@@ -94,9 +94,9 @@ function Remove-OADUCObjectPermission {
 
     begin {
         $Directory = Resolve-OADUCCommandDirectory -Directory $Directory -BoundParameters $PSBoundParameters
-        Use-OADUCDomainConfiguration -Directory $Directory
     }
     process {
+        Use-OADUCDomainConfiguration -Directory $Directory
         $target = if ($InputObject) { $InputObject.DistinguishedName } else { $Identity }
         try {
             if ($InputObject) {

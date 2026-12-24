@@ -60,9 +60,9 @@ function Remove-OADUCObject {
 
     begin {
         $Directory = Resolve-OADUCCommandDirectory -Directory $Directory -BoundParameters $PSBoundParameters
-        Use-OADUCDomainConfiguration -Directory $Directory
     }
     process {
+        Use-OADUCDomainConfiguration -Directory $Directory
         try {
             $item = $Directory.FindObject($Identity)
             if ($PSCmdlet.ShouldProcess($item.DistinguishedName, $(if ($Recursive) { 'Delete with all of the objects it contains' } else { 'Delete' }))) {
