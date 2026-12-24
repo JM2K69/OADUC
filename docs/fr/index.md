@@ -6,6 +6,17 @@ en PowerShell 7 avec une interface [Avalonia](https://avaloniaui.net/). Elle fon
 **Windows et Linux**, et travaille aussi bien avec les domaines **Samba AD** qu'avec ceux
 d'**Active Directory**.
 
+!!! warning "OADUC va être inclus dans HGPM"
+    Les consoles et les commandes d'OADUC arrivent avec la prochaine version de
+    [HGPM](https://jm2k69.github.io/PSGPOTools/fr/), le module dont il est dérivé : un seul module pour les
+    stratégies de groupe et les objets d'un domaine. OADUC aura alors une dernière version, la 0.1.1, et
+    ne sera plus développé à part.
+
+    - D'ici là, rien ne change : OADUC 0.1.0 reste sur la PowerShell Gallery et fonctionne tel quel.
+    - Les noms des commandes vont changer : `Get-OADUCObject` deviendra `Get-PSGPOObject`.
+    - HGPM ne lira pas la configuration d'OADUC : sa documentation dira comment recopier les rôles de la
+      délégation et les serveurs DHCP.
+
 !!! info "La première release : les fondations et les consoles"
     OADUC 0.1.0 a ses fondations (lot 0) : l'accès au domaine, sa configuration, les
     journaux, le journal d'audit, les add-ons, les mises à jour et le lanceur ; les consoles des

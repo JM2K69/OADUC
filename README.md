@@ -5,6 +5,12 @@
 [![CI](https://github.com/JM2K69/OADUC/actions/workflows/ci.yml/badge.svg)](https://github.com/JM2K69/OADUC/actions/workflows/ci.yml)
 [![Documentation](https://github.com/JM2K69/OADUC/actions/workflows/docs.yml/badge.svg)](https://jm2k69.github.io/OADUC/en/)
 
+> [!IMPORTANT]
+> **OADUC will be included in [HGPM](https://github.com/JM2K69/PSGPOTools)**, the module it is derived from:
+> its consoles and its commands come with the next version of HGPM. OADUC will then have a last version,
+> 0.1.1, and will not be developed on its own any more. Until then, OADUC 0.1.0 stays on the PowerShell
+> Gallery and works as it is.
+
 **OADUC** (Open Active Directory Users and Computers) is a console for the users and computers of a
 domain, in the spirit of Active Directory Users and Computers, written in PowerShell 7 with an
 [Avalonia](https://avaloniaui.net/) interface. It runs on **Windows and Linux**, and manages
